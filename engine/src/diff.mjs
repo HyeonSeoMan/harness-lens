@@ -16,11 +16,14 @@ export function collectorVersionsOf(doc) {
   const info = doc.meta.engineInfo;
   if (info.collectorVersions) return info.collectorVersions;
   const inv = doc.engine.inventory;
+  // 루브릭 0.4부터 CI·Git Hook 수집이 계약에 포함된다. 당시 파일이 0개여도 미지원이 아니다.
+  const [rubricMajor, rubricMinor] = doc.rubricVersion.split('.').map(Number);
+  const repositoryGatesSupported = rubricMajor > 0 || (rubricMajor === 0 && rubricMinor >= 4);
   const imported = inv.components.some((c) => c.kind === 'hook' && Object.hasOwn(c.attributes, 'blockingMarkerVia'));
   const collected = (kind, pattern) => inv.components.some((c) => c.kind === kind) || inv.sources.some((s) => pattern.test(s.path));
   return { ...Object.fromEntries(BASE_KINDS.map((k) => [k, '1'])), hook: imported ? '2' : '1',
-    ci: collected('ci', /(?:^|\/)\.github\/workflows\//) ? '1' : null,
-    git_hook: collected('git_hook', /(?:^|\/)(?:\.githooks|\.husky|\.git\/hooks)\//) ? '1' : null, harness_lens: '1' };
+    ci: repositoryGatesSupported || collected('ci', /(?:^|\/)\.github\/workflows\//) ? '1' : null,
+    git_hook: repositoryGatesSupported || collected('git_hook', /(?:^|\/)(?:\.githooks|\.husky|\.git\/hooks)\//) ? '1' : null, harness_lens: '1' };
 }
 
 // 과거 스냅샷은 원본을 수정하지 않는다. 같은 프로젝트·범위의 재수집 결과가 종류·ID·전체 해시까지

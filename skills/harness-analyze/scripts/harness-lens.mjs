@@ -1617,13 +1617,15 @@ function collectorVersionsOf(doc) {
   const info = doc.meta.engineInfo;
   if (info.collectorVersions) return info.collectorVersions;
   const inv = doc.engine.inventory;
+  const [rubricMajor, rubricMinor] = doc.rubricVersion.split(".").map(Number);
+  const repositoryGatesSupported = rubricMajor > 0 || rubricMajor === 0 && rubricMinor >= 4;
   const imported = inv.components.some((c) => c.kind === "hook" && Object.hasOwn(c.attributes, "blockingMarkerVia"));
   const collected = (kind, pattern) => inv.components.some((c) => c.kind === kind) || inv.sources.some((s) => pattern.test(s.path));
   return {
     ...Object.fromEntries(BASE_KINDS.map((k) => [k, "1"])),
     hook: imported ? "2" : "1",
-    ci: collected("ci", /(?:^|\/)\.github\/workflows\//) ? "1" : null,
-    git_hook: collected("git_hook", /(?:^|\/)(?:\.githooks|\.husky|\.git\/hooks)\//) ? "1" : null,
+    ci: repositoryGatesSupported || collected("ci", /(?:^|\/)\.github\/workflows\//) ? "1" : null,
+    git_hook: repositoryGatesSupported || collected("git_hook", /(?:^|\/)(?:\.githooks|\.husky|\.git\/hooks)\//) ? "1" : null,
     harness_lens: "1"
   };
 }

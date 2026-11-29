@@ -50,3 +50,9 @@
 리뷰의 거짓 후보 12건은 실제 비교에서는 11건이다(총 15개 후보 = 실제 4개 + 미확인 11개). session-start.mjs 한 파일이 matcher별 Hook 두 개로 집계되기 때문이다. 회귀 테스트는 실제 자료 투영, 전체 해시 불일치·다른 프로젝트의 보완 거부, CLI 재비교 시 스냅샷 보존, 수집기가 같은 엔진 패치에서 added·removed·modified 유지와 import 없는 Hook 수정을 검증한다.
 
 AU-M-01은 폐기하고 같은 임계값에 작업 세션 입력을 쓰는 AU-M-02로 기록했다. 구조 루브릭 0.4는 유지하고 별도 `metricSetVersion: 2`를 추가하여 TP·AU만 비교 불가로 표시한다(집계 버전이 없으면 1). §4 변경 이력과 목록 형식도 보완했다. PR #26은 이 선택 필드 및 AU 집계 변경을 포함한 뒤 SB 구조 루브릭 0.5 작업을 rebase해야 한다.
+
+## 빈 구형 수집 결과 호환 회귀 수정
+
+재검수에서 CI·Git Hook의 구성 요소·출처가 없는 것을 수집 미지원으로 오인하는 경계 사례가 확인됐다. 루브릭 0.4부터 해당 수집이 계약에 포함되므로, 구형 스냅샷이 루브릭 0.4 이상이면 파일이 없더라도 수집 지원으로 복원한다. 명시된 `collectorVersions`가 있으면 그대로 우선하고 엔진 패치 버전은 비교하지 않는다. 루브릭 0.2인 DiceForge 1회차의 새 수집 대상은 계속 unknown이다.
+
+`3dea5b3`의 실제 `collect` 함수로 CLAUDE.md만 있는 합성 프로젝트를 수집한 결과를 `tests/fixtures/legacy-04-empty-gates.json`에 투영했다. 해당 자료는 CI·Git Hook 구성 요소·출처와 `collectorVersions`가 모두 없다. 그 뒤 첫 CI·Git Hook을 추가한 비교는 각각 added, 역방향은 각각 removed이며 수집기 변경 한계가 붙지 않는다. 실제 1·2회차 번들 diff도 다시 실행해 removed 1·modified 3·unknown 11을 유지함을 확인했다. 전체 회귀 테스트 134개와 번들 일치 검사를 통과했다.

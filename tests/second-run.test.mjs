@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'no
 import path from 'node:path';
 import { collect } from '../engine/src/collect.mjs';
 import { COLLECTOR_VERSIONS, ENGINE_VERSION } from '../engine/src/constants.mjs';
-import { diffAnalyses, withCollectorProvenance } from '../engine/src/diff.mjs';
+import { collectorVersionsOf, diffAnalyses, withCollectorProvenance } from '../engine/src/diff.mjs';
 import { renderReport } from '../engine/src/render.mjs';
 import { aggregateSessions } from '../engine/src/session-aggregate.mjs';
 import { computeMaturity } from '../engine/src/rubric.mjs';
@@ -73,6 +73,35 @@ function asDoc(inv, snapshotId, engineInfo, rubricVersion) {
   doc.engine.inventory.sources = inv.sources;
   return doc;
 }
+
+test('N3: 실제 구형 0.4.0 빈 수집 결과 이후 첫 CI·Git Hook 추가는 added, 역방향은 removed', (t) => {
+  const legacy = JSON.parse(readFileSync(path.join(repoRoot, 'tests/fixtures/legacy-04-empty-gates.json')));
+  assert.ok(!legacy.inventory.components.some((c) => ['ci', 'git_hook'].includes(c.kind)));
+  assert.ok(!legacy.inventory.sources.some((s) => /github|githooks|husky/.test(s.path)));
+  const prev = asDoc(legacy.inventory, '20261128T000000Z-00000001', { ...example().meta.engineInfo, version: legacy.engineVersion }, legacy.rubricVersion);
+  assert.equal(prev.meta.engineInfo.collectorVersions, undefined);
+  assert.equal(collectorVersionsOf(prev).ci, '1');
+  assert.equal(collectorVersionsOf(prev).git_hook, '1');
+
+  const base = tempDir('hl-first-gates-');
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const project = path.join(base, 'project');
+  const write = (rel, text) => { mkdirSync(path.dirname(path.join(project, rel)), { recursive: true }); writeFileSync(path.join(project, rel), text); };
+  write('CLAUDE.md', 'fixture\n');
+  write('.github/workflows/ci.yml', 'jobs:\n  test:\n    steps:\n      - run: npm test\n');
+  write('.githooks/pre-commit', '#!/bin/sh\nnpm test\n');
+  const inventory = collect({ projectRoot: project, scope: 'project', configDir: path.join(base, 'empty'), skillDir: path.dirname(path.dirname(bundle)) });
+  inventory.components = inventory.components.filter((c) => c.kind !== 'harness_lens');
+  const cur = asDoc(inventory, '20261129T000000Z-00000002', { ...example().meta.engineInfo, version: ENGINE_VERSION, collectorVersions: COLLECTOR_VERSIONS }, '0.4');
+  for (const [from, to, expected] of [[prev, cur, 'added'], [cur, prev, 'removed']]) {
+    const result = diffAnalyses(from, to);
+    assert.deepEqual(result.componentChanges.map((c) => [c.kind, c.change]), [['ci', expected], ['git_hook', expected]]);
+    assert.ok(!result.limitations.some((l) => l.code === 'collector_version_changed'));
+  }
+  // 명시된 메타데이터는 루브릭·구성 부재 추론보다 우선한다.
+  prev.meta.engineInfo.collectorVersions = { ci: '7', git_hook: '8' };
+  assert.equal(collectorVersionsOf(prev).ci, '7');
+});
 
 test('N3: import가 없는 Hook의 실제 수정은 수집 규칙 버전이 달라도 modified', (t) => {
   const p = n3Project(t);

@@ -223,7 +223,7 @@ finalize = validate → snapshot → render
   | `metricSetVersion`이 다름(없으면 1) | `limited` | 집계 정의가 바뀐 TP·AU만 예측 상태도 `comparable: false`, `reason: "metric_definition_changed"` |
   | 그 외 | `full` | — |
 
-`meta.engineInfo.collectorVersions`는 종류별 수집 대상·해시 입력 버전이다. 엔진 패치 버전 차이는 변경 판정에 사용하지 않는다. 구형 자료는 Hook의 `blockingMarkerVia` 존재(import 수집 방식)와 CI·Git Hook 구성 요소·출처를 기준으로 수집 가능 종류를 복원한다. 새 수집 대상의 후보는 unknown이며, Hook은 해시 방식이 달라도 삭제를 그대로 보고하고 `ruleHashes[이전 규칙 버전]`이 있으면 같은 입력끼리 실제 수정을 비교한다. 이전 규칙 해시가 같고 import 포함 해시만 달라진 후보는 unknown이다. 분석 도구 자기 배포본의 변경은 대상 하네스 수정과 구별하여 unknown으로 둔다.
+`meta.engineInfo.collectorVersions`는 종류별 수집 대상·해시 입력 버전이다. 엔진 패치 버전 차이는 변경 판정에 사용하지 않는다. 구형 자료는 Hook의 `blockingMarkerVia` 존재(import 수집 방식)와 CI·Git Hook 구성 요소·출처 및 해당 수집을 도입한 루브릭 0.4 이상이라는 호환 계약으로 수집 가능 종류를 복원한다. 루브릭 0.4 이상은 해당 파일·출처가 하나도 없어도 수집 지원으로 판정하므로 이후 첫 추가와 역방향 삭제를 added·removed로 유지한다. 명시된 collectorVersions가 있으면 항상 우선한다. 새 수집 대상의 후보는 unknown이며, Hook은 해시 방식이 달라도 삭제를 그대로 보고하고 `ruleHashes[이전 규칙 버전]`이 있으면 같은 입력끼리 실제 수정을 비교한다. 이전 규칙 해시가 같고 import 포함 해시만 달라진 후보는 unknown이다. 분석 도구 자기 배포본의 변경은 대상 하네스 수정과 구별하여 unknown으로 둔다.
 
 구형 스냅샷끼리 `diff`할 때 호환 해시가 없으면 현재 프로젝트를 읽기 전용 재수집한다. `withCollectorProvenance`는 프로젝트 rootPathHash·범위가 같고 구성 요소 종류·ID·전체 contentHash가 모두 맞는 항목에만 호환 해시를 메모리에서 보완한다. 불일치 항목은 계속 unknown이며 저장된 스냅샷은 수정하지 않는다. `collectorVersions`와 `ruleHashes`는 선택 필드라 기존 스냅샷은 그대로 읽는다.
 
