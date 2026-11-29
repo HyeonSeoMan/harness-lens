@@ -71,6 +71,31 @@ function gateCommands(command) {
     .filter((part) => part && !/^(?:echo|printf|export|test|\[{1,2})(?:\s|$)|^[\w]+\s*=/.test(part));
 }
 
+// 셸 실행은 하지 않는다. 명시적 프로젝트 상대 .sh 호출만 1단계 추적한다.
+// here-doc·동적 변수·절대 경로·source·확장자는 추정하지 않는다.
+export function shellDelegates(text) {
+  if (/<<|\\\n/.test(text)) return [];
+  const out = [];
+  for (const line of text.split('\n')) for (const cmd of gateCommands(line)) {
+    const tokens = splitCommand(cmd);
+    let i = tokens[0] === 'exec' ? 1 : 0;
+    const interpreter = ['sh', 'bash', 'zsh'].includes(tokens[i]);
+    if (interpreter) i++;
+    const raw = tokens[i] ?? '';
+    const rel = raw.replace(/^\$(?:CLAUDE_PROJECT_DIR|\{CLAUDE_PROJECT_DIR\})\//, './');
+    if (!/^(?:\.\/)?[\w.][\w./-]*\.sh$/.test(rel) || rel.split('/').includes('..') || (!interpreter && !rel.includes('/'))) continue;
+    const target = rel.startsWith('./') ? rel : `./${rel}`;
+    if (!out.includes(target)) out.push(target);
+    if (out.length >= MAX_HOOK_IMPORTS) return out;
+  }
+  return out;
+}
+
+function shellCommands(text) {
+  if (/<<|\\\n/.test(text)) return [];
+  return text.split('\n').flatMap((line, i) => gateCommands(line).map((cmd) => [i + 1, cmd]));
+}
+
 // Hook 명령에서 스크립트 경로를 찾는다. 인라인 명령이면 null(루브릭 §1.7 Hook 스크립트 해석).
 export function hookScriptPath(command) {
   const tokens = splitCommand(command).filter((t) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t));
@@ -457,7 +482,8 @@ export class Collector {
         if (f.status === 'ok') { script = f.text; scriptRaw = f.raw; }
       }
     }
-    const text = `${command}\n${script ?? ''}\n${promptText}`;
+    const shellScript = /\.(?:sh|bash)$/.test(scriptRel ?? '');
+    let text = `${command}\n${shellScript ? shellCommands(script ?? '').map(([, cmd]) => cmd).join('\n') : script ?? ''}\n${promptText}`;
     let block = hasBlockMarker(text);
     // 0.3: 스크립트가 같은 루트 안에서 상대 경로로 불러오는 파일을 1단계까지 본다(실행하지 않음, 256KB 한도).
     // ESM 이름 import는 그 이름의 export 안에 표지가 있고 스크립트가 그 이름을 호출할 때만 차단으로 본다.
@@ -488,6 +514,17 @@ export class Collector {
         if (hit) { block = true; blockVia = f.disp; }
       }
     }
+    const delegated = [];
+    // 사용자·관리형 설정 루트까지 확장하지 않고 프로젝트 안에서만 읽는다.
+    if (scriptRoot === this.projectRoot) for (const rel of shellDelegates(script ?? command)) {
+      const f = this.readFile(this.projectRoot, rel, origin, SCRIPT_LIMIT_BYTES);
+      if (f.status !== 'ok') continue;
+      delegated.push({ disp: f.disp, hash: sha256hex(f.raw) });
+      const cmds = shellCommands(f.text).map(([, cmd]) => cmd);
+      text += `\n${cmds.join('\n')}`;
+      if (!block && cmds.some((cmd) => /^exit\s+2(?:\s|$)/.test(cmd))) { block = true; blockVia = f.disp; }
+    }
+    imports.push(...delegated);
     const verify = hasAny(text, VERIFY_CMD);
     const spec = hasAny(text, SPEC_CMD);
     const reentry = hasAny(`${command}\n${script ?? ''}`, REENTRY);
@@ -526,14 +563,17 @@ export class Collector {
     const comp = this.addComponent({
       kind: 'hook', origin, key: `${event}|${matcher ?? ''}|${ord}`,
       name: `${event}${matcher ? `(${this.clean(matcher, 60)})` : ''} ${label}`,
-      paths: [settingsDisp, ...(scriptDisp ? [scriptDisp] : []), ...(blockVia && blockVia !== 'script' ? [blockVia] : [])],
+      paths: [...new Set([settingsDisp, ...(scriptDisp ? [scriptDisp] : []), ...delegated.map((f) => f.disp), ...(blockVia && blockVia !== 'script' ? [blockVia] : [])])],
       contentHash: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw), ...(imports.length ? { imports: imports.map((x) => x.hash) } : {}) })),
       // 규칙 1(import 해시 없음)의 해시도 남겨 이전 스냅샷과 비교한다. import가 없어도 실제 수정은 비교 가능하다.
-      ruleHashes: { 1: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw) })) },
+      ruleHashes: {
+        1: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw) })),
+        2: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw), ...(imports.length > delegated.length ? { imports: imports.slice(0, imports.length - delegated.length).map((x) => x.hash) } : {}) })),
+      },
       attributes: {
         event, matcher: matcher && this.clean(matcher, 120), type,
         timeoutSec: typeof h.timeout === 'number' ? h.timeout : null,
-        blockingMarker: block, blockingMarkerVia: blockVia === null ? null : blockVia === 'script' ? 'script' : 'import', verifyCommand: verify, specCommand: spec, reentryGuard: reentry,
+        blockingMarker: block, blockingMarkerVia: blockVia === null ? null : blockVia === 'script' ? 'script' : delegated.some((f) => f.disp === blockVia) ? 'shell' : 'import', verifyCommand: verify, specCommand: spec, reentryGuard: reentry,
         scriptExists: scriptRel ? scriptStatus === 'ok' : null,
         command: command ? this.clean(command, 120) : null,
       },
@@ -542,7 +582,8 @@ export class Collector {
     // 차단 표지는 문자열 패턴 탐지임을, 검증 명령 어휘는 검증 판정에 쓰는 이벤트에서만 근거임을 fact에 드러낸다.
     const verifyEvent = event === 'PreToolUse' || event === 'PostToolUse' || event === 'Stop' || event === 'SubagentStop';
     const describe = [
-      block ? (blockVia && blockVia !== 'script' ? `차단 표지(문자열 패턴) 있음(import ${path.posix.basename(blockVia)})` : '차단 표지(문자열 패턴) 있음') : '차단 표지(문자열 패턴) 없음',
+      block ? (blockVia && blockVia !== 'script' ? `차단 표지(문자열 패턴) 있음(${delegated.some((f) => f.disp === blockVia) ? 'sh 위임' : 'import'} ${path.posix.basename(blockVia)})` : '차단 표지(문자열 패턴) 있음') : '차단 표지(문자열 패턴) 없음',
+      ...(delegated.length ? ['sh 본문 1단계 정적 스캔: 도달성·부모 실패 전파 미확인'] : []),
       verify ? (verifyEvent ? '검증 명령 어휘' : '검증 명령 어휘 있음(이 이벤트는 검증 판정에 쓰지 않음)') : null,
       levelCap ? '스크립트 확인 불가' : null,
     ].filter(Boolean).join(', ');
@@ -798,8 +839,17 @@ export class Collector {
         if (/^[|>][-+]?\s*(?:#.*)?$/.test(m[4]) || (!m[4] && m[3] === 'script')) blockIndent = m[1].length + (m[2]?.length ?? 0);
         else if (m[4]) commands.push([i + 1, m[4]]);
       });
-      const comp = this.addComponent({ kind, origin, key: f.disp, name: f.disp, paths: [f.disp],
-        contentHash: kind === 'git_hook' ? hashJson({ content: sha256tag(f.raw), active }) : sha256tag(f.raw), attributes: { active, executionResultsCollected: false } });
+      const delegated = [];
+      if (kind === 'git_hook') for (const target of shellDelegates(f.text)) {
+        const child = this.readFile(root, target, origin, SCRIPT_LIMIT_BYTES);
+        if (child.status !== 'ok') continue;
+        delegated.push(child);
+        for (const [line, cmd] of shellCommands(child.text)) commands.push([line, cmd, child.disp]);
+      }
+      const comp = this.addComponent({ kind, origin, key: f.disp, name: f.disp, paths: [f.disp, ...delegated.map((d) => d.disp)],
+        contentHash: kind === 'git_hook' ? hashJson({ content: sha256tag(f.raw), active, ...(delegated.length ? { delegated: delegated.map((d) => sha256tag(d.raw)) } : {}) }) : sha256tag(f.raw),
+        ...(kind === 'git_hook' ? { ruleHashes: { 1: hashJson({ content: sha256tag(f.raw), active }) } } : {}),
+        attributes: { active, executionResultsCollected: false } });
       if (kind === 'git_hook') this.hashEntries.set(f.disp, comp.contentHash);
       this.addEvidence({ comp, path: f.disp, family: 'repository-gate', mechanism: 'procedure',
         fact: `${kind === 'ci' ? 'CI' : 'Git Hook'} 설정 확인(실행 결과·PR 필수 검사 여부는 미수집)`,
@@ -818,9 +868,9 @@ export class Collector {
         const before = commands.filter(([line]) => line < hit[0]).map(([, cmd]) => cmd).join('\n');
         const linkedFailure = /\|\|\s*exit\s+[1-9]\d*\s*$/.test(hit[1]);
         const standaloneWithErrexit = /^\s*set\s+-[a-z]*e[a-z]*\s*$/m.test(before) && !/\bset\s+\+[a-z]*e/.test(before) && !/[;&|]/.test(hit[1]) && !/^\s*(?:if|elif|while|until|then|do|else|!)(?:\s|$)/.test(hit[1]);
-        const enforced = kind === 'git_hook' && active && (linkedFailure || standaloneWithErrexit);
+        const enforced = kind === 'git_hook' && active && !hit[2] && (linkedFailure || standaloneWithErrexit);
         const ruleId = enforced ? (axis === 'spec_clarity' ? 'SC-L3-02' : 'VG-L3-04') : rule;
-        this.addEvidence({ comp, path: f.disp, line: hit[0], family: `repository:${axis}`, primaryAxis: axis,
+        this.addEvidence({ comp, path: hit[2] ?? f.disp, line: hit[0], family: `repository:${axis}`, primaryAxis: axis,
           mechanism: enforced ? 'harness_enforced' : 'procedure', ruleIds: [ruleId],
           fact: `${kind === 'ci' ? 'CI' : 'Git Hook'}에 ${AXIS_LABEL[axis]} 명령 어휘 확인${enforced ? '(활성 실행 파일·실패 종료 표지)' : '(실행·강제 여부 미확인)'}`,
           tags: { repositoryGate: true } });

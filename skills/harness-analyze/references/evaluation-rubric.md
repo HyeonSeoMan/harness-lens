@@ -163,7 +163,7 @@ Hook 스크립트 해석: 명령의 첫 실행 파일(인터프리터 `bash`·`s
 
 | metricId | 정의 |
 |---|---|
-| `non_bash_tool_error_rate` | ES 대역 지표(0.3). Bash를 뺀 도구의 `tool_result.is_error == true` 수 ÷ Bash를 뺀 `tool_use` 블록 수. 결과의 도구는 `tool_use_id`로 같은 기록의 `tool_use.name`에 잇는다(못 찾으면 `unknown` 분류로 오류에 넣는다). Hook 차단·사용자 거절도 `is_error`로 기록될 수 있으나, 원문 없이 구분할 형식이 확인될 때까지 따로 빼지 않는다 |
+| `non_bash_tool_error_rate` | ES 대역 지표(0.3). Bash를 뺀 도구의 `tool_result.is_error == true` 수 ÷ Bash를 뺀 `tool_use` 블록 수. 결과의 도구는 `tool_use_id`로 같은 기록의 `tool_use.name`에 잇는다(못 찾으면 `unknown` 분류로 오류에 넣는다). Hook 차단·권한 거부·사용자 거절을 포함한 포괄 오류율이며 실제 도구 실패율이 아니다. 0.6에서도 분자·분모·ES-M-02·임계값은 유지하며 원인은 아래 참고 건수로만 분리한다 |
 | `bash_error_rate` | ES 참고 지표(0.3). Bash 오류 수 ÷ Bash 호출 수. 0이 아닌 종료(테스트 실패 등 정상 결과 포함)가 섞인다 |
 | `tool_error_rate` | ES 참고 지표(0.3부터). 모든 도구의 `tool_result.is_error == true` 수 ÷ `tool_use` 블록 수 |
 | `tool_error_recovery_rate` | 오류 뒤 같은 세션에서 성공한 도구 호출이 이어진 비율 |
@@ -183,7 +183,27 @@ Hook 스크립트 해석: 명령의 첫 실행 파일(인터프리터 `bash`·`s
 | `bot_weighted_share` | CE 참고 지표(0.3, 대역 없음). 귀속 합계 환산값 중 오케스트레이터 봇 채팅 비중(`tokens.byLocation[bot].weightedShare`). 누적 집계 전체라 `sinceConfig: false`, 표본은 봇 세션 수. 봇 세션이 없으면 싣지 않는다 |
 | `worker_weighted_share` | CE 참고 지표(0.3, 대역 없음). 같은 방식의 워커 워크트리 세션 비중 |
 
-도구별 집계(`sessions.toolUsage`, 0.3): 축 지표와 같은 범위(현재 구성 이후 프로젝트·워커 세션, 서브에이전트 포함)의 도구 분류별 호출·오류 수다. 내장 도구는 이름(`Bash`, `Read`, …), MCP 도구는 `mcp`, 그 밖의 이름은 `other`, 결과의 호출을 찾지 못하면 `unknown`이다. 도구 입력·결과 원문은 읽지 않는다.
+도구별 집계(`sessions.toolUsage`, 0.3): 축 지표와 같은 범위(현재 구성 이후 프로젝트·워커 세션, 서브에이전트 포함)의 도구 분류별 호출·오류 수다. 내장 도구는 이름(`Bash`, `Read`, …), MCP 도구는 `mcp`, 그 밖의 이름은 `other`, 결과의 호출을 찾지 못하면 `unknown`이다. 도구 입력은 읽지 않으며, 0.6부터 오류 결과의 문자열 접두사만 판독한 뒤 원문을 저장하지 않는다.
+
+원인 참고 지표(0.6): `tool_error_<cause>_count`와 `non_bash_tool_error_<cause>_count`는 각각 전체·Bash 제외 오류의 건수(`unit: count`, 표본은 해당 범위 호출 수)다. 다섯 원인의 합은 해당 범위 `is_error` 수이며 대역·새 점수로 쓰지 않는다. 실제 기록 확인 경로·줄은 [후속 검증 기록](../../../docs/reviews/2026-11-29-error-causes-shell.md)에 있다.
+
+| cause | 확인한 접두사·한계 |
+|---|---|
+| `user_rejected` | `The user doesn't want to proceed with this tool use. The tool use was rejected` 접두사 또는 클라이언트의 `The user doesn't want to take this action right now. STOP…` 전체 고정 문구 |
+| `hook_reported_error` | `PreToolUse:<도구명> hook error: ` 접두사. 차단과 Hook 실행 오류가 같은 포맷일 수 있어 **Hook 차단 건수로 단정하지 않는다**. 별도 attachment의 hook 차단 카운터와 결과 ID를 신뢰성 있게 연결할 필드는 확인하지 못함 |
+| `permission_denied` | `Permission to use <도구명> has been denied` / `… with command … has been denied.` 또는 확인된 built-in safety check·auto classifier 접두사. 사용자 거절·정책 거부를 합치지 않음 |
+| `tool_failure` | 확인한 `File does not exist.` 접두사만. 실제 도구 실패 전체를 포괄하지 않음 |
+| `unknown` | 위 형식 이외 전부(배열 결과·임의 MCP 오류·`Exit code` 등 포함). `is_error`만으로 실제 실패·거절·차단을 추정하지 않음 |
+
+접두사는 인증된 이벤트 타입이 아니다. 도구가 같은 문구를 출력하거나 클라이언트 문구가 바뀌면 오분류·미분류가 가능하며, 원인별 수치는 기록 형식에 따른 참고 집계다. 파서 6으로 상태를 재생성한다. ES 대역 정의가 유지되므로 `metricSetVersion`은 2이며, 버전 2→2 비교에 새 `metric_definition_changed` 사유를 추가하지 않는다. 파서가 다르면 기존 `session_parser_changed` 정책을 적용한다.
+
+### 1.9.1 sh 위임 읽기(0.6)
+
+프로젝트 Hook 본문·인라인 Hook 명령과 Git Hook 본문에서 `./path/verify.sh`, `path/verify.sh`, `sh ./path/verify.sh`, `bash path/verify.sh`, `zsh verify.sh`(선택적 `exec`)를 실행 명령 위치에서 찾는다. 인터프리터 없는 단일 파일명은 PATH 조회와 구분하지 못하므로 제외한다. 따옴표 한 겹과 `$CLAUDE_PROJECT_DIR/…`는 지원하며 경로 기준은 프로젝트 루트다. 외부 설정 루트는 따라가지 않는다. 파일당 256KiB, 최대 16개, **한 단계만 읽고 실행하지 않는다**. 절대 경로·`..`·프로젝트 밖 심볼릭 링크·임의 변수(`$root`)·동적 확장·here-doc·줄 연속·인터프리터 옵션은 지원하지 않는다. 기존 source/import 1단계 정책은 별도로 유지한다.
+
+위임 본문의 주석·echo·printf·환경 변수 대입·조건식 데이터는 명령 후보에서 제외한다. 검증 명령과 `exit 2` 표지를 Hook 근거에 반영하고 읽은 경로·내용 해시를 남긴다. Git Hook의 자식 검증 명령은 해당 파일·줄의 절차 근거(SC-L2-04/VG-L2-04)로만 반영한다. 부모·자식 실패 전파까지 증명하지 못하므로 자식의 `set -e`만으로 L3를 주지 않는다. Hook 차단 표지는 정적 문자열 패턴이며 자식 `exit 2`가 부모 Hook의 최종 종료 코드가 되는지 증명하지 않는다.
+
+반례 테스트에서 주석·echo 문자열은 근거가 없으며, `if false; then npm test; exit 2; fi`의 **죽은 코드는 표지로 남는다**. 함수 호출·분기 도달성·작업 디렉터리 변경·리다이렉션·셸 구문 전체를 해석하지 않으므로 실행 성공·강제·우회 불가능성을 주장하지 않는다. 중첩 sh는 읽지 않는다. 수집기 hook 3·git_hook 2로 올리고 루브릭 0.5→0.6 비교는 모든 축 `rubric_version_changed`로 제한한다.
 
 ## 2. 축별 규칙
 
@@ -360,6 +380,7 @@ Hook 스크립트 해석: 명령의 첫 실행 파일(인터프리터 `bash`·`s
 
 | 버전 | 변경 |
 |---|---|
+| 0.6 | 프로젝트 내부 상대 .sh 위임 1단계 읽기, 주석·echo 제외와 죽은 코드 도달성 한계 명시. Hook 검증·차단 표지와 Git Hook 자식의 절차 근거 수집, 수집기 hook 3·git_hook 2, 엔진 0.5.0. 파서 6으로 실제 확인한 오류 접두사별 참고 건수 추가. ES-M-02의 포괄 오류율·표본·대역은 유지하여 실측 집계는 2 유지. 0.5와의 모든 축 비교는 rubric_version_changed이며 수준 변화는 구성 개선량이 아님 |
 | 0.5 | 오너 결정 ⑤(N10)의 확장: 기존 일반 차단 Hook의 SB-L2-02를 유지하고, SC·VG·CE 귀속 PreToolUse의 별도 SB 보호 사실에만 SB-L2-04 신설. matcher·입력·상수 경로/위험 git·차단 분기 일치 필요. 문자열 속 가짜 호출·내용 검사·경고만으로 상향하지 않으며 정적 판정·죽은 코드 미판별·우회 한계를 fact에 표시. 단일 근거 귀속·상한·무력화와 일반 차단의 관리형 승격·T3 유지. 0.4와 비교 시 `comparability: limited`, 모든 축 `comparable: false`, 사유 `rubric_version_changed`이며 수준 변화는 구성 개선량이 아님 |
 | 0.4 + 실측 집계 2 (2026-11-29) | TP 작업 세션 표본·소요 시간과 AU 입력 간 도구 호출·사람 입력 평균에서 메인 도구 호출 없는 세션 제외. AU-M-01 폐기, AU-M-02 추가(임계값 동일). TP·AU는 집계 버전이 다르면 비교 불가. 전체 사용량·CX 표본은 유지 |
 | 0.4 (2026-11-28 정정) | SC-L2-04·VG-L2-04의 명령 후보 해석을 본문에 명시. 명세 경로가 든 셸 조건식만 제외하며 if·elif·while·until 줄 전체를 제외하던 구현은 철회. 조건 명령·부정 명령과 then/do 뒤 게이트를 유지하고, 따옴표 안 표시 문자열은 후보로 만들지 않는다. 기존 명령 영역 구현 결함 정정이며 어휘·규칙 ID·수준은 변경하지 않음 |
