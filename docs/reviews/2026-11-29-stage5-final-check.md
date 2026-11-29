@@ -1,6 +1,6 @@
 # 5단계 최종 확인 — Item 97 (2026-11-29)
 
-기준은 최신 main `081c087`(#26까지 병합), 엔진 **0.4.2**, 루브릭 **0.5**, 세션 파서 **5**, 실측 집계 **2**다. 대상은 `~/Documents/DiceForge` HEAD `9b35cfa`이며 구성 해시는 `sha256:0ab0c1ca2944ec5eb3a0a3b6e35550d6c962f21801ded4f783c8ca0c87b14a0c`다. 아래 수준·대역은 엔진 결과이며 별도 점수를 만들지 않았다. LLM 해석·finalize·새 리포트 생성은 수행하지 않았다.
+기준은 최신 main `081c087`(#26까지 병합), 엔진 **0.4.2**, 루브릭 **0.5**, 세션 파서 **5**, 실측 집계 **2**다. 대상은 `/path/to/project-a` HEAD `9b35cfa`이며 구성 해시는 `sha256:0ab0c1ca2944ec5eb3a0a3b6e35550d6c962f21801ded4f783c8ca0c87b14a0c`다. 아래 수준·대역은 엔진 결과이며 별도 점수를 만들지 않았다. LLM 해석·finalize·새 리포트 생성은 수행하지 않았다.
 
 ## 1. 완료 조건과 읽기 전용 실행
 
@@ -16,11 +16,11 @@
 
 ```sh
 node skills/harness-analyze/scripts/harness-lens.mjs prepare \
-  --project ~/Documents/DiceForge --scope project \
+  --project /path/to/project-a --scope project \
   --out /private/tmp/hl-stage5-final.LlUk6Y/out --strict-budget --json
 ```
 
-실행 시각은 `2026-11-29T13:24:01Z`, run은 `20261129T132401Z-0ab0c1ca`다. 출력·검증 스크립트·로그는 대상 밖 `/private/tmp/hl-stage5-final.LlUk6Y`에만 두었다(임시 자료이며 배포 산출물이 아님). 기존 `~/Documents/harness-lens-runs/DiceForge/snapshots/20261127T102221Z-0ae31e0e`와 `20261128T140600Z-0ab0c1ca`는 읽기만 했다. 비교 반례도 이 두 analysis.json의 임시 사본 또는 메모리 복사본에서 실행했다. 대상 코드·Hook·Git Hook·검증 스크립트는 실행하지 않았다.
+실행 시각은 `2026-11-29T13:24:01Z`, run은 `20261129T132401Z-0ab0c1ca`다. 출력·검증 스크립트·로그는 대상 밖 `/private/tmp/hl-stage5-final.LlUk6Y`에만 두었다(임시 자료이며 배포 산출물이 아님). 기존 `/path/to/harness-lens-runs/project-a/snapshots/20261127T102221Z-0ae31e0e`와 `20261128T140600Z-0ab0c1ca`는 읽기만 했다. 비교 반례도 이 두 analysis.json의 임시 사본 또는 메모리 복사본에서 실행했다. 대상 코드·Hook·Git Hook·검증 스크립트는 실행하지 않았다.
 
 | 이번 실행 관측 | 값 |
 |---|---|
@@ -34,12 +34,12 @@ node skills/harness-analyze/scripts/harness-lens.mjs prepare \
 
 ## 2. 1회차 결함 15건의 최종 상태
 
-번호는 [최초 결함표](2026-11-27-diceforge-defects.md)를 따른다. 요청에서 말한 **“#7 도구 오류율”은 백로그 B7 / 최초 결함 #6**이다. 최초 결함 #7인 지식 문서 부재도 별도 행으로 보존했다. 과거 “해결됨”을 그대로 복사하지 않고 이번 출력·현 코드·후속 PR을 대조했다.
+번호는 [최초 결함표](2026-11-27-project-a-defects.md)를 따른다. 요청에서 말한 **“#7 도구 오류율”은 백로그 B7 / 최초 결함 #6**이다. 최초 결함 #7인 지식 문서 부재도 별도 행으로 보존했다. 과거 “해결됨”을 그대로 복사하지 않고 이번 출력·현 코드·후속 PR을 대조했다.
 
 | # | 항목 | 최종 상태 | 현재 근거·남은 사유 |
 |---|---|---|---|
 | 1 | exit 2·decision block 미탐지 | 해결 | #15. PreToolUse·UserPromptSubmit은 `blockingMarker=true`, `blockingMarkerVia=import`, Stop은 script. 공용 lib.mjs가 paths에 포함된다. 정적 표지 탐지이며 실제 차단 보장은 아님 |
-| 2 | elephant reviewer 오분류 | 해결 | #15. `diceforge-elephant` role은 null. 이름 우선·설명 부정절 제외 규칙 유지 |
+| 2 | elephant reviewer 오분류 | 해결 | #15. `project-a-elephant` role은 null. 이름 우선·설명 부정절 제외 규칙 유지 |
 | 3 | 구조 수준과 실측 범위 혼동 | 해결 | #16. 구조 수준·실측 대역·대역 범위 구분. ES 구조 3, 표본 72/500으로 predicted. CX 구조 2·실측 대역 3·대역 범위 2–3 |
 | 4 | CE 실측인데 unconfigured | 해결 | #15. 캐시 적중은 참고 지표, CE predicted·`band_metric_undefined`. 대역 미정은 설계상 잔여이며 실측 완료를 주장하지 않음 |
 | 5 | 컨텍스트 창 크기 미보정 | 해결 | #15. CX-M-02, `context_p90_window_ratio=0.2325`, 대역 3. 미지 모델은 보류 정책 |
@@ -56,7 +56,7 @@ node skills/harness-analyze/scripts/harness-lens.mjs prepare \
 
 ## 3. 백로그 A/B/C/F/G와 2회차 잔여
 
-기준 목록은 [2회차 검토 §3](2026-11-28-diceforge-second-run.md#3-백로그-abcfg)다. 이번에는 분석 문장을 다시 작성하지 않았으므로 해석 품질을 새로 판정하지 않는다.
+기준 목록은 [2회차 검토 §3](2026-11-28-project-a-second-run.md#3-백로그-abcfg)다. 이번에는 분석 문장을 다시 작성하지 않았으므로 해석 품질을 새로 판정하지 않는다.
 
 | 백로그 | 최종 상태 | 해결 근거 또는 남은 사유 |
 |---|---|---|
@@ -76,7 +76,7 @@ node skills/harness-analyze/scripts/harness-lens.mjs prepare \
 | F 다크·390px 모바일 | #18에서 확인 완료, 일부 잔여 | 다크·가로 넘침·한글 세로 쪼개짐 해결. 라이트 `?` 대비 2.75:1 잔여. 이번에는 재촬영하지 않았음 |
 | G 역할·비용 실측선·direct·범례·모델별 접힘 | 해결 유지 | §2 #4·#11·#13 및 #16 |
 | G 투자·포기 | 부분 | 실측 병기는 해결, 구조 기준 제목 권고는 남음(§2 #12) |
-| N1–N9 | #25 반영 완료 | [수정 검토](2026-11-28-diceforge-second-run-fixes.md). N8은 TP 작업 표본 9/20, 시간 중앙 152,637ms; AU 지표 표본 9이되 성숙도는 도구 호출 195/500 유지. 집계 정의 2·AU-M-02 유지 |
+| N1–N9 | #25 반영 완료 | [수정 검토](2026-11-28-project-a-second-run-fixes.md). N8은 TP 작업 표본 9/20, 시간 중앙 152,637ms; AU 지표 표본 9이되 성숙도는 도구 호출 195/500 유지. 집계 정의 2·AU-M-02 유지 |
 | N10 | #26 해결 | §4. SC와 별도 SB 근거 |
 | N11·N12 | 가독성 후속 / 정상 데이터 | N11 후보 ID 가독성은 남음. N12의 컨텍스트 관측일 제한은 원본 보존·귀속 메인 스레드 관측 조건이며 결함으로 단정하지 않음 |
 
@@ -97,7 +97,7 @@ node skills/harness-analyze/scripts/harness-lens.mjs prepare \
 | `.githooks/commit-msg` | git_hook / project_local | `active=true`, `executionResultsCollected=false`. 구성 존재 근거만 있고 SC/VG 명령 근거 없음 |
 | `.githooks/pre-commit` | git_hook / project_local | `active=true`, `executionResultsCollected=false`. 구성 존재 근거만 있고 SC/VG 명령 근거 없음. 6행 외부 sh 위임·12행 check-task-paths 어휘 한계는 §7 |
 
-로컬 hooksPath·실행 비트로 활성 경로를 확인한 결과다. SC·VG 실측은 계속 `needs_ci_pr_results`이며 이 표는 DiceForge CI 실행 통과를 주장하지 않는다. 실제 1→2회차 사본을 최신 번들의 `diff`로 재비교하면 **removed 1·modified 3·unknown 11**, CI 1·Git Hook 2는 unknown이다. 과거에 존재했던 설정을 새로 수집했으므로 added로 세지 않는 #25 처리를 확인했다.
+로컬 hooksPath·실행 비트로 활성 경로를 확인한 결과다. SC·VG 실측은 계속 `needs_ci_pr_results`이며 이 표는 대상 프로젝트 A CI 실행 통과를 주장하지 않는다. 실제 1→2회차 사본을 최신 번들의 `diff`로 재비교하면 **removed 1·modified 3·unknown 11**, CI 1·Git Hook 2는 unknown이다. 과거에 존재했던 설정을 새로 수집했으므로 added로 세지 않는 #25 처리를 확인했다.
 
 ## 6. OS와 검증
 
@@ -125,8 +125,8 @@ node skills/harness-analyze/scripts/harness-lens.mjs prepare \
 | 축 표본 문구 | `engine/src/report/client.mjs:329`, `engine/src/report/client.mjs:334` | 첫 sessions 단위 축의 current를 “프로젝트·워커 세션” 개수로 표시. 현재 첫 축 TP=9 작업 세션이며 CX=28과 다름. 공통 창의 전체 표본처럼 보이지 않도록 지표별 표본임을 명시할 후보 |
 | 잘못 붙인 루브릭 0.4의 diff 반례 | `engine/src/diff.mjs:20`, `engine/src/diff.mjs:57` | 원본 1회차(실제 rubric 0.2)의 **복사본**에 0.4만 붙이고 2회차와 CLI diff하면 CI 1·Git Hook 2가 unknown→added, SC 1→3도 comparable=true가 됨. 원본 버전에서는 모두 rubric_version_changed로 비교 불가. 스냅샷 메타데이터가 사실과 다를 때의 한계이며 정상 원본의 #25 회귀로 혼동하지 않음 |
 | rubricVersion 누락 내부 오류 | `engine/src/diff.mjs:20`, `engine/src/store.mjs:81`, `engine/src/cli.mjs:621` | 같은 임시 1회차 사본에서 rubricVersion만 삭제하면 CLI diff 종료 **1**·“내부 오류”, error.json에 undefined의 split TypeError. 필수 필드 없는 잘못된 입력이지만 읽기 경계에서 버전/스키마 오류로 처리할 후속 후보. collectorVersions가 없는 구형 자료 경로에서 재현 |
-| sh 스크립트로 위임하는 Git Hook | `engine/src/collect.mjs:812`, `~/Documents/DiceForge/.githooks/pre-commit:6` | 허용된 검증 명령 패턴만 본다. `"$root/scripts/check-forbidden.sh" --staged` 같은 위임을 검증 명령으로 인정하지 않고 해당 sh 본문을 추적하지 않음. 구성 요소 수집은 됐지만 VG 근거는 없음. 무제한 스크립트 실행·추적 없이 범위 정책부터 정할 일 |
-| #19 pre-commit SC 어휘 누락 | `~/Documents/DiceForge/.githooks/pre-commit:12`, `engine/src/lexicon.mjs:24`, `engine/src/collect.mjs:815` | `node "$root/scripts/check-task-paths.mjs"`는 spec/prd/acceptance/requirements/명세에 맞지 않아 SC 명령 근거가 안 생김. 존재 조건의 task-spec 문자열만으로 SC를 주지 않는 수정은 정상. 실제 검사 의미와 어휘 사이의 잔여 미탐이며 임의 SC 승격은 하지 않음 |
+| sh 스크립트로 위임하는 Git Hook | `engine/src/collect.mjs:812`, `/path/to/project-a/.githooks/pre-commit:6` | 허용된 검증 명령 패턴만 본다. `"$root/scripts/check-forbidden.sh" --staged` 같은 위임을 검증 명령으로 인정하지 않고 해당 sh 본문을 추적하지 않음. 구성 요소 수집은 됐지만 VG 근거는 없음. 무제한 스크립트 실행·추적 없이 범위 정책부터 정할 일 |
+| #19 pre-commit SC 어휘 누락 | `/path/to/project-a/.githooks/pre-commit:12`, `engine/src/lexicon.mjs:24`, `engine/src/collect.mjs:815` | `node "$root/scripts/check-task-paths.mjs"`는 spec/prd/acceptance/requirements/명세에 맞지 않아 SC 명령 근거가 안 생김. 존재 조건의 task-spec 문자열만으로 SC를 주지 않는 수정은 정상. 실제 검사 의미와 어휘 사이의 잔여 미탐이며 임의 SC 승격은 하지 않음 |
 | 도구 오류 원인 구분 | `engine/src/sessions.mjs:721` | §2 #6/B7. non-Bash에서도 차단·거절·실패 분리가 남음 |
 | 정적 요약 폴백 | `engine/src/render.mjs:33` | §2 #14. JSON 안내 경로 수정은 완료, JS 없이 볼 축 표·요약은 없음 |
 | 투자 제목·후보 ID 가독성 | `engine/src/report/client.mjs:466`, `skills/harness-analyze/references/analysis-protocol.md:104` | 구조 기준 제목 권고와 N11의 생략 후보 c_… ID 노출이 남음. 원본 해석·스냅샷을 수정하지 않음 |

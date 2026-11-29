@@ -408,7 +408,7 @@ finalize = validate → snapshot → render
 - 2의 결과는 `attribution-cache.json`에 저장한다. 워크트리가 나중에 지워져도 같은 결과를 낸다.
 - `inferred`·`auto`는 합계에 들어가지만, 리포트에 "추정 귀속 포함 N%"를 함께 표시한다.
 - 제외한 세션 수는 `limitations`의 `unrelated_sessions_excluded`와 리포트 "귀속" 칸에 표시한다. 다른 프로젝트의 사용량을 이 프로젝트 리포트에 싣지 않는다. 제외 세션의 서브에이전트도 제외하고, 90일이 지나 접을 때도 `archive.json`에 남기지 않는다(엔진 0.3.x 이전에 접힌 응답은 그때 규칙대로 `unattributed`에 남아 있을 수 있다).
-- PRD §6.1의 "귀속이 불확실하면 미귀속"과 같은 뜻이다(v0.1의 5행 "그 외 전부"는 다른 프로젝트 세션까지 미귀속에 넣어 PRD와 어긋났다). PRD 문장 보강 제안은 `docs/reviews/2026-11-27-diceforge-defects.md`의 "PRD 제안"에 있다.
+- PRD §6.1의 "귀속이 불확실하면 미귀속"과 같은 뜻이다(v0.1의 5행 "그 외 전부"는 다른 프로젝트 세션까지 미귀속에 넣어 PRD와 어긋났다). PRD 문장 보강 제안은 `docs/reviews/2026-11-27-project-a-defects.md`의 "PRD 제안"에 있다.
 
 ### 8.4 증분 처리와 누적 보존
 

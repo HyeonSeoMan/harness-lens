@@ -21,7 +21,7 @@
         ]
       },
       "project": {
-        "displayName": "DiceForge",
+        "displayName": "대상 프로젝트 A",
         "rootPathHash": "sha256:dede631a0233d6a23d5d5512bac36b34b98cf1f7cc140324532399f5beb111e5"
       }
     },
@@ -195,10 +195,10 @@
           {
             "id": "c_d91eb8909fc3",
             "kind": "skill",
-            "name": "diceforge-elephant",
+            "name": "project-a-elephant",
             "origin": "project_shared",
             "paths": [
-              ".claude/skills/diceforge-elephant/SKILL.md"
+              ".claude/skills/project-a-elephant/SKILL.md"
             ],
             "contentHash": "sha256:af095f049266fc2b7e8b077ad14efe0579c9801334f84a4872b1e43c8912fa00",
             "attributes": {}
@@ -206,10 +206,10 @@
           {
             "id": "c_fb8e5ffac8be",
             "kind": "skill",
-            "name": "diceforge-review",
+            "name": "project-a-review",
             "origin": "project_shared",
             "paths": [
-              ".claude/skills/diceforge-review/SKILL.md"
+              ".claude/skills/project-a-review/SKILL.md"
             ],
             "contentHash": "sha256:3cac9c85d5c8a07429874d79bd74829e06e7aa6acb0ffef87119587d2a2b695c",
             "attributes": {}
@@ -371,7 +371,7 @@
         ]
       },
       "project": {
-        "displayName": "DiceForge",
+        "displayName": "대상 프로젝트 A",
         "rootPathHash": "sha256:dede631a0233d6a23d5d5512bac36b34b98cf1f7cc140324532399f5beb111e5"
       }
     },
@@ -586,10 +586,10 @@
           {
             "id": "c_d91eb8909fc3",
             "kind": "skill",
-            "name": "diceforge-elephant",
+            "name": "project-a-elephant",
             "origin": "project_shared",
             "paths": [
-              ".claude/skills/diceforge-elephant/SKILL.md"
+              ".claude/skills/project-a-elephant/SKILL.md"
             ],
             "contentHash": "sha256:af095f049266fc2b7e8b077ad14efe0579c9801334f84a4872b1e43c8912fa00",
             "attributes": {}
@@ -597,10 +597,10 @@
           {
             "id": "c_fb8e5ffac8be",
             "kind": "skill",
-            "name": "diceforge-review",
+            "name": "project-a-review",
             "origin": "project_shared",
             "paths": [
-              ".claude/skills/diceforge-review/SKILL.md"
+              ".claude/skills/project-a-review/SKILL.md"
             ],
             "contentHash": "sha256:3cac9c85d5c8a07429874d79bd74829e06e7aa6acb0ffef87119587d2a2b695c",
             "attributes": {}

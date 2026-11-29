@@ -1,4 +1,4 @@
-// 압축 인벤토리 생략 규칙과 예산(engine-cli.md §4.4, §12; DiceForge 결함 #8).
+// 압축 인벤토리 생략 규칙과 예산(engine-cli.md §4.4, §12; 대상 프로젝트 A 결함 #8).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -32,7 +32,7 @@ test('압축 인벤토리: contentHash와 null·빈 배열 키를 빼고, 예산
   assert.ok(prep.json.estimatedInventoryTokens <= 6000);
 });
 
-// 근거가 많은 하네스(DiceForge 규모)를 흉내 낸 초안.
+// 근거가 많은 하네스(대상 프로젝트 A 규모)를 흉내 낸 초안.
 function bigDraft(perAxis, factBytes) {
   const axesIds = ['spec_clarity', 'execution_stability', 'safety_boundary'];
   const evidence = [];
