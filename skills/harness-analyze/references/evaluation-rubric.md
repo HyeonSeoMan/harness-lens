@@ -351,7 +351,7 @@ Hook 스크립트 해석: 명령의 첫 실행 파일(인터프리터 `bash`·`s
 
 ## 4. 버전 관리
 
-- 실측 집계 정의는 `meta.engineInfo.metricSetVersion`으로 별도 관리한다(없으면 1). 버전 2는 도구 작업 없는 세션을 TP·AU 작업 지표에서 제외하며 AU-M-01을 폐기하고 AU-M-02를 사용한다. 대역 임계값·도구 호출 500회 요구량은 유지한다. 정의가 다른 TP·AU는 예측 상태를 포함해 `comparable: false`, `reason: metric_definition_changed`로 표시한다. 구조 판정 루브릭 0.4는 유지하여 별도 SB 변경(0.5)과 구분한다.
+- 실측 집계 정의는 `meta.engineInfo.metricSetVersion`으로 별도 관리한다(없으면 1). 버전 2는 도구 작업 없는 세션을 TP·AU 작업 지표에서 제외하며 AU-M-01을 폐기하고 AU-M-02를 사용한다. 대역 임계값·도구 호출 500회 요구량은 유지한다. 정의가 다른 TP·AU는 예측 상태를 포함해 `comparable: false`, `reason: metric_definition_changed`로 표시한다. 실측 집계 2 도입은 구조 판정 루브릭 0.4를 바꾸지 않았으며, 이 문서의 별도 SB 변경은 0.5로 관리한다.
 - 규칙 조건, 어휘, 임계값, 귀속 순서 중 하나라도 바뀌면 `rubricVersion`을 올린다. 규칙 ID는 재사용하지 않는다. 폐기한 규칙은 이 문서에 "폐기"로 남긴다.
 - 루브릭이 참조하는 설정 키는 구현 전에 공식 문서로 다시 확인하고, 지식 베이스 항목에 URL과 확인일을 남긴다(조사 03 §7.5).
 - 버전이 다른 스냅샷끼리는 `comparison.comparability`를 `limited` 이하로 둔다(FR-06).
