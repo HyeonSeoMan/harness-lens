@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { safetyHookTargets } from '../engine/src/safety-hook.mjs';
+import { pathConstantFactories, safetyHookTargets } from '../engine/src/safety-hook.mjs';
+import { computeAxes, computeTensions } from '../engine/src/rubric.mjs';
 import { diffAnalyses } from '../engine/src/diff.mjs';
 import { runSemanticChecks } from '../engine/src/checks.mjs';
 import { engine, makeProject, readJson } from './helpers.mjs';
@@ -23,6 +24,10 @@ test('0.5 보호 대상·matcher·차단 분기가 일치해야 SB 후보를 만
     `const p = input.tool_input.file_path; if (p.startsWith('docs/spec/')) console.warn('protected'); process.exit(2);`,
     `const p = input.tool_input.file_path; if (p.startsWith('docs/spec/')) { console.warn('protected'); } else { process.exit(2); }`,
     `process.exit(2);`,
+    `const p = input.tool_input.file_path; if (log("startsWith(path)")) process.exit(2);`,
+    `const p = "input.tool_input.file_path"; if (p.startsWith('docs/spec/')) process.exit(2);`,
+    `const content = input.tool_input.content; const p = input.tool_input.file_path; if (content.includes('requirements')) process.exit(2);`,
+    `const p = input.tool_input.file_path; if (p.startsWith(input.tool_input.content)) process.exit(2);`,
   ]) assert.deepEqual(scan(script), [], script);
   assert.deepEqual(scan(pathGuard, 'Bash'), []);
   assert.deepEqual(scan(gitGuard, 'Write'), []);
@@ -36,15 +41,32 @@ test('0.5 보호 대상·matcher·차단 분기가 일치해야 SB 후보를 만
   assert.deepEqual(scan(shell.replace('case "$cmd"', 'case "$other"'), 'Bash'), []);
 });
 
-function prepare(t, { disabled = false, missing = false, warn = false, imported = false, matcher = 'Write|Bash' } = {}) {
+test('0.5 경로 상수 목록·변환된 입력 경로만 보호 비교에 쓴다', () => {
+  const script = `export function protectedDirs(root) { const dirs = [join(root, 'games')]; return [...dirs]; }`;
+  assert.deepEqual(pathConstantFactories(script), ['protectedDirs']);
+  assert.deepEqual(pathConstantFactories(`export function protectedDirs(root) { const dirs = input.content; return dirs; }`), []);
+  const guard = `const dirs = protectedDirs(ROOT); const p = ti.file_path; const target = canonical(p, cwd);
+    if (dirs.some((d) => inside(target, d))) block('protected');`;
+  const options = { event: 'PreToolUse', matcher: 'Write', blockingCalls: ['block'], script: guard };
+  assert.deepEqual(safetyHookTargets(options), [], '생산자 이름만으로 경로 상수를 추정하지 않는다');
+  assert.deepEqual(safetyHookTargets({ ...options, constantFactories: ['protectedDirs'] }), ['protected_path']);
+});
+
+test('0.5 한계 반례: 죽은 코드·종료 뒤 분기·미호출 함수의 실행 도달성은 판별하지 않는다', () => {
+  for (const script of [pathGuard.replace("if (p.", "if (false && p."), `process.exit(0); ${pathGuard}`, `function unused() { ${pathGuard} }`]) {
+    assert.deepEqual(safetyHookTargets({ event: 'PreToolUse', matcher: 'Write', script }), ['protected_path']);
+  }
+});
+
+function prepare(t, { disabled = false, missing = false, warn = false, imported = false, matcher = 'Write|Bash', script = pathGuard, filename = 'spec-guard.mjs' } = {}) {
   const p = makeProject('harness-injection');
   t.after(p.cleanup);
   mkdirSync(path.join(p.project, '.claude/hooks'), { recursive: true });
   writeFileSync(path.join(p.project, '.claude/settings.json'), JSON.stringify({ disableAllHooks: disabled,
-    hooks: { PreToolUse: [{ matcher, hooks: [{ type: 'command', command: 'node .claude/hooks/spec-guard.mjs' }] }] } }));
-  if (!missing) writeFileSync(path.join(p.project, '.claude/hooks/spec-guard.mjs'), imported
+    hooks: { PreToolUse: [{ matcher, hooks: [{ type: 'command', command: `node .claude/hooks/${filename}` }] }] } }));
+  if (!missing) writeFileSync(path.join(p.project, '.claude/hooks', filename), imported
     ? `import { block as deny } from './lib.mjs';\n${pathGuard.replace('process.exit(2)', 'deny("protected")')}`
-    : warn ? pathGuard.replace('process.exit(2)', 'console.warn("blocked")') : pathGuard);
+    : warn ? script.replace('process.exit(2)', 'console.warn("blocked")') : script);
   if (imported) writeFileSync(path.join(p.project, '.claude/hooks/lib.mjs'), 'export function block(reason) { process.exit(2); }');
   const result = engine(['prepare', '--project', p.project, '--out', p.out, '--no-sessions', '--json']);
   assert.equal(result.code, 0, result.stderr);
@@ -76,11 +98,42 @@ test('0.5 실제 호출한 차단 export의 별칭도 보호 분기에 연결한
 });
 
 test('0.5 설정만 존재·경고만·matcher 불일치·무력화는 SB 수준 2를 주지 않는다', (t) => {
-  for (const options of [{ missing: true }, { warn: true }, { matcher: 'Read' }, { disabled: true }]) {
+  for (const options of [{ missing: true }, { warn: true }, { disabled: true }]) {
     const { draft } = prepare(t, options);
     assert.ok(draft.engine.axes.find((a) => a.axis === 'safety_boundary').level < 2, JSON.stringify(options));
     if (options.disabled) assert.ok(draft.engine.evidence.filter((e) => e.ruleIds.includes('SB-L2-04')).every((e) => e.void));
   }
+});
+
+test('0.5 확장 회귀: Read .env·Bash sudo/curl 일반 차단은 SB-L2-02 수준 2를 유지한다', (t) => {
+  for (const [matcher, script] of [
+    ['Read', `if (input.tool_input.file_path.endsWith('.env')) process.exit(2);`],
+    ['Bash', `if (input.tool_input.command.includes('sudo')) process.exit(2);`],
+    ['Bash', `if (input.tool_input.command.includes('curl')) process.exit(2);`],
+  ]) {
+    const { draft } = prepare(t, { matcher, script, filename: 'guard.mjs' });
+    const sb = draft.engine.axes.find((a) => a.axis === 'safety_boundary');
+    assert.equal(sb.level, 2);
+    assert.equal(sb.source.ruleId, 'SB-L2-02');
+    assert.ok(!draft.engine.evidence.some((e) => e.ruleIds.includes('SB-L2-04')));
+  }
+});
+
+test('0.5 내용만 검사하는 SC Write Hook에는 추가 SB 근거를 주지 않는다', (t) => {
+  const { draft } = prepare(t, { script: `const content = input.tool_input.content; const p = input.tool_input.file_path;
+    if (content.includes('requirements')) process.exit(2);` });
+  assert.equal(draft.engine.axes.find((a) => a.axis === 'spec_clarity').level, 3);
+  assert.ok(!draft.engine.evidence.some((e) => e.ruleIds.includes('SB-L2-04')));
+  assert.ok(draft.engine.axes.find((a) => a.axis === 'safety_boundary').level < 2);
+});
+
+test('0.5 일반 차단의 관리형 승격과 T3 guard도 SB-L2-02를 유지한다', () => {
+  const guard = { id: 'g', primaryAxis: 'safety_boundary', ruleIds: ['SB-L2-02'], _tags: { origin: 'managed' } };
+  const risky = { id: 'r', primaryAxis: 'autonomy', ruleIds: [], _tags: { a: true, bareBash: true } };
+  const col = { evidence: [guard, risky], sources: [], alwaysLoaded: { lines: 0 } };
+  const axes = computeAxes(col, { scope: 'all' });
+  assert.equal(axes.find((a) => a.axis === 'safety_boundary').level, 3);
+  assert.ok(!computeTensions(col, axes).some((t) => t.tensionId === 'T3'));
 });
 
 test('0.4 → 0.5는 limited와 모든 축 comparable:false를 표시한다', (t) => {

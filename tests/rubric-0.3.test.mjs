@@ -67,7 +67,7 @@ test('#1 공용 헬퍼 경유 차단(DiceForge lib.mjs·emit 형태)을 스냅�
   assert.deepEqual(via('UserPromptSubmit prompt.py'), [true, 'script']);
   assert.deepEqual(via('PreToolUse(Write) guard.sh'), [true, 'import']);
   const ev = (comp) => draft.engine.evidence.find((e) => e.componentId === comp.id && e.fact.includes('Hook:'));
-  assert.deepEqual(ev(hooks['PreToolUse(Bash) pre-tool-use.mjs']).ruleIds, ['SB-L2-04']);
+  assert.deepEqual(ev(hooks['PreToolUse(Bash) pre-tool-use.mjs']).ruleIds, ['SB-L2-02']);
   assert.ok(ev(hooks['PreToolUse(Bash) pre-tool-use.mjs']).fact.includes('import lib.mjs'));
   assert.deepEqual(ev(hooks['Stop stop.mjs']).ruleIds, ['VG-L3-01']);
   assert.deepEqual(ev(hooks['PostToolUse(Edit) post-tool-use.mjs']).ruleIds, ['VG-L1-02']);

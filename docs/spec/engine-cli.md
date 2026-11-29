@@ -88,7 +88,7 @@ finalize = validate → snapshot → render
   2. 비밀정보를 제거한다(§7).
   3. 구성 요소를 식별한다. Harness Lens 자신은 `kind: "harness_lens"`다.
   4. 근거를 추출하고 루브릭 규칙으로 축을 귀속한다.
-     - 루브릭 0.5: 보호 대상·matcher·차단 분기가 일치하는 PreToolUse는 SB-L2-04 근거다. 기존 SC·VG·CE 근거가 있으면 동일 Hook에 별도 보호 사실 ID를 만들어 단일 귀속을 유지한다. 읽기 실패 상한과 disableAllHooks 무력화는 두 사실에 모두 적용한다. 스크립트 실행 없이 정적 패턴만 보고, 보호 근거 fact에 도구 호출 한정·우회 가능성을 남긴다.
+     - 루브릭 0.5: 일반 차단 Hook의 SB-L2-02는 유지한다. SC·VG·CE 귀속 PreToolUse에서 상수 경로·위험 git·matcher·차단 분기가 일치하면 SB-L2-04 근거다. 이때 동일 Hook에 별도 보호 사실 ID를 만들어 단일 귀속을 유지한다. 읽기 실패 상한과 disableAllHooks 무력화는 두 사실에 모두 적용한다. 스크립트 실행 없이 정적 패턴만 보고, 보호 근거 fact에 도구 호출 한정·죽은 코드 미판별·우회 가능성을 남긴다.
   5. 수준·범위를 계산하고 긴장 후보를 찾는다.
   6. 구성 해시를 계산한다.
 - 출력: `runs/<runId>/inventory.json`. 스키마의 `engine` 중 `inventory`, `evidence`, `axes`(성숙도 제외), `tensionCandidates`, `limitations`와 `meta` 초안을 담는다. `--json`이면 `{ "ok", "runId", "configurationHash", "components", "evidence", "unreadable" }` 요약을 낸다.
