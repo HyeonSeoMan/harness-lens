@@ -59,6 +59,18 @@ var VALIDATOR_VERSION = "0.4.1";
 var SCHEMA_VERSION = "0.1";
 var RUBRIC_VERSION = "0.4";
 var SESSION_PARSER_VERSION = "5";
+var COLLECTOR_VERSIONS = {
+  instructions: "1",
+  settings: "1",
+  hook: "2",
+  skill: "1",
+  agent: "1",
+  mcp_server: "1",
+  plugin: "1",
+  ci: "1",
+  git_hook: "1",
+  harness_lens: "1"
+};
 var MIN_NODE_MAJOR = 20;
 var SUPPORTED_PLATFORMS = ["darwin", "linux", "win32"];
 var AXES = [
@@ -721,7 +733,7 @@ var Collector = class {
     this.fileCache.set(cacheKey, result);
     return result;
   }
-  addComponent({ kind, origin, key, name, paths, contentHash, attributes }) {
+  addComponent({ kind, origin, key, name, paths, contentHash, ruleHashes = null, attributes }) {
     const id = componentId(kind, origin, key);
     const attrs = {};
     for (const [k, v] of Object.entries(attributes ?? {})) {
@@ -729,7 +741,7 @@ var Collector = class {
       else if (typeof v === "string") attrs[k] = truncate(v, 200);
       else attrs[k] = v ?? null;
     }
-    const comp = { id, kind, name: truncate(name, 200), origin, paths: [...new Set(paths)], contentHash, attributes: attrs, _key: key };
+    const comp = { id, kind, name: truncate(name, 200), origin, paths: [...new Set(paths)], contentHash, ...ruleHashes ? { ruleHashes } : {}, attributes: attrs, _key: key };
     this.components.set(id, comp);
     return comp;
   }
@@ -1090,6 +1102,8 @@ ${script ?? ""}`, REENTRY);
       name: `${event}${matcher ? `(${this.clean(matcher, 60)})` : ""} ${label}`,
       paths: [settingsDisp, ...scriptDisp ? [scriptDisp] : [], ...blockVia && blockVia !== "script" ? [blockVia] : []],
       contentHash: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw), ...imports.length ? { imports: imports.map((x) => x.hash) } : {} })),
+      // 규칙 1(import 해시 없음)의 해시도 남겨 이전 스냅샷과 비교한다. import가 없어도 실제 수정은 비교 가능하다.
+      ruleHashes: { 1: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw) })) },
       attributes: {
         event,
         matcher: matcher && this.clean(matcher, 120),
@@ -1594,9 +1608,34 @@ function collect(opts) {
 }
 
 // src/diff.mjs
+var BASE_KINDS = ["instructions", "settings", "skill", "agent", "mcp_server", "plugin"];
 var CHANGE_ORDER = { added: 0, removed: 1, modified: 2, unknown: 3 };
 function blindPaths(doc) {
   return new Set(doc.engine.inventory.sources.filter((s) => s.status === "unreadable" || s.status === "out_of_scope").map((s) => s.path));
+}
+function collectorVersionsOf(doc) {
+  const info = doc.meta.engineInfo;
+  if (info.collectorVersions) return info.collectorVersions;
+  const inv = doc.engine.inventory;
+  const imported = inv.components.some((c) => c.kind === "hook" && Object.hasOwn(c.attributes, "blockingMarkerVia"));
+  const collected = (kind, pattern) => inv.components.some((c) => c.kind === kind) || inv.sources.some((s) => pattern.test(s.path));
+  return {
+    ...Object.fromEntries(BASE_KINDS.map((k) => [k, "1"])),
+    hook: imported ? "2" : "1",
+    ci: collected("ci", /(?:^|\/)\.github\/workflows\//) ? "1" : null,
+    git_hook: collected("git_hook", /(?:^|\/)(?:\.githooks|\.husky|\.git\/hooks)\//) ? "1" : null,
+    harness_lens: "1"
+  };
+}
+function withCollectorProvenance(snapshot, recollected) {
+  const out = structuredClone(snapshot);
+  if (snapshot.meta.project.rootPathHash !== recollected.meta.project.rootPathHash || snapshot.meta.scope.preset !== recollected.meta.scope.preset) return out;
+  const current = new Map(recollected.engine.inventory.components.map((c) => [c.id, c]));
+  for (const c of out.engine.inventory.components) {
+    const r = current.get(c.id);
+    if ((r == null ? void 0 : r.kind) === c.kind && r.contentHash === c.contentHash && r.ruleHashes) c.ruleHashes = { ...r.ruleHashes };
+  }
+  return out;
 }
 function diffAnalyses(prev, cur) {
   const from = prev.meta.snapshotId;
@@ -1604,7 +1643,7 @@ function diffAnalyses(prev, cur) {
   const limitations = [];
   let comparability = "full";
   const reasonAll = [];
-  const collectorChanged = prev.meta.engineInfo.version !== cur.meta.engineInfo.version;
+  const metricsChanged = (prev.meta.engineInfo.metricSetVersion ?? "1") !== (cur.meta.engineInfo.metricSetVersion ?? "1");
   const limit = (code, message) => {
     if (comparability === "full") comparability = "limited";
     limitations.push({ code, message });
@@ -1625,36 +1664,71 @@ function diffAnalyses(prev, cur) {
     }
   }
   const prevComps = new Map(prev.engine.inventory.components.map((c) => [c.id, c]));
-  if (collectorChanged) limit("collector_version_changed", "엔진 버전이 달라 수집 종류·해시 방식의 변경과 대상 파일 변경을 구분할 수 없다. 구성 변경 후보는 미확인으로 표시한다.");
   const curComps = new Map(cur.engine.inventory.components.map((c) => [c.id, c]));
+  const pv = collectorVersionsOf(prev);
+  const cv = collectorVersionsOf(cur);
+  const kinds = [...new Set([...prevComps.values(), ...curComps.values()].map((c) => c.kind))].sort();
+  const targetChanged = kinds.filter((k) => (pv[k] ?? null) === null || (cv[k] ?? null) === null);
+  const ruleChanged = kinds.filter((k) => !targetChanged.includes(k) && pv[k] !== cv[k]);
   const prevBlind = blindPaths(prev);
   const curBlind = blindPaths(cur);
   const scopeChanged = prev.meta.scope.preset !== cur.meta.scope.preset;
   const outOfProject = (c) => c.origin === "user" || c.origin === "managed";
   const changes = [];
+  const collectorUnknown = /* @__PURE__ */ new Set();
   const push = (c, change) => changes.push({
-    changeId: changeId(from, to, c.id, collectorChanged ? "unknown" : change),
+    changeId: changeId(from, to, c.id, change),
     componentId: c.id,
     kind: c.kind,
     name: c.name,
-    change: collectorChanged ? "unknown" : change,
+    change,
     paths: c.paths
   });
+  const hashChange = (p, c) => {
+    var _a, _b;
+    if (p.contentHash === c.contentHash) return null;
+    if (c.kind === "harness_lens") {
+      collectorUnknown.add(c.kind);
+      return "unknown";
+    }
+    if (!ruleChanged.includes(c.kind)) return "modified";
+    const old = (_a = c.ruleHashes) == null ? void 0 : _a[pv[c.kind]];
+    if (old !== void 0 && old !== p.contentHash) return "modified";
+    const reverse = (_b = p.ruleHashes) == null ? void 0 : _b[cv[c.kind]];
+    if (reverse !== void 0 && reverse !== c.contentHash) return "modified";
+    collectorUnknown.add(c.kind);
+    return "unknown";
+  };
   for (const c of curComps.values()) {
     const p = prevComps.get(c.id);
     if (!p) {
-      const blind = c.paths.some((x) => prevBlind.has(x)) || scopeChanged && outOfProject(c);
+      if (targetChanged.includes(c.kind)) collectorUnknown.add(c.kind);
+      const blind = c.paths.some((x) => prevBlind.has(x)) || scopeChanged && outOfProject(c) || targetChanged.includes(c.kind);
       push(c, blind ? "unknown" : "added");
-    } else if (p.contentHash !== c.contentHash) {
-      push(c, "modified");
+    } else if (targetChanged.includes(c.kind) && p.contentHash !== c.contentHash) {
+      collectorUnknown.add(c.kind);
+      push(c, "unknown");
+    } else {
+      const change = hashChange(p, c);
+      if (change) push(c, change);
     }
   }
   for (const p of prevComps.values()) {
     if (curComps.has(p.id)) continue;
-    const blind = p.paths.some((x) => curBlind.has(x)) || scopeChanged && outOfProject(p);
+    if (targetChanged.includes(p.kind)) collectorUnknown.add(p.kind);
+    const blind = p.paths.some((x) => curBlind.has(x)) || scopeChanged && outOfProject(p) || targetChanged.includes(p.kind);
     push(p, blind ? "unknown" : "removed");
   }
+  if (collectorUnknown.size) {
+    const list = (ks) => ks.filter((k) => collectorUnknown.has(k)).join(", ");
+    limit("collector_version_changed", `수집 규칙이 달라진 종류가 있다(${[
+      list(targetChanged) && `새 수집 대상 ${list(targetChanged)}`,
+      list(ruleChanged) && `해시 입력 변경 ${list(ruleChanged)}`,
+      collectorUnknown.has("harness_lens") && "분석 도구 배포본 변경"
+    ].filter(Boolean).join(" · ")}). 이 종류에서 수집기 변경과 구별할 수 없는 후보만 미확인으로 표시하고, 해시 입력이 같은 구성 요소의 변경은 그대로 비교한다.`);
+  }
   changes.sort((a, b) => compareTuples([CHANGE_ORDER[a.change], a.kind, a.name, a.componentId], [CHANGE_ORDER[b.change], b.kind, b.name, b.componentId]));
+  if (metricsChanged) limit("metric_definition_changed", "처리 속도·자율성의 작업 세션 집계 정의가 달라 이 두 축은 비교할 수 없다.");
   const axisDeltas = comparability === "none" ? [] : cur.engine.axes.map((a) => {
     var _a, _b;
     const p = prev.engine.axes.find((x) => x.axis === a.axis);
@@ -1665,6 +1739,9 @@ function diffAnalyses(prev, cur) {
     if (reasonAll.length) {
       comparable = false;
       reason = reasonAll[0];
+    } else if (metricsChanged && ["throughput", "autonomy"].includes(a.axis)) {
+      comparable = false;
+      reason = "metric_definition_changed";
     } else if (limitations.some((l) => l.code === "session_parser_changed") && (previousState === "measured" || currentState === "measured")) {
       comparable = false;
       reason = "session_parser_changed";
@@ -3917,7 +3994,7 @@ var BAND_RULES = {
       return cps !== void 0 && cps > 0.5 ? Math.min(b, 1) : b;
     }
   },
-  autonomy: { ruleId: "AU-M-01", metric: "tool_calls_between_prompts_p50", band: (v) => v >= 20 ? 3 : v >= 8 ? 2 : v >= 3 ? 1 : 0 }
+  autonomy: { ruleId: "AU-M-02", metric: "tool_calls_between_prompts_p50", band: (v) => v >= 20 ? 3 : v >= 8 ? 2 : v >= 3 ? 1 : 0 }
 };
 function summarize(state, env, { configSinceMs: configSinceMs2, incremental, scan }) {
   const files = Object.entries(state.files).sort((a, b) => compareCodeUnits(a[0], b[0]));
@@ -5050,7 +5127,7 @@ function runCollect(ctx) {
       configurationHash: col.configurationHash,
       project: { displayName: truncate(path8.basename(rootReal) || "project", 200), rootPathHash: sha256tag(rootReal.split(path8.sep).join("/")) },
       analyzer: { agent: "unknown", model: null, modelSource: "unknown" },
-      engineInfo: { version: ENGINE_VERSION, nodeVersion: process.version, platform: process.platform, sessionParserVersion: SESSION_PARSER_VERSION, pricingTableVersion: PRICING_TABLE_VERSION }
+      engineInfo: { version: ENGINE_VERSION, nodeVersion: process.version, platform: process.platform, sessionParserVersion: SESSION_PARSER_VERSION, pricingTableVersion: PRICING_TABLE_VERSION, collectorVersions: COLLECTOR_VERSIONS, metricSetVersion: "2" }
     };
     const strip = (list) => list.map(({ _tags, _key, ...rest }) => rest);
     const inventory = { components: strip(col.components), sources: col.sources, alwaysLoaded: col.alwaysLoaded, redactions: col.redactions };
@@ -5097,18 +5174,20 @@ function compactInventory(draft, kbKeys) {
   const sessions = { ...e.sessions, contextPerTurn: e.sessions.contextPerTurn && { ...e.sessions.contextPerTurn, series: void 0 } };
   if (sessions.tokens) sessions.tokens = { ...sessions.tokens, byModel: void 0 };
   const build = (factLimit) => {
+    var _a;
     const rank = factLimit === null ? null : factRanks(e.evidence, e.axes);
     const evidence = e.evidence.map((ev) => rank && rank.get(ev.id) >= factLimit ? { ...ev, fact: void 0 } : ev);
     const omittedFacts = evidence.filter((ev) => ev.fact === void 0).length;
     return omitEmpty({
       schemaVersion: draft.schemaVersion,
       rubricVersion: draft.rubricVersion,
-      meta: draft.meta,
+      // 수집 규칙 버전은 엔진 비교용이라 LLM 입력에서 뺀다.
+      meta: draft.meta.engineInfo ? { ...draft.meta, engineInfo: { ...draft.meta.engineInfo, collectorVersions: void 0 } } : draft.meta,
       engine: {
         ...e,
         inventory: {
           ...e.inventory,
-          components: e.inventory.components.map(({ contentHash, ...c }) => c),
+          components: e.inventory.components.map(({ contentHash, ruleHashes, ...c }) => c),
           sources: e.inventory.sources.filter((src) => src.status !== "absent")
         },
         evidence,
@@ -5116,7 +5195,7 @@ function compactInventory(draft, kbKeys) {
         selfCost: { componentId: e.selfCost.componentId, alwaysLoadedTokens: e.selfCost.alwaysLoadedTokens }
       },
       knowledgeBaseKeys: kbKeys,
-      compaction: { omitted: ["contentHash", "null_and_empty_array_keys"], factLimitPerAxis: factLimit, omittedFacts }
+      compaction: { omitted: ["contentHash", ...e.inventory.components.some((c) => c.ruleHashes) ? ["ruleHashes"] : [], ...((_a = draft.meta.engineInfo) == null ? void 0 : _a.collectorVersions) ? ["meta.engineInfo.collectorVersions"] : [], "null_and_empty_array_keys"], factLimitPerAxis: factLimit, omittedFacts }
     });
   };
   const lossless = (compact) => {
@@ -5174,15 +5253,15 @@ function compactInventory(draft, kbKeys) {
   }
   lean.compaction.omitted.push("descriptive_component_attributes");
   text = serializeCompact(lean);
-  if (estimateTokens(text) <= target) return text;
+  const cap = BUDGETS.llm_input_inventory_tokens.target;
+  if (estimateTokens(text) <= cap) return text;
   for (const key of ["tokens", "contextPerTurn", "toolUsage", "clientVersions", "dedup"]) {
     if (!(key in lean.engine.sessions)) continue;
     delete lean.engine.sessions[key];
     lean.compaction.omitted.push(`sessions.${key}`);
     text = serializeCompact(lean);
-    if (estimateTokens(text) <= target) return text;
+    if (estimateTokens(text) <= cap) return text;
   }
-  if (estimateTokens(text) <= BUDGETS.llm_input_inventory_tokens.target) return text;
   throw new EngineError(EXIT.BUDGET, "압축 인벤토리가 6,000토큰 상한을 초과했습니다. 범위를 줄여 다시 준비하세요.");
 }
 function interpretationTemplate(axes, comparison) {
@@ -5468,7 +5547,13 @@ function cmdDiff(ctx) {
     fromId = idx[idx.length - 1];
   }
   if (!fromId) throw new EngineError(EXIT.NOT_FOUND, "비교할 이전 스냅샷이 없습니다.");
-  const comparison = ctx.time("diff", () => diffAnalyses(loadSnapshot(ctx.out, fromId), toDoc));
+  const fromDoc = loadSnapshot(ctx.out, fromId);
+  let compared = toDoc;
+  if (collectorVersionsOf(fromDoc).hook !== collectorVersionsOf(toDoc).hook && toDoc.engine.inventory.components.some((c) => c.kind === "hook" && !c.ruleHashes)) {
+    const c = runCollect(ctx);
+    compared = withCollectorProvenance(toDoc, { meta: c.meta, engine: { inventory: c.inventory } });
+  }
+  const comparison = ctx.time("diff", () => diffAnalyses(fromDoc, compared));
   return { result: { ok: true, comparison } };
 }
 function cmdAggregateSessions(ctx) {

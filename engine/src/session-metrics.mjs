@@ -138,7 +138,7 @@ export const BAND_RULES = {
       return cps !== undefined && cps > 0.5 ? Math.min(b, 1) : b;
     },
   },
-  autonomy: { ruleId: 'AU-M-01', metric: 'tool_calls_between_prompts_p50', band: (v) => (v >= 20 ? 3 : v >= 8 ? 2 : v >= 3 ? 1 : 0) },
+  autonomy: { ruleId: 'AU-M-02', metric: 'tool_calls_between_prompts_p50', band: (v) => (v >= 20 ? 3 : v >= 8 ? 2 : v >= 3 ? 1 : 0) },
 };
 
 // 상태 → engine.sessions. extra: 성숙도 계산에 쓰는 표본 수(스키마 밖, 호출자가 떼어 낸다).

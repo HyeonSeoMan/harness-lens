@@ -24,7 +24,9 @@ test('압축 인벤토리: contentHash와 null·빈 배열 키를 빼고, 예산
   assert.ok(compact.engine.inventory.components.every((c) => !('contentHash' in c)));
   assert.ok(draft.engine.inventory.components.every((c) => c.contentHash), '스냅샷(draft)에는 그대로 남는다');
   assert.equal(hasNullOrEmpty(compact), false);
-  assert.deepEqual(compact.compaction, { omitted: ['contentHash', 'null_and_empty_array_keys'], omittedFacts: 0 });
+  assert.deepEqual(compact.compaction, { omitted: ['contentHash', 'ruleHashes', 'meta.engineInfo.collectorVersions', 'null_and_empty_array_keys'], omittedFacts: 0 });
+  assert.ok(draft.meta.engineInfo.collectorVersions.hook, '비교용 수집 규칙 버전은 스냅샷에만 남는다');
+  assert.equal(compact.meta.engineInfo.collectorVersions, undefined);
   assert.equal(compact.engine.evidence.length, draft.engine.evidence.length);
   assert.ok(compact.engine.evidence.every((e) => e.fact));
   assert.ok(prep.json.estimatedInventoryTokens <= 6000);
@@ -181,4 +183,20 @@ test('N1: 비교 중복·세션 참고 집계를 줄인 마지막 단계도 예�
   assert.deepEqual(compact.engine.comparison.componentChanges[0], { componentId: c.id, changeId: 'ch_1', change: 'modified' });
   draft.meta.irreducible = 'x'.repeat(30000);
   assert.throws(() => compactInventory(draft, []), /6,000토큰 상한/);
+});
+
+test('검수 권고: 마지막 단계가 6,000 상한 안이면 5,400 목표를 넘어도 세션 참고 집계를 생략하지 않는다', () => {
+  const { draft } = bigDraft(4, 40);
+  const comp = draft.engine.inventory.components[0];
+  comp.paths = ['CLAUDE.md'];
+  comp.attributes = { description: '설명'.repeat(5000), active: false };
+  draft.engine.sessions.tokens = { total: { freshInput: 7 }, note: '' };
+  const base = tokens(compactInventory(draft, []));
+  draft.engine.sessions.tokens.note = 'x'.repeat((5700 - base) * 4);
+  const text = compactInventory(draft, []);
+  const c = JSON.parse(text);
+  assert.ok(tokens(text) > 5400 && tokens(text) <= 6000, `${tokens(text)}`);
+  assert.ok(c.compaction.omitted.includes('descriptive_component_attributes'));
+  assert.ok(!c.compaction.omitted.some((x) => x.startsWith('sessions.')));
+  assert.deepEqual(c.engine.sessions.tokens, draft.engine.sessions.tokens);
 });

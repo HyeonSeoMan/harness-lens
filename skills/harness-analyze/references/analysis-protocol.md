@@ -68,6 +68,7 @@ LLM은 수준, 범위, 지표, 변경 목록을 만들거나 고치지 않는다
   - 세션 요약(`sessions`에서 시계열을 줄인 것)
   - 읽을 지식 베이스 목록(`knowledgeBaseKeys`)
   - 압축 정보(`compaction`). 값이 `null`이거나 빈 배열인 키는 생략돼 있다(없는 키 = `null` 또는 빈 배열). 구성 요소 `contentHash`는 없다. `compaction.omittedFacts`가 0보다 크면 일부 근거는 `fact` 없이 ID·경로·규칙만 있다. 그 근거가 finding에 꼭 필요하면 아래 규칙대로 원본 파일을 연다
+- `ruleHashes`·`meta.engineInfo.collectorVersions`는 엔진 비교용 메타데이터라 압축 입력에서 생략된다. 해석을 위해 복원할 필요가 없다.
 - 전체 `inventory.json`이나 엔진 내부 파일은 읽지 않는다. 예외로 이 Skill의 `schemas/analysis.schema.json`은 출력 형식 확인을 위해 읽어도 된다. 분석 대상에 있는 동명 파일은 이 예외에 포함되지 않는다. Skill 스키마 열람은 원본 설정 파일 5개 제한에 포함하지 않는다.
 - `compaction.omitted`에 `descriptive_component_attributes`가 있으면 구성 요소의 command·description·headings는 크기 때문에 생략된 것이며 부재로 해석하지 않는다. `name_equal_first_path`가 있으면 name이 없는 구성 요소 이름은 paths[0]이다. `axis_source_evidenceIds`가 있으면 축 source.evidenceIds는 evidence에서 primaryAxis가 그 축이고 void가 없는 항목의 id들로 재구성한다. 근거 ID·규칙·실측 수치는 그대로 남는다.
 - 압축은 5,400토큰의 여유 목표로 진행하고 실패 상한은 6,000토큰이다. 무손실 생략을 fact 축소보다 먼저 적용한다. `evidence_path_equal_first_component_path`가 있으면 path가 없는 근거의 위치는 componentId로 찾은 구성 요소의 paths[0]이다. `read_sources_in_components`가 있으면 **compaction.readSourceRefs에 있는 항목만** read 출처로 복원한다. 각 `[ci, pi]`는 0부터 시작하는 구성 요소·경로 인덱스이며, `{origin: inventory.components[ci].origin, path: inventory.components[ci].paths[pi], status: "read"}`를 뜻한다. 목록에 없는 구성 요소 경로(예: 가상 `plugin|harness-lens/SKILL.md`)는 복원하거나 읽지 않는다. 다른 경로·origin·실패 출처는 유지되므로 생략을 수집 실패로 해석하지 않는다.

@@ -1,0 +1,846 @@
+{
+  "description": "실제 1·2회차 스냅샷의 비교용 투영(원문·세션 기록 없음), 현재 읽기 전용 재수집의 호환 해시",
+  "previous": {
+    "schemaVersion": "0.1",
+    "rubricVersion": "0.2",
+    "meta": {
+      "snapshotId": "20261127T102221Z-0ae31e0e",
+      "analyzedAt": "2026-11-27T10:22:21Z",
+      "engineInfo": {
+        "nodeVersion": "v22.22.1",
+        "platform": "darwin",
+        "pricingTableVersion": "2026-10-06",
+        "sessionParserVersion": "2",
+        "version": "0.3.0"
+      },
+      "scope": {
+        "preset": "project",
+        "sources": [
+          "project_shared",
+          "project_local"
+        ]
+      },
+      "project": {
+        "displayName": "DiceForge",
+        "rootPathHash": "sha256:dede631a0233d6a23d5d5512bac36b34b98cf1f7cc140324532399f5beb111e5"
+      }
+    },
+    "engine": {
+      "inventory": {
+        "components": [
+          {
+            "id": "c_0c56c2e66219",
+            "kind": "harness_lens",
+            "name": "Harness Lens",
+            "origin": "plugin",
+            "paths": [
+              "harness-lens/SKILL.md"
+            ],
+            "contentHash": "sha256:437803796f2517e8a2b19f8891d8d947116082de804ecc2fb3f4e61dea155240",
+            "attributes": {}
+          },
+          {
+            "id": "c_9b2aaa752694",
+            "kind": "hook",
+            "name": "PostToolUseFailure post-tool-use-failure.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/post-tool-use-failure.mjs"
+            ],
+            "contentHash": "sha256:e63fc96417b6a9f25f67c6e69d8532064453dbe7aba1b50bf1731374766623ce",
+            "attributes": {}
+          },
+          {
+            "id": "c_2837ae5c63a6",
+            "kind": "hook",
+            "name": "PostToolUse(Write|Edit|MultiEdit) post-tool-use.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/post-tool-use.mjs"
+            ],
+            "contentHash": "sha256:86fde6294c515306908bd25d7f0ad13a1a8c93f9cd94a39516c0a6f66bdf95b5",
+            "attributes": {}
+          },
+          {
+            "id": "c_0399e56e6cce",
+            "kind": "hook",
+            "name": "PreCompact pre-compact.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/pre-compact.mjs"
+            ],
+            "contentHash": "sha256:d87433b24897c44a68fc854a11a5c3e3aebf4bbfaaf15b7edea6786d8b3e3f44",
+            "attributes": {}
+          },
+          {
+            "id": "c_0ce71c024d0e",
+            "kind": "hook",
+            "name": "PreToolUse(Bash|Write|Edit|MultiEdit|NotebookEdit) pre-tool-use.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/pre-tool-use.mjs"
+            ],
+            "contentHash": "sha256:7cb805597de457e0e2caaec247fad9f0af0d2af6e2514a7c80d54017984380c5",
+            "attributes": {}
+          },
+          {
+            "id": "c_52df2f61b58a",
+            "kind": "hook",
+            "name": "SessionEnd session-end.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/session-end.mjs"
+            ],
+            "contentHash": "sha256:94e982d4b29763acfaf32d12ce089fdc767030e91d5d2a00d0592091a380c75e",
+            "attributes": {}
+          },
+          {
+            "id": "c_1361b8edd65f",
+            "kind": "hook",
+            "name": "SessionStart(compact) session-start.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/session-start.mjs"
+            ],
+            "contentHash": "sha256:b891563f29de1b1c6385f7fc1dfa53d7401d938aac1f34df25417d719ee336fb",
+            "attributes": {}
+          },
+          {
+            "id": "c_b8efd91f0e91",
+            "kind": "hook",
+            "name": "SessionStart(startup|clear) session-start.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/session-start.mjs"
+            ],
+            "contentHash": "sha256:82fdd7d6b9d1c58103c4f89292db5dcce79e5ba578a28acf7b083d2c6cf790dd",
+            "attributes": {}
+          },
+          {
+            "id": "c_a30df99261cf",
+            "kind": "hook",
+            "name": "StopFailure stop-failure.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/stop-failure.mjs"
+            ],
+            "contentHash": "sha256:a04a91d5c68109ea261b8836599bf063ef53c9ba6cf1c4e74466eb985e59884a",
+            "attributes": {}
+          },
+          {
+            "id": "c_aee46b686f6d",
+            "kind": "hook",
+            "name": "Stop stop.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/stop.mjs"
+            ],
+            "contentHash": "sha256:3a1cd98be2a3fbeea9a2ce3887e16417bc6b03744e330633aca01b23119b482e",
+            "attributes": {}
+          },
+          {
+            "id": "c_4daaf473e091",
+            "kind": "hook",
+            "name": "UserPromptSubmit user-prompt-submit.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/user-prompt-submit.mjs"
+            ],
+            "contentHash": "sha256:79a7b0c015592f6027004d13a5975c6f71a91d0c8dd0f36c998b9f2a5bac7853",
+            "attributes": {}
+          },
+          {
+            "id": "c_c60f6fa8ee96",
+            "kind": "instructions",
+            "name": "AGENTS.md",
+            "origin": "project_shared",
+            "paths": [
+              "AGENTS.md"
+            ],
+            "contentHash": "sha256:c14123aa31265e53157faf4693a72be195f26e6fd9b4ba299b17bf8d5a298eea",
+            "attributes": {}
+          },
+          {
+            "id": "c_9282bb3eed47",
+            "kind": "instructions",
+            "name": "CLAUDE.md",
+            "origin": "project_shared",
+            "paths": [
+              "CLAUDE.md"
+            ],
+            "contentHash": "sha256:336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
+            "attributes": {}
+          },
+          {
+            "id": "c_57b95b02b266",
+            "kind": "settings",
+            "name": ".claude/settings.json",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json"
+            ],
+            "contentHash": "sha256:cc7120343dfeed435b13fea15d0d66cb2039d3686bed993284a681f0e47d5e28",
+            "attributes": {}
+          },
+          {
+            "id": "c_d91eb8909fc3",
+            "kind": "skill",
+            "name": "diceforge-elephant",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/skills/diceforge-elephant/SKILL.md"
+            ],
+            "contentHash": "sha256:af095f049266fc2b7e8b077ad14efe0579c9801334f84a4872b1e43c8912fa00",
+            "attributes": {}
+          },
+          {
+            "id": "c_fb8e5ffac8be",
+            "kind": "skill",
+            "name": "diceforge-review",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/skills/diceforge-review/SKILL.md"
+            ],
+            "contentHash": "sha256:3cac9c85d5c8a07429874d79bd74829e06e7aa6acb0ffef87119587d2a2b695c",
+            "attributes": {}
+          }
+        ],
+        "sources": [
+          {
+            "origin": "user",
+            "path": "~/.claude/settings.json",
+            "reason": "user_scope_not_collected",
+            "status": "out_of_scope"
+          },
+          {
+            "origin": "user",
+            "path": "~/.claude/skills",
+            "reason": "user_scope_not_collected",
+            "status": "out_of_scope"
+          }
+        ]
+      },
+      "axes": [
+        {
+          "axis": "spec_clarity",
+          "level": 1,
+          "maturity": {
+            "blockedReason": "needs_ci_pr_data",
+            "current": null,
+            "measurable": false,
+            "progress": null,
+            "requirement": null,
+            "state": "predicted"
+          }
+        },
+        {
+          "axis": "verification_gate_strength",
+          "level": 2,
+          "maturity": {
+            "blockedReason": "needs_ci_pr_data",
+            "current": null,
+            "measurable": false,
+            "progress": null,
+            "requirement": null,
+            "state": "predicted"
+          }
+        },
+        {
+          "axis": "execution_stability",
+          "level": 3,
+          "maturity": {
+            "blockedReason": null,
+            "current": 538,
+            "measurable": true,
+            "progress": 1,
+            "requirement": {
+              "heuristic": true,
+              "required": 500,
+              "unit": "tool_calls"
+            },
+            "state": "measured"
+          }
+        },
+        {
+          "axis": "throughput",
+          "level": 0,
+          "maturity": {
+            "blockedReason": "metric_unavailable",
+            "current": 29,
+            "measurable": true,
+            "progress": 1,
+            "requirement": {
+              "heuristic": true,
+              "required": 20,
+              "unit": "sessions"
+            },
+            "state": "predicted"
+          }
+        },
+        {
+          "axis": "cost_efficiency",
+          "level": 0,
+          "maturity": {
+            "blockedReason": null,
+            "current": 29,
+            "measurable": true,
+            "progress": 1,
+            "requirement": {
+              "heuristic": true,
+              "required": 20,
+              "unit": "sessions"
+            },
+            "state": "measured"
+          }
+        },
+        {
+          "axis": "context_efficiency",
+          "level": 3,
+          "maturity": {
+            "blockedReason": null,
+            "current": 29,
+            "measurable": true,
+            "progress": 1,
+            "requirement": {
+              "heuristic": true,
+              "required": 20,
+              "unit": "sessions"
+            },
+            "state": "measured"
+          }
+        },
+        {
+          "axis": "autonomy",
+          "level": 0,
+          "maturity": {
+            "blockedReason": "insufficient_samples",
+            "current": 399,
+            "measurable": true,
+            "progress": 0.798,
+            "requirement": {
+              "heuristic": true,
+              "required": 500,
+              "unit": "tool_calls"
+            },
+            "state": "predicted"
+          }
+        },
+        {
+          "axis": "safety_boundary",
+          "level": 1,
+          "maturity": {
+            "blockedReason": "session_format_unconfirmed",
+            "current": null,
+            "measurable": false,
+            "progress": null,
+            "requirement": null,
+            "state": "predicted"
+          }
+        }
+      ]
+    }
+  },
+  "current": {
+    "schemaVersion": "0.1",
+    "rubricVersion": "0.4",
+    "meta": {
+      "snapshotId": "20261128T140600Z-0ab0c1ca",
+      "analyzedAt": "2026-11-28T14:06:00Z",
+      "engineInfo": {
+        "nodeVersion": "v22.22.1",
+        "platform": "darwin",
+        "pricingTableVersion": "2026-10-06",
+        "sessionParserVersion": "5",
+        "version": "0.4.0"
+      },
+      "scope": {
+        "preset": "project",
+        "sources": [
+          "project_shared",
+          "project_local"
+        ]
+      },
+      "project": {
+        "displayName": "DiceForge",
+        "rootPathHash": "sha256:dede631a0233d6a23d5d5512bac36b34b98cf1f7cc140324532399f5beb111e5"
+      }
+    },
+    "engine": {
+      "inventory": {
+        "components": [
+          {
+            "id": "c_493f422b5d13",
+            "kind": "ci",
+            "name": ".github/workflows/ci.yml",
+            "origin": "project_shared",
+            "paths": [
+              ".github/workflows/ci.yml"
+            ],
+            "contentHash": "sha256:34cb38df3c1b7422f2480154af278b58befc0e49dd347769c803e751d5f3aed8",
+            "attributes": {}
+          },
+          {
+            "id": "c_47306ad4ee5c",
+            "kind": "git_hook",
+            "name": ".githooks/commit-msg",
+            "origin": "project_local",
+            "paths": [
+              ".githooks/commit-msg"
+            ],
+            "contentHash": "sha256:943ba7733c395302115a92add206d7f0d3c6665cd1f96e1054c6efde7b5b0f8a",
+            "attributes": {}
+          },
+          {
+            "id": "c_4e43195ec702",
+            "kind": "git_hook",
+            "name": ".githooks/pre-commit",
+            "origin": "project_local",
+            "paths": [
+              ".githooks/pre-commit"
+            ],
+            "contentHash": "sha256:2cdc6d48253c69d919458d41a94ba392e03d88f9f0f032dac759681792f5adfb",
+            "attributes": {}
+          },
+          {
+            "id": "c_0c56c2e66219",
+            "kind": "harness_lens",
+            "name": "Harness Lens",
+            "origin": "plugin",
+            "paths": [
+              "harness-lens/SKILL.md"
+            ],
+            "contentHash": "sha256:71b054e08346163fd33a81dd1f247c7860f8692f597b961c6ec762cd8100e34d",
+            "attributes": {}
+          },
+          {
+            "id": "c_9b2aaa752694",
+            "kind": "hook",
+            "name": "PostToolUseFailure post-tool-use-failure.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/post-tool-use-failure.mjs"
+            ],
+            "contentHash": "sha256:79b20768d9d5a14afc68c8160536a6adf4bf8ffb5532b4c5dde2cc303497333b",
+            "attributes": {
+              "blockingMarkerVia": null
+            }
+          },
+          {
+            "id": "c_2837ae5c63a6",
+            "kind": "hook",
+            "name": "PostToolUse(Write|Edit|MultiEdit) post-tool-use.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/post-tool-use.mjs"
+            ],
+            "contentHash": "sha256:13cd1a25e32a05dcd74704876e923b039aa3b994e4b2e120128df1568bb143ab",
+            "attributes": {
+              "blockingMarkerVia": null
+            }
+          },
+          {
+            "id": "c_0ce71c024d0e",
+            "kind": "hook",
+            "name": "PreToolUse(Bash|Write|Edit|MultiEdit|NotebookEdit) pre-tool-use.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/pre-tool-use.mjs",
+              ".claude/hooks/lib.mjs"
+            ],
+            "contentHash": "sha256:e03f5d157f65f367849649310662166b0ed3b89ac6313578074df177d72e2cd1",
+            "attributes": {
+              "blockingMarkerVia": "import"
+            }
+          },
+          {
+            "id": "c_52df2f61b58a",
+            "kind": "hook",
+            "name": "SessionEnd session-end.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/session-end.mjs"
+            ],
+            "contentHash": "sha256:f821036cf02516b31c3de3252024004f7a67f87b4e0301669ce979c7f114dcd1",
+            "attributes": {
+              "blockingMarkerVia": null
+            }
+          },
+          {
+            "id": "c_1361b8edd65f",
+            "kind": "hook",
+            "name": "SessionStart(compact) session-start.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/session-start.mjs"
+            ],
+            "contentHash": "sha256:e40da7fb00d041641c03aa7b731bc2cd64c0b4533d663a7318063936418ae3c5",
+            "attributes": {
+              "blockingMarkerVia": null
+            }
+          },
+          {
+            "id": "c_b8efd91f0e91",
+            "kind": "hook",
+            "name": "SessionStart(startup|clear) session-start.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/session-start.mjs"
+            ],
+            "contentHash": "sha256:da44e75c442212f890f0bb564ae5f79684eb4fa9d179a5e4d7cf72c4e5908167",
+            "attributes": {
+              "blockingMarkerVia": null
+            }
+          },
+          {
+            "id": "c_a30df99261cf",
+            "kind": "hook",
+            "name": "StopFailure stop-failure.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/stop-failure.mjs"
+            ],
+            "contentHash": "sha256:220bf24ef9749a455f2b21a75b28cb890d332decdccbed874a7901ebf91c449f",
+            "attributes": {
+              "blockingMarkerVia": null
+            }
+          },
+          {
+            "id": "c_aee46b686f6d",
+            "kind": "hook",
+            "name": "Stop stop.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/stop.mjs"
+            ],
+            "contentHash": "sha256:7ee81b274bb047e38074d7294b2367cfa8c4c99a8b1e752101b7f6094580a23e",
+            "attributes": {
+              "blockingMarkerVia": "script"
+            }
+          },
+          {
+            "id": "c_4daaf473e091",
+            "kind": "hook",
+            "name": "UserPromptSubmit user-prompt-submit.mjs",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json",
+              ".claude/hooks/user-prompt-submit.mjs",
+              ".claude/hooks/lib.mjs"
+            ],
+            "contentHash": "sha256:7140aa578b8d85d517bf570eb560910fb8d547c46384fa79f4067d14787cf227",
+            "attributes": {
+              "blockingMarkerVia": "import"
+            }
+          },
+          {
+            "id": "c_c60f6fa8ee96",
+            "kind": "instructions",
+            "name": "AGENTS.md",
+            "origin": "project_shared",
+            "paths": [
+              "AGENTS.md"
+            ],
+            "contentHash": "sha256:c14123aa31265e53157faf4693a72be195f26e6fd9b4ba299b17bf8d5a298eea",
+            "attributes": {}
+          },
+          {
+            "id": "c_9282bb3eed47",
+            "kind": "instructions",
+            "name": "CLAUDE.md",
+            "origin": "project_shared",
+            "paths": [
+              "CLAUDE.md"
+            ],
+            "contentHash": "sha256:336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
+            "attributes": {}
+          },
+          {
+            "id": "c_57b95b02b266",
+            "kind": "settings",
+            "name": ".claude/settings.json",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/settings.json"
+            ],
+            "contentHash": "sha256:f185b28cac53a3c744f9464dad4dd98bc8cd7a78dd1d878d85ca3cb0ce4ef031",
+            "attributes": {}
+          },
+          {
+            "id": "c_d91eb8909fc3",
+            "kind": "skill",
+            "name": "diceforge-elephant",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/skills/diceforge-elephant/SKILL.md"
+            ],
+            "contentHash": "sha256:af095f049266fc2b7e8b077ad14efe0579c9801334f84a4872b1e43c8912fa00",
+            "attributes": {}
+          },
+          {
+            "id": "c_fb8e5ffac8be",
+            "kind": "skill",
+            "name": "diceforge-review",
+            "origin": "project_shared",
+            "paths": [
+              ".claude/skills/diceforge-review/SKILL.md"
+            ],
+            "contentHash": "sha256:3cac9c85d5c8a07429874d79bd74829e06e7aa6acb0ffef87119587d2a2b695c",
+            "attributes": {}
+          }
+        ],
+        "sources": [
+          {
+            "origin": "project_local",
+            "path": ".githooks/commit-msg",
+            "reason": null,
+            "status": "read"
+          },
+          {
+            "origin": "project_local",
+            "path": ".githooks/pre-commit",
+            "reason": null,
+            "status": "read"
+          },
+          {
+            "origin": "project_shared",
+            "path": ".github/workflows/ci.yml",
+            "reason": null,
+            "status": "read"
+          },
+          {
+            "origin": "user",
+            "path": "~/.claude/settings.json",
+            "reason": "user_scope_not_collected",
+            "status": "out_of_scope"
+          },
+          {
+            "origin": "user",
+            "path": "~/.claude/skills",
+            "reason": "user_scope_not_collected",
+            "status": "out_of_scope"
+          }
+        ]
+      },
+      "axes": [
+        {
+          "axis": "spec_clarity",
+          "level": 3,
+          "maturity": {
+            "blockedReason": "needs_ci_pr_results",
+            "current": null,
+            "measurable": false,
+            "progress": null,
+            "requirement": null,
+            "state": "predicted"
+          }
+        },
+        {
+          "axis": "verification_gate_strength",
+          "level": 3,
+          "maturity": {
+            "blockedReason": "needs_ci_pr_results",
+            "current": null,
+            "measurable": false,
+            "progress": null,
+            "requirement": null,
+            "state": "predicted"
+          }
+        },
+        {
+          "axis": "execution_stability",
+          "level": 3,
+          "maturity": {
+            "blockedReason": "insufficient_samples",
+            "current": 72,
+            "measurable": true,
+            "progress": 0.144,
+            "requirement": {
+              "heuristic": true,
+              "required": 500,
+              "unit": "tool_calls"
+            },
+            "state": "predicted"
+          }
+        },
+        {
+          "axis": "throughput",
+          "level": 0,
+          "maturity": {
+            "blockedReason": "metric_unavailable",
+            "current": 28,
+            "measurable": true,
+            "progress": 1,
+            "requirement": {
+              "heuristic": true,
+              "required": 20,
+              "unit": "sessions"
+            },
+            "state": "predicted"
+          }
+        },
+        {
+          "axis": "cost_efficiency",
+          "level": 0,
+          "maturity": {
+            "blockedReason": "band_metric_undefined",
+            "current": null,
+            "measurable": false,
+            "progress": null,
+            "requirement": null,
+            "state": "predicted"
+          }
+        },
+        {
+          "axis": "context_efficiency",
+          "level": 2,
+          "maturity": {
+            "blockedReason": null,
+            "current": 28,
+            "measurable": true,
+            "progress": 1,
+            "requirement": {
+              "heuristic": true,
+              "required": 20,
+              "unit": "sessions"
+            },
+            "state": "measured"
+          }
+        },
+        {
+          "axis": "autonomy",
+          "level": 0,
+          "maturity": {
+            "blockedReason": "insufficient_samples",
+            "current": 195,
+            "measurable": true,
+            "progress": 0.39,
+            "requirement": {
+              "heuristic": true,
+              "required": 500,
+              "unit": "tool_calls"
+            },
+            "state": "predicted"
+          }
+        },
+        {
+          "axis": "safety_boundary",
+          "level": 1,
+          "maturity": {
+            "blockedReason": "session_format_unconfirmed",
+            "current": null,
+            "measurable": false,
+            "progress": null,
+            "requirement": null,
+            "state": "predicted"
+          }
+        }
+      ]
+    }
+  },
+  "recollected": {
+    "meta": {
+      "project": {
+        "rootPathHash": "sha256:dede631a0233d6a23d5d5512bac36b34b98cf1f7cc140324532399f5beb111e5"
+      },
+      "scope": {
+        "preset": "project"
+      }
+    },
+    "engine": {
+      "inventory": {
+        "components": [
+          {
+            "id": "c_9b2aaa752694",
+            "kind": "hook",
+            "contentHash": "sha256:79b20768d9d5a14afc68c8160536a6adf4bf8ffb5532b4c5dde2cc303497333b",
+            "ruleHashes": {
+              "1": "sha256:e63fc96417b6a9f25f67c6e69d8532064453dbe7aba1b50bf1731374766623ce"
+            }
+          },
+          {
+            "id": "c_2837ae5c63a6",
+            "kind": "hook",
+            "contentHash": "sha256:13cd1a25e32a05dcd74704876e923b039aa3b994e4b2e120128df1568bb143ab",
+            "ruleHashes": {
+              "1": "sha256:86fde6294c515306908bd25d7f0ad13a1a8c93f9cd94a39516c0a6f66bdf95b5"
+            }
+          },
+          {
+            "id": "c_0ce71c024d0e",
+            "kind": "hook",
+            "contentHash": "sha256:e03f5d157f65f367849649310662166b0ed3b89ac6313578074df177d72e2cd1",
+            "ruleHashes": {
+              "1": "sha256:7cb805597de457e0e2caaec247fad9f0af0d2af6e2514a7c80d54017984380c5"
+            }
+          },
+          {
+            "id": "c_52df2f61b58a",
+            "kind": "hook",
+            "contentHash": "sha256:f821036cf02516b31c3de3252024004f7a67f87b4e0301669ce979c7f114dcd1",
+            "ruleHashes": {
+              "1": "sha256:94e982d4b29763acfaf32d12ce089fdc767030e91d5d2a00d0592091a380c75e"
+            }
+          },
+          {
+            "id": "c_1361b8edd65f",
+            "kind": "hook",
+            "contentHash": "sha256:e40da7fb00d041641c03aa7b731bc2cd64c0b4533d663a7318063936418ae3c5",
+            "ruleHashes": {
+              "1": "sha256:8938b00e6e060517a70ac36b51b311b893fe78edcc991d509de0b0942c24c19e"
+            }
+          },
+          {
+            "id": "c_b8efd91f0e91",
+            "kind": "hook",
+            "contentHash": "sha256:da44e75c442212f890f0bb564ae5f79684eb4fa9d179a5e4d7cf72c4e5908167",
+            "ruleHashes": {
+              "1": "sha256:783a58a0eb2fbd220bc9ffb8d9d69707cbe459b08afe4fc35ecbb14adc8250d3"
+            }
+          },
+          {
+            "id": "c_a30df99261cf",
+            "kind": "hook",
+            "contentHash": "sha256:220bf24ef9749a455f2b21a75b28cb890d332decdccbed874a7901ebf91c449f",
+            "ruleHashes": {
+              "1": "sha256:a04a91d5c68109ea261b8836599bf063ef53c9ba6cf1c4e74466eb985e59884a"
+            }
+          },
+          {
+            "id": "c_aee46b686f6d",
+            "kind": "hook",
+            "contentHash": "sha256:7ee81b274bb047e38074d7294b2367cfa8c4c99a8b1e752101b7f6094580a23e",
+            "ruleHashes": {
+              "1": "sha256:3a1cd98be2a3fbeea9a2ce3887e16417bc6b03744e330633aca01b23119b482e"
+            }
+          },
+          {
+            "id": "c_4daaf473e091",
+            "kind": "hook",
+            "contentHash": "sha256:7140aa578b8d85d517bf570eb560910fb8d547c46384fa79f4067d14787cf227",
+            "ruleHashes": {
+              "1": "sha256:79a7b0c015592f6027004d13a5975c6f71a91d0c8dd0f36c998b9f2a5bac7853"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

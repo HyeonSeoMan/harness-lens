@@ -4,9 +4,9 @@
 
 | 항목 | 처리 |
 |---|---|
-| N1 | 비교 항목의 현재 구성 요소와 같은 이름·경로를 복원 가능하게 생략하고, 마지막에도 세션 참고 세부 집계를 순차 생략하며 예산을 확인한다. 축 지표·근거 ID·규칙은 보존한다. 필수 정보만으로 6,000을 넘으면 초과 파일을 성공 결과로 반환하지 않고 예산 오류(60)로 종료한다. 생략 의미는 프로토콜에 명시했다 |
+| N1 | 비교 항목의 현재 구성 요소와 같은 이름·경로를 복원 가능하게 생략하고, 마지막에는 상한 초과 때만 세션 참고 세부 집계를 순차 생략하고 6,000 이내면 즉시 멈춘다. 축 지표·근거 ID·규칙은 보존한다. 필수 정보만으로 6,000을 넘으면 초과 파일을 성공 결과로 반환하지 않고 예산 오류(60)로 종료한다. 생략 의미는 프로토콜에 명시했다 |
 | N2 | 분석 구간 토큰에 귀속된 봇도 포함한다. 대상 밖 cwd의 실행 세션은 시간만으로 안전하게 식별할 수 없어 계속 제외하며, 미측정일 때 `analysis_tokens_unmeasured` 한계와 화면 설명을 남긴다. 세션 집계 꺼짐·수집 불가도 구분한다. 동시 작업이 함께 들어갈 수 있는 구간 추정이라는 한계는 유지한다 |
-| N3 | 엔진 버전이 다를 때 신규·삭제·해시 변경 후보는 모두 `unknown`이다. 비교 한계 `collector_version_changed`가 수집기 변경 가능성을 설명한다. 동일 버전의 비교는 기존 added·removed·modified 동작을 유지한다 |
+| N3 | 종류별 `collectorVersions`·호환 해시 `ruleHashes`로 새 수집 대상과 해시 입력 변경만 미확인 처리한다. 엔진 패치 버전은 변경 판정에 쓰지 않는다. 실제 삭제·같은 해시 입력의 수정은 유지한다. 과거 스냅샷 재비교는 전체 해시가 일치하는 현재 재수집 항목만 호환 정보를 메모리에서 보완한다 |
 | N4 | 표본 100%라도 `metric_unavailable`이면 “대역 지표 없음”을 함께 표시한다. 진행도는 실측 완료가 아니라 표본 충족 비율이라고 표시한다 |
 | N5 | 이전 레이더 점·선은 축별 `comparable`이 true일 때만 표시하며, 비교 불가 축을 가로질러 선을 잇지 않는다 |
 | N6 | JavaScript 대체 문장은 결과 루트의 `snapshots/<id>/analysis.json`과 스냅샷 폴더의 `analysis.json`을 각각 안내한다 |
@@ -27,10 +27,26 @@
 
 ## 실제 자료 검증
 
-`~/Documents/DiceForge`는 읽기만 했다. 기존 결과도 수정하지 않고 config·latest·snapshots·숫자 세션 상태를 임시 결과 디렉터리에 복사했다. 새 번들의 `prepare --scope project --out <임시 결과> --now 2026-11-28T15:00:00Z`로 실제 대상과 실제 세션을 함께 읽었다.
+`~/Documents/DiceForge`는 읽기만 했다. 기존 결과도 수정하지 않고 config·latest·snapshots·숫자 세션 상태를 임시 결과 디렉터리에 복사했다. 새 번들의 `prepare --scope project --out <임시 결과> --now 2026-11-29T00:00:00Z`로 실제 대상과 실제 세션을 함께 읽었다.
 
-- 보존된 2회차 초안에 새 압축기만 적용: 6,673 → **5,840토큰**.
-- 엔진 0.4.1로 실제 prepare 재실행: `sessionsStatus: available`, **5,387토큰**. 상한 6,000 이내다.
+- 보존된 2회차 초안에 새 압축기만 적용: 6,673 → **5,982토큰**(tokens만 생략하고 나머지 참고 집계 4종 유지).
+- 엔진 0.4.1로 실제 prepare 재실행: `sessionsStatus: available`, **5,970토큰**(세션 참고 집계 5종 모두 유지). 상한 6,000 이내다.
 - 대상 밖 cwd에서 실행한 직전 분석은 `llmTokens: null`·`method: unknown`이며, 제외 원인을 `analysis_tokens_unmeasured`와 리포트에 명시한다. 귀속된 봇의 측정은 합성 기록 회귀 테스트로 확인한다.
 
-실제 기록·경로별 목록·토큰 원본은 저장소에 넣지 않았다. 회귀 테스트는 합성 기록으로 수집기 버전 비교, 귀속 봇·대상 밖 cwd, 19개 비작업 세션 제외, 컨텍스트 표본 보존, 압축 마지막 단계의 초과 거부, 비교 불가 레이더, 실측 차단 사유, JSON 위치 안내를 검증한다.
+원본 대화·코드·토큰 기록은 저장소에 넣지 않았다. 실제 스냅샷의 ID·해시·구성 경로·비교용 축 정보만 투영한 회귀 자료는 tests/fixtures/diceforge-comparison.json에 남겼다. 회귀 테스트는 합성 기록으로 수집기 버전 비교, 귀속 봇·대상 밖 cwd, 19개 비작업 세션 제외, 컨텍스트 표본 보존, 압축 마지막 단계의 초과 거부, 비교 불가 레이더, 실측 차단 사유, JSON 위치 안내를 검증한다.
+
+## 검수 후 N3 재비교 (2026-11-29)
+
+번들의 `diff --project ~/Documents/DiceForge --out ~/Documents/harness-lens-runs/DiceForge --from 20261127T102221Z-0ae31e0e --to 20261128T140600Z-0ab0c1ca --json`을 실행했다. 저장된 전체 해시와 현재 수집 해시가 맞는 Hook 9개의 이전 규칙 해시만 보완했고 원본 스냅샷은 덮어쓰지 않았다. 결과는 다음과 같다.
+
+| 변경 | 항목 |
+|---|---|
+| removed | PreCompact pre-compact.mjs |
+| modified | SessionStart(compact) session-start.mjs |
+| modified | SessionStart(startup\|clear) session-start.mjs |
+| modified | .claude/settings.json |
+| unknown 11개 | CI 1개·Git Hook 2개(새 수집 대상), 나머지 Hook 7개(import 포함 해시), Harness Lens 자기 배포본 1개 |
+
+리뷰의 거짓 후보 12건은 실제 비교에서는 11건이다(총 15개 후보 = 실제 4개 + 미확인 11개). session-start.mjs 한 파일이 matcher별 Hook 두 개로 집계되기 때문이다. 회귀 테스트는 실제 자료 투영, 전체 해시 불일치·다른 프로젝트의 보완 거부, CLI 재비교 시 스냅샷 보존, 수집기가 같은 엔진 패치에서 added·removed·modified 유지와 import 없는 Hook 수정을 검증한다.
+
+AU-M-01은 폐기하고 같은 임계값에 작업 세션 입력을 쓰는 AU-M-02로 기록했다. 구조 루브릭 0.4는 유지하고 별도 `metricSetVersion: 2`를 추가하여 TP·AU만 비교 불가로 표시한다(집계 버전이 없으면 1). §4 변경 이력과 목록 형식도 보완했다. PR #26은 이 선택 필드 및 AU 집계 변경을 포함한 뒤 SB 구조 루브릭 0.5 작업을 rebase해야 한다.

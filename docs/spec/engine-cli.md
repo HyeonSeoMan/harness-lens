@@ -220,7 +220,12 @@ finalize = validate → snapshot → render
   | `rubricVersion`이 다름 | `limited` | 모든 `axisDeltas.comparable: false`, `reason: "rubric_version_changed"` |
   | `scope.preset`이 다름 | `limited` | 범위 밖 출처가 걸린 변경을 `unknown`으로 둔다. `reason: "scope_changed"` |
   | `sessionParserVersion`이 다름 | `limited` | 실측 상태 축의 `comparable: false`, `reason: "session_parser_changed"` |
+  | `metricSetVersion`이 다름(없으면 1) | `limited` | 집계 정의가 바뀐 TP·AU만 예측 상태도 `comparable: false`, `reason: "metric_definition_changed"` |
   | 그 외 | `full` | — |
+
+`meta.engineInfo.collectorVersions`는 종류별 수집 대상·해시 입력 버전이다. 엔진 패치 버전 차이는 변경 판정에 사용하지 않는다. 구형 자료는 Hook의 `blockingMarkerVia` 존재(import 수집 방식)와 CI·Git Hook 구성 요소·출처를 기준으로 수집 가능 종류를 복원한다. 새 수집 대상의 후보는 unknown이며, Hook은 해시 방식이 달라도 삭제를 그대로 보고하고 `ruleHashes[이전 규칙 버전]`이 있으면 같은 입력끼리 실제 수정을 비교한다. 이전 규칙 해시가 같고 import 포함 해시만 달라진 후보는 unknown이다. 분석 도구 자기 배포본의 변경은 대상 하네스 수정과 구별하여 unknown으로 둔다.
+
+구형 스냅샷끼리 `diff`할 때 호환 해시가 없으면 현재 프로젝트를 읽기 전용 재수집한다. `withCollectorProvenance`는 프로젝트 rootPathHash·범위가 같고 구성 요소 종류·ID·전체 contentHash가 모두 맞는 항목에만 호환 해시를 메모리에서 보완한다. 불일치 항목은 계속 unknown이며 저장된 스냅샷은 수정하지 않는다. `collectorVersions`와 `ruleHashes`는 선택 필드라 기존 스냅샷은 그대로 읽는다.
 
 - 예측 → 실측 전환은 비교 가능하며 `reason: "maturity_changed"`를 붙인다.
 - 비교는 수준과 구성만 본다. LLM 해석 텍스트는 비교하지 않는다.
@@ -512,7 +517,7 @@ finalize = validate → snapshot → render
 
 무손실 생략 후에도 목표를 넘으면 fact를 축별 상위 N개로 줄인다. 축당 1개로도 넘을 때만 구성 요소 attributes의 command·description·headings(비판정 설명)를 생략하고 `descriptive_component_attributes`를 기록한다.
 
-그래도 목표를 넘으면 세션의 참고용 세부 집계 `tokens`·`contextPerTurn`·`toolUsage`·`clientVersions`·`dedup`을 이 순서로 하나씩 생략하고 매 단계 크기를 확인한다. 각 생략은 `compaction.omitted`의 `sessions.<키>`로 알린다. 축 지표는 유지한다. 추가 데이터가 늘어도 여유 목표를 항상 달성할 수 있는 것은 아니다. 마지막에도 상한 6,000토큰을 넘으면 prepare는 종료 코드 60으로 실패하며 초과 인벤토리를 정상 결과로 반환하지 않는다.
+그래도 상한 6,000토큰을 넘을 때만 세션의 참고용 세부 집계 `tokens`·`contextPerTurn`·`toolUsage`·`clientVersions`·`dedup`을 이 순서로 하나씩 생략하고 매 단계 크기를 확인한다. 6,000 이내가 되는 즉시 멈추며 5,400 여유 목표 때문에 참고 집계를 추가 생략하지 않는다. 각 생략은 `compaction.omitted`의 `sessions.<키>`로 알린다. 축 지표는 유지한다. 추가 데이터가 늘어도 여유 목표를 항상 달성할 수 있는 것은 아니다. 마지막에도 상한 6,000토큰을 넘으면 prepare는 종료 코드 60으로 실패하며 초과 인벤토리를 정상 결과로 반환하지 않는다.
 
 엔진은 서브커맨드마다 `durationMs`(단조 시계)와 `maxRssBytes`(`process.resourceUsage().maxRSS × 1024`)를 `run.json`과 `selfCost.currentRun`에 기록한다. 예산 대비 결과는 `selfCost.budgets`에 넣는다.
 
