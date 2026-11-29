@@ -1,0 +1,76 @@
+{
+  "description": "3dea5b3의 실제 collect 함수로 CLAUDE.md만 있는 프로젝트 수집; CI·Git Hook 없음, 수집기 메타데이터 도입 전",
+  "engineVersion": "0.4.0",
+  "rubricVersion": "0.4",
+  "inventory": {
+    "components": [
+      {
+        "id": "c_9282bb3eed47",
+        "kind": "instructions",
+        "name": "CLAUDE.md",
+        "origin": "project_shared",
+        "paths": [
+          "CLAUDE.md"
+        ],
+        "contentHash": "sha256:e80b71cd14d3cbd65f4173abcbfcf01a545dbca32a72d575108b553a648cc96f",
+        "attributes": {
+          "lines": 1,
+          "imports": 0,
+          "headings": [],
+          "alwaysLoaded": true,
+          "bytes": 8
+        }
+      }
+    ],
+    "sources": [
+      {
+        "path": ".claude/CLAUDE.md",
+        "origin": "project_shared",
+        "status": "absent",
+        "reason": null
+      },
+      {
+        "path": ".claude/agents",
+        "origin": "project_shared",
+        "status": "absent",
+        "reason": null
+      },
+      {
+        "path": ".claude/settings.json",
+        "origin": "project_shared",
+        "status": "absent",
+        "reason": null
+      },
+      {
+        "path": ".claude/settings.local.json",
+        "origin": "project_local",
+        "status": "absent",
+        "reason": null
+      },
+      {
+        "path": ".claude/skills",
+        "origin": "project_shared",
+        "status": "absent",
+        "reason": null
+      },
+      {
+        "path": ".mcp.json",
+        "origin": "project_shared",
+        "status": "absent",
+        "reason": null
+      },
+      {
+        "path": "CLAUDE.local.md",
+        "origin": "project_local",
+        "status": "absent",
+        "reason": null
+      },
+      {
+        "path": "CLAUDE.md",
+        "origin": "project_shared",
+        "status": "read",
+        "reason": null
+      }
+    ]
+  }
+}

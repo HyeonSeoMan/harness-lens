@@ -54,11 +54,23 @@ function weightedUnits(model, bucket) {
 var unitsToWeighted = (units) => units / REF_INPUT;
 
 // src/constants.mjs
-var ENGINE_VERSION = "0.4.0";
-var VALIDATOR_VERSION = "0.4.0";
+var ENGINE_VERSION = "0.4.1";
+var VALIDATOR_VERSION = "0.4.1";
 var SCHEMA_VERSION = "0.1";
 var RUBRIC_VERSION = "0.4";
 var SESSION_PARSER_VERSION = "5";
+var COLLECTOR_VERSIONS = {
+  instructions: "1",
+  settings: "1",
+  hook: "2",
+  skill: "1",
+  agent: "1",
+  mcp_server: "1",
+  plugin: "1",
+  ci: "1",
+  git_hook: "1",
+  harness_lens: "1"
+};
 var MIN_NODE_MAJOR = 20;
 var SUPPORTED_PLATFORMS = ["darwin", "linux", "win32"];
 var AXES = [
@@ -721,7 +733,7 @@ var Collector = class {
     this.fileCache.set(cacheKey, result);
     return result;
   }
-  addComponent({ kind, origin, key, name, paths, contentHash, attributes }) {
+  addComponent({ kind, origin, key, name, paths, contentHash, ruleHashes = null, attributes }) {
     const id = componentId(kind, origin, key);
     const attrs = {};
     for (const [k, v] of Object.entries(attributes ?? {})) {
@@ -729,7 +741,7 @@ var Collector = class {
       else if (typeof v === "string") attrs[k] = truncate(v, 200);
       else attrs[k] = v ?? null;
     }
-    const comp = { id, kind, name: truncate(name, 200), origin, paths: [...new Set(paths)], contentHash, attributes: attrs, _key: key };
+    const comp = { id, kind, name: truncate(name, 200), origin, paths: [...new Set(paths)], contentHash, ...ruleHashes ? { ruleHashes } : {}, attributes: attrs, _key: key };
     this.components.set(id, comp);
     return comp;
   }
@@ -1090,6 +1102,8 @@ ${script ?? ""}`, REENTRY);
       name: `${event}${matcher ? `(${this.clean(matcher, 60)})` : ""} ${label}`,
       paths: [settingsDisp, ...scriptDisp ? [scriptDisp] : [], ...blockVia && blockVia !== "script" ? [blockVia] : []],
       contentHash: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw), ...imports.length ? { imports: imports.map((x) => x.hash) } : {} })),
+      // 규칙 1(import 해시 없음)의 해시도 남겨 이전 스냅샷과 비교한다. import가 없어도 실제 수정은 비교 가능하다.
+      ruleHashes: { 1: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw) })) },
       attributes: {
         event,
         matcher: matcher && this.clean(matcher, 120),
@@ -1594,9 +1608,36 @@ function collect(opts) {
 }
 
 // src/diff.mjs
+var BASE_KINDS = ["instructions", "settings", "skill", "agent", "mcp_server", "plugin"];
 var CHANGE_ORDER = { added: 0, removed: 1, modified: 2, unknown: 3 };
 function blindPaths(doc) {
   return new Set(doc.engine.inventory.sources.filter((s) => s.status === "unreadable" || s.status === "out_of_scope").map((s) => s.path));
+}
+function collectorVersionsOf(doc) {
+  const info = doc.meta.engineInfo;
+  if (info.collectorVersions) return info.collectorVersions;
+  const inv = doc.engine.inventory;
+  const [rubricMajor, rubricMinor] = doc.rubricVersion.split(".").map(Number);
+  const repositoryGatesSupported = rubricMajor > 0 || rubricMajor === 0 && rubricMinor >= 4;
+  const imported = inv.components.some((c) => c.kind === "hook" && Object.hasOwn(c.attributes, "blockingMarkerVia"));
+  const collected = (kind, pattern) => inv.components.some((c) => c.kind === kind) || inv.sources.some((s) => pattern.test(s.path));
+  return {
+    ...Object.fromEntries(BASE_KINDS.map((k) => [k, "1"])),
+    hook: imported ? "2" : "1",
+    ci: repositoryGatesSupported || collected("ci", /(?:^|\/)\.github\/workflows\//) ? "1" : null,
+    git_hook: repositoryGatesSupported || collected("git_hook", /(?:^|\/)(?:\.githooks|\.husky|\.git\/hooks)\//) ? "1" : null,
+    harness_lens: "1"
+  };
+}
+function withCollectorProvenance(snapshot, recollected) {
+  const out = structuredClone(snapshot);
+  if (snapshot.meta.project.rootPathHash !== recollected.meta.project.rootPathHash || snapshot.meta.scope.preset !== recollected.meta.scope.preset) return out;
+  const current = new Map(recollected.engine.inventory.components.map((c) => [c.id, c]));
+  for (const c of out.engine.inventory.components) {
+    const r = current.get(c.id);
+    if ((r == null ? void 0 : r.kind) === c.kind && r.contentHash === c.contentHash && r.ruleHashes) c.ruleHashes = { ...r.ruleHashes };
+  }
+  return out;
 }
 function diffAnalyses(prev, cur) {
   const from = prev.meta.snapshotId;
@@ -1604,6 +1645,7 @@ function diffAnalyses(prev, cur) {
   const limitations = [];
   let comparability = "full";
   const reasonAll = [];
+  const metricsChanged = (prev.meta.engineInfo.metricSetVersion ?? "1") !== (cur.meta.engineInfo.metricSetVersion ?? "1");
   const limit = (code, message) => {
     if (comparability === "full") comparability = "limited";
     limitations.push({ code, message });
@@ -1625,11 +1667,17 @@ function diffAnalyses(prev, cur) {
   }
   const prevComps = new Map(prev.engine.inventory.components.map((c) => [c.id, c]));
   const curComps = new Map(cur.engine.inventory.components.map((c) => [c.id, c]));
+  const pv = collectorVersionsOf(prev);
+  const cv = collectorVersionsOf(cur);
+  const kinds = [...new Set([...prevComps.values(), ...curComps.values()].map((c) => c.kind))].sort();
+  const targetChanged = kinds.filter((k) => (pv[k] ?? null) === null || (cv[k] ?? null) === null);
+  const ruleChanged = kinds.filter((k) => !targetChanged.includes(k) && pv[k] !== cv[k]);
   const prevBlind = blindPaths(prev);
   const curBlind = blindPaths(cur);
   const scopeChanged = prev.meta.scope.preset !== cur.meta.scope.preset;
   const outOfProject = (c) => c.origin === "user" || c.origin === "managed";
   const changes = [];
+  const collectorUnknown = /* @__PURE__ */ new Set();
   const push = (c, change) => changes.push({
     changeId: changeId(from, to, c.id, change),
     componentId: c.id,
@@ -1638,21 +1686,51 @@ function diffAnalyses(prev, cur) {
     change,
     paths: c.paths
   });
+  const hashChange = (p, c) => {
+    var _a, _b;
+    if (p.contentHash === c.contentHash) return null;
+    if (c.kind === "harness_lens") {
+      collectorUnknown.add(c.kind);
+      return "unknown";
+    }
+    if (!ruleChanged.includes(c.kind)) return "modified";
+    const old = (_a = c.ruleHashes) == null ? void 0 : _a[pv[c.kind]];
+    if (old !== void 0 && old !== p.contentHash) return "modified";
+    const reverse = (_b = p.ruleHashes) == null ? void 0 : _b[cv[c.kind]];
+    if (reverse !== void 0 && reverse !== c.contentHash) return "modified";
+    collectorUnknown.add(c.kind);
+    return "unknown";
+  };
   for (const c of curComps.values()) {
     const p = prevComps.get(c.id);
     if (!p) {
-      const blind = c.paths.some((x) => prevBlind.has(x)) || scopeChanged && outOfProject(c);
+      if (targetChanged.includes(c.kind)) collectorUnknown.add(c.kind);
+      const blind = c.paths.some((x) => prevBlind.has(x)) || scopeChanged && outOfProject(c) || targetChanged.includes(c.kind);
       push(c, blind ? "unknown" : "added");
-    } else if (p.contentHash !== c.contentHash) {
-      push(c, "modified");
+    } else if (targetChanged.includes(c.kind) && p.contentHash !== c.contentHash) {
+      collectorUnknown.add(c.kind);
+      push(c, "unknown");
+    } else {
+      const change = hashChange(p, c);
+      if (change) push(c, change);
     }
   }
   for (const p of prevComps.values()) {
     if (curComps.has(p.id)) continue;
-    const blind = p.paths.some((x) => curBlind.has(x)) || scopeChanged && outOfProject(p);
+    if (targetChanged.includes(p.kind)) collectorUnknown.add(p.kind);
+    const blind = p.paths.some((x) => curBlind.has(x)) || scopeChanged && outOfProject(p) || targetChanged.includes(p.kind);
     push(p, blind ? "unknown" : "removed");
   }
+  if (collectorUnknown.size) {
+    const list = (ks) => ks.filter((k) => collectorUnknown.has(k)).join(", ");
+    limit("collector_version_changed", `수집 규칙이 달라진 종류가 있다(${[
+      list(targetChanged) && `새 수집 대상 ${list(targetChanged)}`,
+      list(ruleChanged) && `해시 입력 변경 ${list(ruleChanged)}`,
+      collectorUnknown.has("harness_lens") && "분석 도구 배포본 변경"
+    ].filter(Boolean).join(" · ")}). 이 종류에서 수집기 변경과 구별할 수 없는 후보만 미확인으로 표시하고, 해시 입력이 같은 구성 요소의 변경은 그대로 비교한다.`);
+  }
   changes.sort((a, b) => compareTuples([CHANGE_ORDER[a.change], a.kind, a.name, a.componentId], [CHANGE_ORDER[b.change], b.kind, b.name, b.componentId]));
+  if (metricsChanged) limit("metric_definition_changed", "처리 속도·자율성의 작업 세션 집계 정의가 달라 이 두 축은 비교할 수 없다.");
   const axisDeltas = comparability === "none" ? [] : cur.engine.axes.map((a) => {
     var _a, _b;
     const p = prev.engine.axes.find((x) => x.axis === a.axis);
@@ -1663,6 +1741,9 @@ function diffAnalyses(prev, cur) {
     if (reasonAll.length) {
       comparable = false;
       reason = reasonAll[0];
+    } else if (metricsChanged && ["throughput", "autonomy"].includes(a.axis)) {
+      comparable = false;
+      reason = "metric_definition_changed";
     } else if (limitations.some((l) => l.code === "session_parser_changed") && (previousState === "measured" || currentState === "measured")) {
       comparable = false;
       reason = "session_parser_changed";
@@ -1818,7 +1899,9 @@ function reportClient() {
     axisById[a.axis] = a;
   });
   var prevLevel = {};
-  var showPrev = !!(cmp && cmp.comparability !== "none");
+  var showPrev = !!(cmp && cmp.comparability !== "none" && cmp.axisDeltas.some(function(d) {
+    return d.comparable;
+  }));
   if (cmp) cmp.axisDeltas.forEach(function(d) {
     prevLevel[d.axis] = d;
   });
@@ -1983,13 +2066,13 @@ function reportClient() {
   if (showPrev) {
     drawProfile(function(a) {
       var d = prevLevel[a.axis];
-      return d ? d.previousLevel : null;
+      return d && d.comparable ? d.previousLevel : null;
     }, "prev", function() {
       return true;
     });
     eng.axes.forEach(function(a, i) {
       var d = prevLevel[a.axis];
-      if (!d || d.previousLevel === null) return;
+      if (!d || !d.comparable || d.previousLevel === null) return;
       var p = pt(i, d.previousLevel);
       svg.appendChild(s("rect", { class: "pt-prev", x: p[0] - 4, y: p[1] - 4, width: 8, height: 8 }, s("title", null, "이전 " + AXIS[a.axis] + " 수준 " + d.previousLevel)));
     });
@@ -2063,13 +2146,14 @@ function reportClient() {
         return (METRIC[x.metricId] || x.metricId) + " " + metricValue(x);
       }).join(", ") + " · 표본 " + unitName + num(me.sampleSize) + "회" + deltaText(me);
     } else if (m.current === null) mt = "실측까지: " + unitName + m.requirement.required + "회 · " + (BLOCKED[m.blockedReason] || m.blockedReason);
-    else mt = "실측까지: " + unitName + num(m.current) + " / " + num(m.requirement.required) + "회 · " + Math.round(m.progress * 100) + "% (기준은 휴리스틱)";
+    else mt = "실측 표본: " + unitName + num(m.current) + " / " + num(m.requirement.required) + "회 · " + Math.round(m.progress * 100) + "% (기준은 휴리스틱) · " + (BLOCKED[m.blockedReason] || m.blockedReason);
     var d = prevLevel[a.axis];
     var delta = d && d.comparable && d.previousLevel !== d.currentLevel ? " · 이전 " + (d.previousLevel === null ? "?" : d.previousLevel) + " → 현재 " + (d.currentLevel === null ? "?" : d.currentLevel) : "";
     var prog = m.measurable && m.progress !== null ? el("span", { class: "mini", role: "img", "aria-label": "진행도 " + Math.round(m.progress * 100) + "%" }, el("span", { style: "width:" + Math.round(m.progress * 100) + "%" })) : null;
     var shownText = m.state === "measured" ? "실측 대역 " + a.measured.band + " (실측) · " + levelText(a).replace("수준", "구조 수준") : levelText(a) + " (예측)";
     return el("li", null, [el("b", null, AXIS[a.axis]), " ", shownText, " · " + rangeText(a) + delta, el("br"), prog, el("span", { class: "muted" }, mt)]);
   }));
+  radarSec.appendChild(el("p", { class: "muted" }, "처리 속도·자율성의 세션 표본은 메인 스레드 도구 호출이 관측된 프로젝트·워커 세션만 셉니다. 도구 작업 없는 대화도 전체 사용량에는 포함됩니다."));
   radarSec.appendChild(el("div", { class: "radar-wrap" }, [
     el("div", { class: "panel" }, svg),
     el("div", null, [legend, el("p", { class: "notice" }, "레이더의 면적은 종합 점수가 아닙니다. 구조 수준(0~3)은 구성이 주는 지원 수준이며 실제 성능이 아닙니다. 실측 대역(0~3)은 세션 지표를 휴리스틱 구간으로 나눈 값이라, 같은 눈금에 올렸지만 다른 척도입니다. 둘의 차이는 점수 하락·상승이 아닙니다. 축끼리 더하거나 하네스 간 순위를 매기지 마세요."), axisList])
@@ -2146,7 +2230,7 @@ function reportClient() {
         return { name: t[1], value: tk.total[t[0]], cls: "c" + (i + 1) };
       }), "토큰 종류별 비중(토큰 수)"));
       sSec2.appendChild(el("h3", null, "위치별 (환산값 비중)"));
-      sSec2.appendChild(el("p", { class: "muted" }, "환산값: 공개 가격표(" + tk.weighting.pricingTableVersion + ") 기준 " + tk.weighting.referenceModel + " 새 입력 토큰으로 환산한 상대값이며 청구액이 아닙니다. 아래 막대와 표의 ‘환산값’·‘비중’ 칸이 이 단위입니다. 프로젝트 세션은 작업 경로가 이 프로젝트 안인 메인 세션(엔진 값 direct)입니다. 이번 분석 세션은 실행한 곳에 따라 프로젝트 세션·워커 워크트리·오케스트레이터 봇 중 하나로 집계되고, 집계 시점에 기록이 없으면 빠집니다."));
+      sSec2.appendChild(el("p", { class: "muted" }, "환산값: 공개 가격표(" + tk.weighting.pricingTableVersion + ") 기준 " + tk.weighting.referenceModel + " 새 입력 토큰으로 환산한 상대값이며 청구액이 아닙니다. 아래 막대와 표의 ‘환산값’·‘비중’ 칸이 이 단위입니다. 프로젝트 세션은 작업 경로가 이 프로젝트 안인 메인 세션(엔진 값 direct)입니다. 분석 세션도 프로젝트·워커·귀속된 봇에서 실행하고 기록이 있을 때만 포함됩니다. 대상 밖 작업 경로에서 실행한 분석은 이 프로젝트 사용량에 포함되지 않습니다."));
       var locs = tk.byLocation.filter(function(l) {
         return l.sessions > 0 || l.tokens.weighted > 0;
       });
@@ -2441,10 +2525,10 @@ function reportClient() {
     return r.subcommand + " " + r.durationMs + "ms";
   }).join(" · ")));
   var pa = sc.previousAnalysis;
-  if (!pa) sSec.appendChild(el("p", { class: "muted" }, "직전 분석 기록 없음. 다음 분석에서 이번 분석의 토큰·시간을 세션 기록으로 측정합니다."));
+  if (!pa) sSec.appendChild(el("p", { class: "muted" }, "직전 분석 기록 없음. 다음 분석에서 기록이 수집되고 이 프로젝트에 귀속될 때 이번 분석의 토큰·시간을 측정합니다."));
   else {
-    sSec.appendChild(el("p", null, "직전 분석(" + pa.snapshotId + "): 걸린 시간 " + (pa.wallClockMs === null ? "미확인" : Math.round(pa.wallClockMs / 100) / 10 + "초") + " · LLM 토큰 " + (pa.llmTokens ? "새 입력 " + num(pa.llmTokens.freshInput) + " + 캐시 쓰기 " + num(pa.llmTokens.cacheWrite) + " + 출력 " + num(pa.llmTokens.output) + " (캐시 읽기 " + num(pa.llmTokens.cacheRead) + " 별도, 환산 " + num(pa.llmTokens.weighted) + ")" : "미측정(그 구간의 귀속 세션 기록 없음)")));
-    if (pa.llmTokens) sSec.appendChild(el("p", { class: "muted" }, "prepare 시작~finalize 끝 구간에 이 프로젝트에 귀속된 메인 스레드 응답을 모두 셉니다. 같은 시간에 다른 작업을 했다면 함께 들어갑니다. 프로젝트 세션과 워커 워크트리 응답을 합한 값이라 세션 기록 실측의 두 위치 합계와 겹칩니다(따로 빼지 않음). 봇에서 실행한 분석은 여기에 잡히지 않습니다."));
+    sSec.appendChild(el("p", null, "직전 분석(" + pa.snapshotId + "): 걸린 시간 " + (pa.wallClockMs === null ? "미확인" : Math.round(pa.wallClockMs / 100) / 10 + "초") + " · LLM 토큰 " + (pa.llmTokens ? "새 입력 " + num(pa.llmTokens.freshInput) + " + 캐시 쓰기 " + num(pa.llmTokens.cacheWrite) + " + 출력 " + num(pa.llmTokens.output) + " (캐시 읽기 " + num(pa.llmTokens.cacheRead) + " 별도, 환산 " + num(pa.llmTokens.weighted) + ")" : "미측정: 분석 구간에 프로젝트·워커·귀속된 봇의 응답 기록이 없습니다. 대상 밖 작업 경로의 분석은 실행 세션을 식별할 수 없어 측정하지 않습니다. 기록 미수집·보존 기간 경과도 원인일 수 있습니다.")));
+    if (pa.llmTokens) sSec.appendChild(el("p", { class: "muted" }, "prepare 시작~finalize 끝 구간에 이 프로젝트에 귀속된 메인 스레드 응답을 모두 셉니다. 같은 시간에 다른 작업을 했다면 함께 들어갑니다. 프로젝트·워커·귀속된 봇의 응답을 합한 값으로 사용량 집계와 겹칩니다(따로 빼지 않음). 대상 밖 작업 경로의 분석은 실행 세션을 식별할 수 없어 제외합니다."));
   }
   var lSec = section("한계와 미확인 영역", "limitations");
   var lims = eng.limitations.map(function(l) {
@@ -2592,7 +2676,7 @@ function renderReport(analysis) {
 <style>${REPORT_CSS}</style>
 </head>
 <body>
-<main id="app"><p>이 리포트는 JavaScript로 그립니다. 브라우저에서 스크립트를 허용하면 내용을 볼 수 있습니다. 원본 데이터는 같은 폴더의 analysis.json에 있습니다.</p></main>
+<main id="app"><p>이 리포트는 JavaScript로 그립니다. 브라우저에서 스크립트를 허용하면 내용을 볼 수 있습니다. 결과 루트에서 열었다면 원본 데이터는 snapshots/${escapeHtml(safe.meta.snapshotId)}/analysis.json에 있습니다. 스냅샷 폴더에서 열었다면 같은 폴더의 analysis.json을 확인하세요.</p></main>
 <script type="application/json" id="hl-data">${serializeForScript({ analysis: safe })}</script>
 <script>${script}</script>
 </body>
@@ -3912,7 +3996,7 @@ var BAND_RULES = {
       return cps !== void 0 && cps > 0.5 ? Math.min(b, 1) : b;
     }
   },
-  autonomy: { ruleId: "AU-M-01", metric: "tool_calls_between_prompts_p50", band: (v) => v >= 20 ? 3 : v >= 8 ? 2 : v >= 3 ? 1 : 0 }
+  autonomy: { ruleId: "AU-M-02", metric: "tool_calls_between_prompts_p50", band: (v) => v >= 20 ? 3 : v >= 8 ? 2 : v >= 3 ? 1 : 0 }
 };
 function summarize(state, env, { configSinceMs: configSinceMs2, incremental, scan }) {
   const files = Object.entries(state.files).sort((a, b) => compareCodeUnits(a[0], b[0]));
@@ -4105,6 +4189,8 @@ function summarize(state, env, { configSinceMs: configSinceMs2, incremental, sca
     return f.kind === "subagent" && sinceSessions.has((_a = attr.subs.get(fh)) == null ? void 0 : _a.key);
   });
   const n = sinceSessions.size;
+  const activeSessions = new Map([...sinceSessions].filter(([, list]) => list.some((f) => f.c.toolUse > 0)));
+  const activeFiles = [...activeSessions.values()].flat();
   const fsum = (list, k) => list.reduce((s, f) => s + f.c[k], 0);
   const mainTool = fsum(sinceFiles, "toolUse");
   const subTool = fsum(sinceFiles, "subToolUse") + sinceSubs.reduce((s, [, f]) => s + f.c.subToolUse, 0);
@@ -4137,9 +4223,9 @@ function summarize(state, env, { configSinceMs: configSinceMs2, incremental, sca
   push("execution_stability", "tool_error_recovery_rate", mainErr ? r4(fsum(sinceFiles, "recovered") / mainErr) : NaN, "ratio", mainErr);
   push("execution_stability", "hook_errors_per_session", r4(fsum(sinceFiles, "hookErrors") / n), "per_session", n);
   push("execution_stability", "api_retries_per_session", r4(fsum(sinceFiles, "apiRetries") / n), "per_session", n);
-  const durations = sortNum(sinceFiles.flatMap((f) => f.durations));
+  const durations = sortNum(activeFiles.flatMap((f) => f.durations));
   push("throughput", "turn_duration_p50_ms", quantile(durations, 0.5), "ms", durations.length);
-  const sessionDur = sortNum([...sinceSessions.values()].map((list) => {
+  const sessionDur = sortNum([...activeSessions.values()].map((list) => {
     const a = list.map((f) => f.firstTs).filter((x) => x !== null);
     const b = list.map((f) => f.lastTs).filter((x) => x !== null);
     return a.length ? b.reduce((x, y) => Math.max(x, y)) - a.reduce((x, y) => Math.min(x, y)) : null;
@@ -4172,9 +4258,9 @@ function summarize(state, env, { configSinceMs: configSinceMs2, incremental, sca
   push("context_efficiency", "context_p90_window_ratio", sr.length ? r4(quantile(sr, 0.9)) : NaN, "ratio", sr.length);
   push("context_efficiency", "context_p90_tokens", quantile(sc, 0.9), "tokens", sc.length);
   push("context_efficiency", "compactions_per_session", r4(fsum(sinceFiles, "compactions") / n), "per_session", n);
-  const gaps = sortNum(sinceFiles.flatMap((f) => f.openGap !== null ? [...f.gaps, f.openGap] : f.gaps));
+  const gaps = sortNum(activeFiles.flatMap((f) => f.openGap !== null ? [...f.gaps, f.openGap] : f.gaps));
   push("autonomy", "tool_calls_between_prompts_p50", quantile(gaps, 0.5), "count", gaps.length);
-  push("autonomy", "human_prompts_per_session", r4(fsum(sinceFiles, "humanPrompts") / n), "per_session", n);
+  push("autonomy", "human_prompts_per_session", r4(fsum(activeFiles, "humanPrompts") / activeSessions.size), "per_session", activeSessions.size);
   push("verification_gate_strength", "hook_blocks_per_session", r4(fsum(sinceFiles, "hookBlocks") / n), "per_session", n);
   for (const l of ["bot", "worker"]) {
     const x = base.tokens.byLocation.find((b) => b.location === l);
@@ -4182,7 +4268,7 @@ function summarize(state, env, { configSinceMs: configSinceMs2, incremental, sca
   }
   base.axisMetrics = metrics;
   base.toolUsage = [...toolCats.keys()].sort(compareCodeUnits).map((tool) => ({ tool, calls: toolCats.get(tool)[0], errors: toolCats.get(tool)[1] }));
-  info.samples = { sessions: n, tool_calls_all: allTool, tool_calls_non_bash: nbCalls, tool_calls_main: mainTool };
+  info.samples = { sessions: n, active_sessions: activeSessions.size, tool_calls_all: allTool, tool_calls_non_bash: nbCalls, tool_calls_main: mainTool };
   info.sinceSessions = n;
   if (skippedRatio > 0.05) {
     base.status = "partial";
@@ -4200,7 +4286,7 @@ function analysisWindowTokens(state, env, startMs, endMs) {
     const t = rs.t(i);
     if (rs.side(i) || t < startMs || t > endMs) continue;
     const loc = responseLocation(rs, i, attr);
-    if (loc !== "direct" && loc !== "worker") continue;
+    if (loc !== "direct" && loc !== "worker" && loc !== "bot") continue;
     const p = parts.get(rs.model(i)) ?? zero5();
     add5(p, rs.vec(i));
     parts.set(rs.model(i), p);
@@ -4301,11 +4387,11 @@ function computeAxes(col, { scope }) {
     const axisMax = AXIS_MAX[axis];
     const reasons = [];
     let max = level ?? 0;
-    if (scope === "project" && unscopedUser) {
+    if (scope === "project" && unscopedUser && max < axisMax) {
       max = axisMax;
       reasons.push("user_scope_not_collected");
     }
-    if (scope === "project" && unscopedManaged && axis === "safety_boundary") {
+    if (scope === "project" && unscopedManaged && axis === "safety_boundary" && (level ?? 0) < axisMax) {
       max = axisMax;
       reasons.push("managed_settings_not_collected");
     }
@@ -4350,7 +4436,7 @@ function computeMaturity(axes, sessions, info = {}) {
       a.maturity = { state: "predicted", measurable: true, requirement, current: null, progress: null, blockedReason: blocked };
       continue;
     }
-    const current = m.unit === "sessions" ? samples.sessions ?? 0 : a.axis === "execution_stability" ? samples.tool_calls_non_bash ?? 0 : samples.tool_calls_main ?? 0;
+    const current = m.unit === "sessions" ? a.axis === "throughput" ? samples.active_sessions ?? samples.sessions ?? 0 : samples.sessions ?? 0 : a.axis === "execution_stability" ? samples.tool_calls_non_bash ?? 0 : samples.tool_calls_main ?? 0;
     const progress = roundHalfEven(Math.min(1, current / m.required), 4);
     const rule = BAND_RULES[a.axis];
     const main2 = rule && metric(rule.metric);
@@ -5043,7 +5129,7 @@ function runCollect(ctx) {
       configurationHash: col.configurationHash,
       project: { displayName: truncate(path8.basename(rootReal) || "project", 200), rootPathHash: sha256tag(rootReal.split(path8.sep).join("/")) },
       analyzer: { agent: "unknown", model: null, modelSource: "unknown" },
-      engineInfo: { version: ENGINE_VERSION, nodeVersion: process.version, platform: process.platform, sessionParserVersion: SESSION_PARSER_VERSION, pricingTableVersion: PRICING_TABLE_VERSION }
+      engineInfo: { version: ENGINE_VERSION, nodeVersion: process.version, platform: process.platform, sessionParserVersion: SESSION_PARSER_VERSION, pricingTableVersion: PRICING_TABLE_VERSION, collectorVersions: COLLECTOR_VERSIONS, metricSetVersion: "2" }
     };
     const strip = (list) => list.map(({ _tags, _key, ...rest }) => rest);
     const inventory = { components: strip(col.components), sources: col.sources, alwaysLoaded: col.alwaysLoaded, redactions: col.redactions };
@@ -5090,18 +5176,20 @@ function compactInventory(draft, kbKeys) {
   const sessions = { ...e.sessions, contextPerTurn: e.sessions.contextPerTurn && { ...e.sessions.contextPerTurn, series: void 0 } };
   if (sessions.tokens) sessions.tokens = { ...sessions.tokens, byModel: void 0 };
   const build = (factLimit) => {
+    var _a;
     const rank = factLimit === null ? null : factRanks(e.evidence, e.axes);
     const evidence = e.evidence.map((ev) => rank && rank.get(ev.id) >= factLimit ? { ...ev, fact: void 0 } : ev);
     const omittedFacts = evidence.filter((ev) => ev.fact === void 0).length;
     return omitEmpty({
       schemaVersion: draft.schemaVersion,
       rubricVersion: draft.rubricVersion,
-      meta: draft.meta,
+      // 수집 규칙 버전은 엔진 비교용이라 LLM 입력에서 뺀다.
+      meta: draft.meta.engineInfo ? { ...draft.meta, engineInfo: { ...draft.meta.engineInfo, collectorVersions: void 0 } } : draft.meta,
       engine: {
         ...e,
         inventory: {
           ...e.inventory,
-          components: e.inventory.components.map(({ contentHash, ...c }) => c),
+          components: e.inventory.components.map(({ contentHash, ruleHashes, ...c }) => c),
           sources: e.inventory.sources.filter((src) => src.status !== "absent")
         },
         evidence,
@@ -5109,11 +5197,11 @@ function compactInventory(draft, kbKeys) {
         selfCost: { componentId: e.selfCost.componentId, alwaysLoadedTokens: e.selfCost.alwaysLoadedTokens }
       },
       knowledgeBaseKeys: kbKeys,
-      compaction: { omitted: ["contentHash", "null_and_empty_array_keys"], factLimitPerAxis: factLimit, omittedFacts }
+      compaction: { omitted: ["contentHash", ...e.inventory.components.some((c) => c.ruleHashes) ? ["ruleHashes"] : [], ...((_a = draft.meta.engineInfo) == null ? void 0 : _a.collectorVersions) ? ["meta.engineInfo.collectorVersions"] : [], "null_and_empty_array_keys"], factLimitPerAxis: factLimit, omittedFacts }
     });
   };
   const lossless = (compact) => {
-    var _a, _b;
+    var _a, _b, _c, _d;
     const components = compact.engine.inventory.components ?? [];
     for (const c of components) if (c.name === ((_a = c.paths) == null ? void 0 : _a[0])) delete c.name;
     for (const a of compact.engine.axes) delete a.source.evidenceIds;
@@ -5142,6 +5230,12 @@ function compactInventory(draft, kbKeys) {
       "read_sources_in_components"
     );
     if (readSourceRefs.length) compact.compaction.readSourceRefs = readSourceRefs;
+    for (const change of ((_c = compact.engine.comparison) == null ? void 0 : _c.componentChanges) ?? []) {
+      const c = byId.get(change.componentId);
+      if (c && change.name === (c.name ?? ((_d = c.paths) == null ? void 0 : _d[0]))) delete change.name;
+      if (c && JSON.stringify(change.paths) === JSON.stringify(c.paths)) delete change.paths;
+    }
+    compact.compaction.omitted.push("comparison_component_duplicates");
     return compact;
   };
   const target = Math.floor(BUDGETS.llm_input_inventory_tokens.target * 0.9);
@@ -5160,7 +5254,17 @@ function compactInventory(draft, kbKeys) {
     for (const key of ["command", "description", "headings"]) delete c.attributes[key];
   }
   lean.compaction.omitted.push("descriptive_component_attributes");
-  return serializeCompact(lean);
+  text = serializeCompact(lean);
+  const cap = BUDGETS.llm_input_inventory_tokens.target;
+  if (estimateTokens(text) <= cap) return text;
+  for (const key of ["tokens", "contextPerTurn", "toolUsage", "clientVersions", "dedup"]) {
+    if (!(key in lean.engine.sessions)) continue;
+    delete lean.engine.sessions[key];
+    lean.compaction.omitted.push(`sessions.${key}`);
+    text = serializeCompact(lean);
+    if (estimateTokens(text) <= cap) return text;
+  }
+  throw new EngineError(EXIT.BUDGET, "압축 인벤토리가 6,000토큰 상한을 초과했습니다. 범위를 줄여 다시 준비하세요.");
 }
 function interpretationTemplate(axes, comparison) {
   return {
@@ -5240,6 +5344,10 @@ function cmdPrepare(ctx) {
       ctx.log(`Harness Lens: 이전 스냅샷 ${prevId}과 비교 중…`);
       draft.engine.comparison = ctx.time("diff", () => diffAnalyses(prevSnap, draft));
     }
+    if (prevSnap && !agg.previousTokens) draft.engine.limitations.push({
+      code: "analysis_tokens_unmeasured",
+      message: `직전 분석 토큰 미측정: ${sessions.status === "disabled" ? "세션 집계가 꺼져 있다." : sessions.status === "unavailable" ? "세션 기록을 수집하지 못했다." : "분석 구간에 프로젝트·워커·귀속된 봇의 응답 기록이 없다."} 대상 밖 작업 경로의 분석은 실행 세션을 식별할 수 없어 측정하지 않는다. 기록 미수집·보존 기간 경과도 원인일 수 있다.`
+    });
     const finishSelfCost = (inventoryTokens2) => {
       const prepareMs = Math.round(performance.now() - t0);
       const currentRun = [...ctx.timings, { subcommand: "prepare", durationMs: prepareMs, maxRssBytes: process.resourceUsage().maxRSS * 1024 }];
@@ -5441,7 +5549,13 @@ function cmdDiff(ctx) {
     fromId = idx[idx.length - 1];
   }
   if (!fromId) throw new EngineError(EXIT.NOT_FOUND, "비교할 이전 스냅샷이 없습니다.");
-  const comparison = ctx.time("diff", () => diffAnalyses(loadSnapshot(ctx.out, fromId), toDoc));
+  const fromDoc = loadSnapshot(ctx.out, fromId);
+  let compared = toDoc;
+  if (collectorVersionsOf(fromDoc).hook !== collectorVersionsOf(toDoc).hook && toDoc.engine.inventory.components.some((c) => c.kind === "hook" && !c.ruleHashes)) {
+    const c = runCollect(ctx);
+    compared = withCollectorProvenance(toDoc, { meta: c.meta, engine: { inventory: c.inventory } });
+  }
+  const comparison = ctx.time("diff", () => diffAnalyses(fromDoc, compared));
   return { result: { ok: true, comparison } };
 }
 function cmdAggregateSessions(ctx) {

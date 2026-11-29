@@ -6,11 +6,11 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import {
-  AXES, BUDGETS, ENGINE_VERSION, EXIT, MIN_NODE_MAJOR, PRICING_TABLE_VERSION, RUBRIC_VERSION, SCHEMA_VERSION,
+  AXES, BUDGETS, COLLECTOR_VERSIONS, ENGINE_VERSION, EXIT, MIN_NODE_MAJOR, PRICING_TABLE_VERSION, RUBRIC_VERSION, SCHEMA_VERSION,
   SESSION_PARSER_VERSION, SUPPORTED_PLATFORMS,
 } from './constants.mjs';
 import { collect } from './collect.mjs';
-import { diffAnalyses } from './diff.mjs';
+import { collectorVersionsOf, diffAnalyses, withCollectorProvenance } from './diff.mjs';
 import { rescanAndRedact } from './redact.mjs';
 import { renderReport } from './render.mjs';
 import { skillDir } from './resources.mjs';
@@ -195,7 +195,7 @@ function runCollect(ctx) {
       configurationHash: col.configurationHash,
       project: { displayName: truncate(path.basename(rootReal) || 'project', 200), rootPathHash: sha256tag(rootReal.split(path.sep).join('/')) },
       analyzer: { agent: 'unknown', model: null, modelSource: 'unknown' },
-      engineInfo: { version: ENGINE_VERSION, nodeVersion: process.version, platform: process.platform, sessionParserVersion: SESSION_PARSER_VERSION, pricingTableVersion: PRICING_TABLE_VERSION },
+      engineInfo: { version: ENGINE_VERSION, nodeVersion: process.version, platform: process.platform, sessionParserVersion: SESSION_PARSER_VERSION, pricingTableVersion: PRICING_TABLE_VERSION, collectorVersions: COLLECTOR_VERSIONS, metricSetVersion: '2' },
     };
     const strip = (list) => list.map(({ _tags, _key, ...rest }) => rest);
     const inventory = { components: strip(col.components), sources: col.sources, alwaysLoaded: col.alwaysLoaded, redactions: col.redactions };
@@ -255,12 +255,13 @@ export function compactInventory(draft, kbKeys) {
     return omitEmpty({
       schemaVersion: draft.schemaVersion,
       rubricVersion: draft.rubricVersion,
-      meta: draft.meta,
+      // 수집 규칙 버전은 엔진 비교용이라 LLM 입력에서 뺀다.
+      meta: draft.meta.engineInfo ? { ...draft.meta, engineInfo: { ...draft.meta.engineInfo, collectorVersions: undefined } } : draft.meta,
       engine: {
         ...e,
         inventory: {
           ...e.inventory,
-          components: e.inventory.components.map(({ contentHash, ...c }) => c),
+          components: e.inventory.components.map(({ contentHash, ruleHashes, ...c }) => c),
           sources: e.inventory.sources.filter((src) => src.status !== 'absent'),
         },
         evidence,
@@ -268,7 +269,7 @@ export function compactInventory(draft, kbKeys) {
         selfCost: { componentId: e.selfCost.componentId, alwaysLoadedTokens: e.selfCost.alwaysLoadedTokens },
       },
       knowledgeBaseKeys: kbKeys,
-      compaction: { omitted: ['contentHash', 'null_and_empty_array_keys'], factLimitPerAxis: factLimit, omittedFacts },
+      compaction: { omitted: ['contentHash', ...(e.inventory.components.some((c) => c.ruleHashes) ? ['ruleHashes'] : []), ...(draft.meta.engineInfo?.collectorVersions ? ['meta.engineInfo.collectorVersions'] : []), 'null_and_empty_array_keys'], factLimitPerAxis: factLimit, omittedFacts },
     });
   };
   // 무손실 생략은 fact 축소 전에 적용한다. 출처는 실제 생략한 항목만
@@ -295,6 +296,12 @@ export function compactInventory(draft, kbKeys) {
     compact.compaction.omitted.push('name_equal_first_path', 'axis_source_evidenceIds',
       'evidence_path_equal_first_component_path', 'read_sources_in_components');
     if (readSourceRefs.length) compact.compaction.readSourceRefs = readSourceRefs;
+    for (const change of compact.engine.comparison?.componentChanges ?? []) {
+      const c = byId.get(change.componentId);
+      if (c && change.name === (c.name ?? c.paths?.[0])) delete change.name;
+      if (c && JSON.stringify(change.paths) === JSON.stringify(c.paths)) delete change.paths;
+    }
+    compact.compaction.omitted.push('comparison_component_duplicates');
     return compact;
   };
   // 6,000은 실패 상한이다. 수집량 증가에 대비해 압축은 10% 여유를 목표로 한다.
@@ -315,7 +322,19 @@ export function compactInventory(draft, kbKeys) {
     for (const key of ['command', 'description', 'headings']) delete c.attributes[key];
   }
   lean.compaction.omitted.push('descriptive_component_attributes');
-  return serializeCompact(lean);
+  text = serializeCompact(lean);
+  // 세션 참고 집계는 목표가 아니라 상한을 넘을 때만 생략한다. 상한 안이면 여유 목표를 못 맞춰도 그대로 낸다.
+  const cap = BUDGETS.llm_input_inventory_tokens.target;
+  if (estimateTokens(text) <= cap) return text;
+  // 축 지표·ID는 유지하고 참고용 세부 집계만 순서대로 생략한다.
+  for (const key of ['tokens', 'contextPerTurn', 'toolUsage', 'clientVersions', 'dedup']) {
+    if (!(key in lean.engine.sessions)) continue;
+    delete lean.engine.sessions[key];
+    lean.compaction.omitted.push(`sessions.${key}`);
+    text = serializeCompact(lean);
+    if (estimateTokens(text) <= cap) return text;
+  }
+  throw new EngineError(EXIT.BUDGET, '압축 인벤토리가 6,000토큰 상한을 초과했습니다. 범위를 줄여 다시 준비하세요.');
 }
 
 function interpretationTemplate(axes, comparison) {
@@ -391,6 +410,10 @@ function cmdPrepare(ctx) {
       ctx.log(`Harness Lens: 이전 스냅샷 ${prevId}과 비교 중…`);
       draft.engine.comparison = ctx.time('diff', () => diffAnalyses(prevSnap, draft));
     }
+    if (prevSnap && !agg.previousTokens) draft.engine.limitations.push({
+      code: 'analysis_tokens_unmeasured',
+      message: `직전 분석 토큰 미측정: ${sessions.status === 'disabled' ? '세션 집계가 꺼져 있다.' : sessions.status === 'unavailable' ? '세션 기록을 수집하지 못했다.' : '분석 구간에 프로젝트·워커·귀속된 봇의 응답 기록이 없다.'} 대상 밖 작업 경로의 분석은 실행 세션을 식별할 수 없어 측정하지 않는다. 기록 미수집·보존 기간 경과도 원인일 수 있다.`,
+    });
     const finishSelfCost = (inventoryTokens) => {
       const prepareMs = Math.round(performance.now() - t0);
       const currentRun = [...ctx.timings, { subcommand: 'prepare', durationMs: prepareMs, maxRssBytes: process.resourceUsage().maxRSS * 1024 }];
@@ -594,7 +617,14 @@ function cmdDiff(ctx) {
     fromId = idx[idx.length - 1];
   }
   if (!fromId) throw new EngineError(EXIT.NOT_FOUND, '비교할 이전 스냅샷이 없습니다.');
-  const comparison = ctx.time('diff', () => diffAnalyses(loadSnapshot(ctx.out, fromId), toDoc));
+  const fromDoc = loadSnapshot(ctx.out, fromId);
+  let compared = toDoc;
+  if (collectorVersionsOf(fromDoc).hook !== collectorVersionsOf(toDoc).hook && toDoc.engine.inventory.components.some((c) => c.kind === 'hook' && !c.ruleHashes)) {
+    // 구형 스냅샷을 재비교할 때만 현재 파일을 읽는다. 전체 해시가 맞는 구성 요소의 호환 해시만 사용하며 저장하지 않는다.
+    const c = runCollect(ctx);
+    compared = withCollectorProvenance(toDoc, { meta: c.meta, engine: { inventory: c.inventory } });
+  }
+  const comparison = ctx.time('diff', () => diffAnalyses(fromDoc, compared));
   return { result: { ok: true, comparison } };
 }
 

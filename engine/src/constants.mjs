@@ -1,12 +1,19 @@
 // 엔진 전역 상수. 버전과 축 정의는 스키마·루브릭 문서와 함께 바꾼다.
 
-export const ENGINE_VERSION = '0.4.0';
-export const VALIDATOR_VERSION = '0.4.0';
+export const ENGINE_VERSION = '0.4.1';
+export const VALIDATOR_VERSION = '0.4.1';
 export const SCHEMA_VERSION = '0.1';
 export const RUBRIC_VERSION = '0.4';
 // 세션 기록 파서 규칙 버전(engine-cli.md §8). 규칙이 바뀌면 올리고, 누적 상태를 처음부터 다시 만든다.
 export const SESSION_PARSER_VERSION = '5';
 export { PRICING_TABLE_VERSION } from './pricing.mjs';
+// 구성 요소 종류별 수집 규칙 버전(engine-cli.md §4.7). 수집 대상이나 contentHash 입력이 바뀐 종류만 올린다.
+// 비교는 엔진 버전이 아니라 이 값을 보고 규칙이 바뀐 종류의 후보만 unknown으로 둔다.
+// hook 2: 상대 import 해시 추가(엔진 0.4.0). ci·git_hook 1: 엔진 0.4.0·루브릭 0.4부터 수집.
+export const COLLECTOR_VERSIONS = {
+  instructions: '1', settings: '1', hook: '2', skill: '1', agent: '1', mcp_server: '1', plugin: '1',
+  ci: '1', git_hook: '1', harness_lens: '1',
+};
 
 export const MIN_NODE_MAJOR = 20;
 export const SUPPORTED_PLATFORMS = ['darwin', 'linux', 'win32'];

@@ -214,7 +214,7 @@ export class Collector {
     return result;
   }
 
-  addComponent({ kind, origin, key, name, paths, contentHash, attributes }) {
+  addComponent({ kind, origin, key, name, paths, contentHash, ruleHashes = null, attributes }) {
     const id = componentId(kind, origin, key);
     const attrs = {};
     for (const [k, v] of Object.entries(attributes ?? {})) {
@@ -222,7 +222,7 @@ export class Collector {
       else if (typeof v === 'string') attrs[k] = truncate(v, 200);
       else attrs[k] = v ?? null;
     }
-    const comp = { id, kind, name: truncate(name, 200), origin, paths: [...new Set(paths)], contentHash, attributes: attrs, _key: key };
+    const comp = { id, kind, name: truncate(name, 200), origin, paths: [...new Set(paths)], contentHash, ...(ruleHashes ? { ruleHashes } : {}), attributes: attrs, _key: key };
     this.components.set(id, comp);
     return comp;
   }
@@ -518,6 +518,8 @@ export class Collector {
       name: `${event}${matcher ? `(${this.clean(matcher, 60)})` : ''} ${label}`,
       paths: [settingsDisp, ...(scriptDisp ? [scriptDisp] : []), ...(blockVia && blockVia !== 'script' ? [blockVia] : [])],
       contentHash: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw), ...(imports.length ? { imports: imports.map((x) => x.hash) } : {}) })),
+      // 규칙 1(import 해시 없음)의 해시도 남겨 이전 스냅샷과 비교한다. import가 없어도 실제 수정은 비교 가능하다.
+      ruleHashes: { 1: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw) })) },
       attributes: {
         event, matcher: matcher && this.clean(matcher, 120), type,
         timeoutSec: typeof h.timeout === 'number' ? h.timeout : null,

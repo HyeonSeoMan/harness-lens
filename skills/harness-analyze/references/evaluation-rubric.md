@@ -140,6 +140,8 @@ Hook 스크립트 해석: 명령의 첫 실행 파일(인터프리터 `bash`·`s
   - `configSince`는 현재 구성이 시작된 시각의 추정이다. 같은 구성 해시가 이어진 마지막 스냅샷 묶음의 첫 분석 시각과, 수집한 프로젝트 설정 파일의 가장 최근 수정 시각 중 이른 쪽을 쓴다(이전 스냅샷이 없으면 수정 시각). 첫 분석 뒤 두 번째 분석에서 진행도가 줄어들지 않게 하려는 것이다.
   - 표본이 요구량에 닿았어도 대역 지표가 없으면(예: `turn_duration` 기록이 없는 세션) 예측으로 남고 `blockedReason: "metric_unavailable"`이다. 모자라면 `insufficient_samples`다.
 - 진행도 = min(1, 현재 표본 ÷ 요구량)이다. 실측 불가 축은 진행도를 표시하지 않는다(도달할 수 없는 진행도는 사용자를 오도한다).
+
+- 처리 속도·자율성의 세션 표본과 해당 축의 지표는 메인 스레드 도구 호출이 1개 이상 관측된 프로젝트·워커 세션만 사용한다. 도구 작업이 없는 대화는 전체 사용량·귀속 세션 수에는 유지하되 작업 수행 표본에는 포함하지 않는다. 시간 하한은 두지 않아 짧아도 실제 도구 작업이 있으면 포함한다. `session_duration_p50_ms`는 이 표본의 첫~마지막 관측 시각 차이며 실제 작업 시간이나 `turn_duration_p50_ms`의 대체값이 아니다.
 - 세션 지표 집계 범위
   - 봇 채팅은 조율 비용이므로 축 지표에서 뺀다.
   - 서브에이전트 기록은 도구 오류 지표(`non_bash_tool_error_rate`, `bash_error_rate`, `tool_error_rate`)와 `cache_hit_ratio`에만 포함한다.
@@ -153,7 +155,7 @@ Hook 스크립트 해석: 명령의 첫 실행 파일(인터프리터 `bash`·`s
 | throughput | 예 | 세션 20회 | TP-M-01 | `turn_duration_p50_ms` ≤ 30,000 → 3, ≤ 90,000 → 2, ≤ 300,000 → 1, 그 외 0 (작업 크기 미보정) |
 | cost_efficiency | 아니오 (`band_metric_undefined`, 0.3) | — | — | CE-M-01(`cache_hit_ratio` 대역)은 폐기. 캐시 적중은 클라이언트 동작(프롬프트 캐시 관리) 영향이 커서 하네스 축 실측으로 약하다. `cache_hit_ratio`, `weighted_tokens_per_session`, `bot_weighted_share`, `worker_weighted_share`는 참고 지표로만 싣는다. 성공 작업당 비용 같은 대역 지표가 정해질 때까지 예측 |
 | context_efficiency | 예 | 세션 20회 | CX-M-02 | `context_p90_window_ratio` ≤ 0.25 → 3, ≤ 0.50 → 2, ≤ 0.75 → 1, 그 외 0. `compactions_per_session` > 0.5이면 최대 1. CX-M-01(절대 토큰 50k/100k/150k)은 폐기(0.3) |
-| autonomy | 예 | 도구 호출 500회 | AU-M-01 | `tool_calls_between_prompts_p50` ≥ 20 → 3, ≥ 8 → 2, ≥ 3 → 1, 그 외 0 |
+| autonomy | 예 | 도구 호출 500회 | AU-M-02 |  `tool_calls_between_prompts_p50` ≥ 20 → 3, ≥ 8 → 2, ≥ 3 → 1, 그 외 0 |
 | safety_boundary | 아니오 (`session_format_unconfirmed`) | — | — | 권한 거부 기록 형식이 확인되면 도구 호출 500회 기준으로 전환을 검토한다 |
 
 지표 정의 (모두 `message.id` 중복 제거 후, 원문 없이 숫자만. 분위수는 최근접 순위):
@@ -344,6 +346,7 @@ Hook 스크립트 해석: 명령의 첫 실행 파일(인터프리터 `bash`·`s
 
 ## 4. 버전 관리
 
+- 실측 집계 정의는 `meta.engineInfo.metricSetVersion`으로 별도 관리한다(없으면 1). 버전 2는 도구 작업 없는 세션을 TP·AU 작업 지표에서 제외하며 AU-M-01을 폐기하고 AU-M-02를 사용한다. 대역 임계값·도구 호출 500회 요구량은 유지한다. 정의가 다른 TP·AU는 예측 상태를 포함해 `comparable: false`, `reason: metric_definition_changed`로 표시한다. 구조 판정 루브릭 0.4는 유지하여 별도 SB 변경(0.5)과 구분한다.
 - 규칙 조건, 어휘, 임계값, 귀속 순서 중 하나라도 바뀌면 `rubricVersion`을 올린다. 규칙 ID는 재사용하지 않는다. 폐기한 규칙은 이 문서에 "폐기"로 남긴다.
 - 루브릭이 참조하는 설정 키는 구현 전에 공식 문서로 다시 확인하고, 지식 베이스 항목에 URL과 확인일을 남긴다(조사 03 §7.5).
 - 버전이 다른 스냅샷끼리는 `comparison.comparability`를 `limited` 이하로 둔다(FR-06).
@@ -352,6 +355,7 @@ Hook 스크립트 해석: 명령의 첫 실행 파일(인터프리터 `bash`·`s
 
 | 버전 | 변경 |
 |---|---|
+| 0.4 + 실측 집계 2 (2026-11-29) | TP 작업 세션 표본·소요 시간과 AU 입력 간 도구 호출·사람 입력 평균에서 메인 도구 호출 없는 세션 제외. AU-M-01 폐기, AU-M-02 추가(임계값 동일). TP·AU는 집계 버전이 다르면 비교 불가. 전체 사용량·CX 표본은 유지 |
 | 0.4 (2026-11-28 정정) | SC-L2-04·VG-L2-04의 명령 후보 해석을 본문에 명시. 명세 경로가 든 셸 조건식만 제외하며 if·elif·while·until 줄 전체를 제외하던 구현은 철회. 조건 명령·부정 명령과 then/do 뒤 게이트를 유지하고, 따옴표 안 표시 문자열은 후보로 만들지 않는다. 기존 명령 영역 구현 결함 정정이며 어휘·규칙 ID·수준은 변경하지 않음 |
 | 0.4 | 수집 범위를 CI·Git Hook으로 확장. SC-L2-04·SC-L3-02·VG-L2-04·VG-L3-04 추가. 실행 결과와 필수 PR 검사 설정은 수집하지 않으므로 SC·VG 실측은 계속 예측 상태이며 사유는 needs_ci_pr_results |
 | 0.3 | 소유자 결정 반영(`docs/reviews/2026-11-27-diceforge-defects.md` #1·#2·#4·#5·#6·#9). LEX-BLOCK에 언어별 종료 관례(`process.exit(2)` 등)와 따옴표 없는·작은따옴표 키 추가, Hook 스크립트가 상대 경로로 불러오는 파일 1단계 스캔(§1.7). LEX-ROLE은 `name` 우선, `description`은 LEX-NEG 절 제외. 빈 영역: 실측 상태 축은 `unconfigured`에서 뺀다(프로토콜 emptyAreas 행). CE-M-01 폐기, CE는 실측 불가(`band_metric_undefined`), `cache_hit_ratio`는 참고 지표. CX-M-01 폐기, CX-M-02(모델 창 크기 대비 p90 비율). ES-M-01 폐기, ES-M-02(Bash 제외 오류율), 표본도 Bash 제외 도구 호출. 참고 지표 `bash_error_rate`, `context_p90_window_ratio`, `bot_weighted_share`, `worker_weighted_share`와 `sessions.toolUsage` 추가 |
