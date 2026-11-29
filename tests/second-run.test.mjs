@@ -15,7 +15,7 @@ import { appendResponse, writeSyntheticLogs } from './support/synth-sessions.mjs
 const example = () => JSON.parse(readFileSync(path.join(repoRoot, 'examples/analysis.example.json')));
 
 test('N3 실제 1·2회차 투영: 검증된 호환 해시로 실제 변경 4개를 유지하고 나머지 11개는 unknown', () => {
-  const f = JSON.parse(readFileSync(path.join(repoRoot, 'tests/fixtures/diceforge-comparison.json')));
+  const f = JSON.parse(readFileSync(path.join(repoRoot, 'tests/fixtures/project-a-comparison.json')));
   const pristine = structuredClone(f.current);
   const enriched = withCollectorProvenance(f.current, f.recollected);
   const r = diffAnalyses(f.previous, enriched);

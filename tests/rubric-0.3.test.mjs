@@ -1,5 +1,5 @@
 // 루브릭 0.3 소유자 결정: 차단 표지 어휘·import 스캔(#1), 역할 부정문(#2), 빈 영역·CE 실측(#4),
-// 컨텍스트 창 비율(#5), 도구별 오류율(#6), 위치별 비중 참고 지표(#9). 결함 번호는 docs/reviews/2026-11-27-diceforge-defects.md.
+// 컨텍스트 창 비율(#5), 도구별 오류율(#6), 위치별 비중 참고 지표(#9). 결함 번호는 docs/reviews/2026-11-27-project-a-defects.md.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -50,7 +50,7 @@ test('#1 import 스캔: 상대 import·source를 1단계 찾고, 이름 import�
   assert.deepEqual([...blockingExports('if (bad) process.exit(2);\nexport const x = 1;\n')], ['*']);
 });
 
-test('#1 공용 헬퍼 경유 차단(DiceForge lib.mjs·emit 형태)을 스냅샷에서 차단으로 인식한다', (t) => {
+test('#1 공용 헬퍼 경유 차단(대상 프로젝트 A lib.mjs·emit 형태)을 스냅샷에서 차단으로 인식한다', (t) => {
   const p = makeProject('harness-shared-helper');
   t.after(p.cleanup);
   const { draft } = draftOf(p, {}, ['--no-sessions']);
@@ -78,7 +78,7 @@ test('#1 공용 헬퍼 경유 차단(DiceForge lib.mjs·emit 형태)을 스냅�
 });
 
 test('#2 LEX-ROLE: name을 먼저 보고 description의 부정 절 일치는 무시한다', (t) => {
-  assert.equal(detectRole('diceforge-elephant', 'DiceForge 프로젝트 맥락을 불러온다. 작업을 시작할 때 사용. 독립 리뷰어는 쓰지 않는다.'), null);
+  assert.equal(detectRole('project-a-elephant', '대상 프로젝트 A의 맥락을 불러온다. 작업을 시작할 때 사용. 독립 리뷰어는 쓰지 않는다.'), null);
   assert.equal(detectRole('helper', 'Does not review code. Plans the work.'), 'spec');
   assert.equal(detectRole('x', 'Reviews diffs, never edits files'), 'reviewer');
   assert.equal(detectRole('code-review', '이전 결론은 읽지 않는다.'), 'reviewer');
@@ -106,7 +106,7 @@ test('#5 CX-M-02: 컨텍스트 대역은 모델 창 크기 대비 p90 비율이�
   assert.equal(contextWindow('claude-haiku-4-5-20251001'), 200000);
   assert.equal(contextWindow('some-other-model'), null);
   const band = (v, m = {}) => BAND_RULES.context_efficiency.band(v, m);
-  // DiceForge 재실행: p90 168,315 토큰 / 1M → 0.17 → 3 (절대값 기준이면 0이었다)
+  // 대상 프로젝트 A 재실행: p90 168,315 토큰 / 1M → 0.17 → 3 (절대값 기준이면 0이었다)
   assert.deepEqual([band(0.17), band(0.25), band(0.4), band(0.6), band(0.9)], [3, 3, 2, 1, 0]);
   assert.equal(band(0.1, { compactions_per_session: 0.6 }), 1, '압축이 잦으면 최대 1');
   assert.equal(BAND_RULES.context_efficiency.ruleId, 'CX-M-02');

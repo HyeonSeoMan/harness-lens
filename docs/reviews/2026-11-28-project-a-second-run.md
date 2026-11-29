@@ -1,15 +1,15 @@
-# DiceForge 2회차 실행: 5단계 개선 확인 (2026-11-28)
+# 대상 프로젝트 A 2회차 실행: 5단계 개선 확인 (2026-11-28)
 
 - 기준 main: `929c335`(#22까지). 엔진 0.4.0, 스키마 0.1, 루브릭 0.4, 세션 파서 5.
-- 대상: `~/Documents/DiceForge`(HEAD `9b35cfa`), 읽기만 했다. 실행한 명령은 Harness Lens 엔진과 읽기 전용 `git log`·`git diff`뿐이다.
-- 절차: `skills/harness-analyze/SKILL.md` → `references/analysis-protocol.md`를 그대로 따랐다. `prepare --scope project --out ~/Documents/harness-lens-runs/DiceForge`, 압축 인벤토리 나눠 읽기(jq 키별), 원본 2개(PreToolUse·Stop 스크립트) 열람, `interpretation.json` 작성, `finalize --agent claude-code --model claude-opus-5-5 --out ...`.
+- 대상: `/path/to/project-a`(HEAD `9b35cfa`), 읽기만 했다. 실행한 명령은 Harness Lens 엔진과 읽기 전용 `git log`·`git diff`뿐이다.
+- 절차: `skills/harness-analyze/SKILL.md` → `references/analysis-protocol.md`를 그대로 따랐다. `prepare --scope project --out /path/to/harness-lens-runs/project-a`, 압축 인벤토리 나눠 읽기(jq 키별), 원본 2개(PreToolUse·Stop 스크립트) 열람, `interpretation.json` 작성, `finalize --agent claude-code --model claude-opus-5-5 --out ...`.
 - 결과: 새 스냅샷 `20261128T140600Z-0ab0c1ca`, `report.html`. 1회차 스냅샷 `20261127T102221Z-0ae31e0e`(analysis.json·report.html)는 실행 전후 SHA-1이 같다. 결과 루트의 `report.html`은 엔진 명세상 "최신 사본"이라 finalize가 덮어썼다. 실행 전에 1회차 스냅샷 안 `report.html`과 바이트 단위로 같음을 확인해서, 1회차 리포트는 스냅샷 안에 그대로 남아 있다.
-- 1회차 자료: `docs/reviews/2026-11-27-diceforge-defects.md`(결함 15건), 봇 메모리 stage5-backlog(A~G).
+- 1회차 자료: `docs/reviews/2026-11-27-project-a-defects.md`(결함 15건), 봇 메모리 stage5-backlog(A~G).
 - 판정: **해결됨** / **부분** / **미해결** / **미확인**. 점수는 매기지 않는다.
 
 ## 1. 자기 비용
 
-| 항목 | 1회차(DiceForge Bot, 2026-11-27) | 2회차(이 워커, 2026-11-28) | 예산 |
+| 항목 | 1회차(대상 프로젝트 A Bot, 2026-11-27) | 2회차(이 워커, 2026-11-28) | 예산 |
 |---|---|---|---|
 | 압축 인벤토리(엔진 추정) | 7,361 토큰 | **6,673 토큰**(초과 경고) | 6,000 |
 | 분석 1회 LLM 토큰(새 입력+캐시 쓰기+출력) | 30 + 6.5만 + 1.3만 ≈ 7.8만 | 36 + 41,947 + 16,978 = **58,961** | 120,000 |
@@ -28,7 +28,7 @@
 | # | 결함 | 판정 | 2회차 근거(리포트 화면·analysis.json) |
 |---|---|---|---|
 | 1 | exit 2·`decision: block` 차단 미탐지 | 해결됨 | Hook `blockingMarker`: 1회차는 PreCompact만 true였다. 2회차는 PreToolUse·UserPromptSubmit(`blockingMarkerVia: "import"`)과 Stop(`"script"`)이 true다. 리포트 근거 문장은 "차단 표지(문자열 패턴) 있음(import lib.mjs)"이다 |
-| 2 | `diceforge-elephant`가 reviewer로 분류됨 | 해결됨 | `role`이 1회차 `reviewer`에서 2회차 `null`로 바뀌었다. 근거 fact "역할 없음, 본문 지연 로드"(CX-L2-01). VG-L2-02 근거는 `diceforge-review`에만 남았다 |
+| 2 | `project-a-elephant`가 reviewer로 분류됨 | 해결됨 | `role`이 1회차 `reviewer`에서 2회차 `null`로 바뀌었다. 근거 fact "역할 없음, 본문 지연 로드"(CX-L2-01). VG-L2-02 근거는 `project-a-review`에만 남았다 |
 | 3 | 실행 안정성 수준 3인데 가능 범위 0~2 | 해결됨 | 실측 축은 "실측 대역 범위 2–3 (표본이 요구량의 2배 미만이라 실측 대역 ±1)"로 표기된다. ES는 Bash를 뺀 지표 표본이 72/500이라 예측 상태(범위 3–3)다 |
 | 4 | 비용 실측 대역 3인데 `unconfigured` | 해결됨 | CE는 `predicted`, `blockedReason: band_metric_undefined`. 화면은 "실측 불가: 대역 지표 미정(캐시 적중률은 참고 지표)"이다. 빈 영역 `unconfigured`와 모순되지 않는다 |
 | 5 | 컨텍스트 임계값이 창 크기를 안 봄 | 해결됨 | CX-M-02 `context_p90_window_ratio` 0.2325 → 대역 3. 1회차는 절대값 기준으로 대역 0이었다 |
@@ -90,10 +90,10 @@
 | 서브에이전트 칸 라벨 없음 | 해결됨 | 막대 아래 목록에 "서브에이전트 7.9%" |
 | 컨텍스트 추이 점 2개 | 해결됨 | "일별 추이는 2일치뿐이라 그래프 대신 값을 적습니다"와 날짜별 요청 수·중앙값·최대 |
 | 귀속과 실측 창이 섞인 문구 | 해결됨 | ①(스캔 범위)와 ②(축 실측 창)가 분리됐다. 두 p90(222,755와 232,464)의 차이도 설명된다 |
-| 득실 2개뿐(Hook 10개 중) | 해결됨 | 2회차 득실은 5개(Stop, PreToolUse, PostToolUse, UserPromptSubmit, diceforge-review)이고, 나머지 13개 후보의 ID와 생략 사유가 리포트 "한계와 미확인 영역"에 표시된다. 개수는 품질 지표가 아니다 |
+| 득실 2개뿐(Hook 10개 중) | 해결됨 | 2회차 득실은 5개(Stop, PreToolUse, PostToolUse, UserPromptSubmit, project-a-review)이고, 나머지 13개 후보의 ID와 생략 사유가 리포트 "한계와 미확인 영역"에 표시된다. 개수는 품질 지표가 아니다 |
 | 다크 모드·모바일 폭 | 미확인 | 이번 확인은 1280px 라이트만 했다 |
 
-### G. DiceForge Bot 화면 비평
+### G. 대상 프로젝트 A Bot 화면 비평
 
 | 항목 | 판정 | 근거 |
 |---|---|---|
@@ -111,7 +111,7 @@
 | ID | 분류 | 문제 | 위치 | 근거 |
 |---|---|---|---|---|
 | N1 | 버그 | 압축 인벤토리가 모든 생략 단계 뒤에도 6,000을 넘는다. `comparison`(변경 15건마다 name·paths 반복, 직렬화 약 4.7k자)과 `sessions`(약 4.6k자)는 압축 대상이 아니고, 마지막 단계는 예산 확인 없이 반환한다 | `engine/src/cli.mjs:250-318`(특히 `:312-318`) | `compaction.omitted`에 7개 단계가 모두 있는데 6,673 토큰이다 |
-| N2 | 버그 | 직전 분석 토큰(`llm_tokens_per_analysis`)이 잡히지 않는다. 분석 구간 토큰을 `direct`·`worker` 위치에서만 센다. 1회차는 DiceForge Bot(위치 `bot`)이 실행해서 빠졌다. 대상 밖 작업 경로에서 실행한 분석(이번 2회차, harness-lens 워크트리)은 무관 세션으로 제외되므로 3회차에서도 잡히지 않는다. 리포트 설명 문장도 봇 위치가 집계된다고 말해 실제와 다르다 | `engine/src/session-metrics.mjs:409`, `engine/src/report/client.mjs:354` | `previousAnalysis.llmTokens: null`, `method: "unknown"` |
+| N2 | 버그 | 직전 분석 토큰(`llm_tokens_per_analysis`)이 잡히지 않는다. 분석 구간 토큰을 `direct`·`worker` 위치에서만 센다. 1회차는 대상 프로젝트 A Bot(위치 `bot`)이 실행해서 빠졌다. 대상 밖 작업 경로에서 실행한 분석(이번 2회차, harness-lens 워크트리)은 무관 세션으로 제외되므로 3회차에서도 잡히지 않는다. 리포트 설명 문장도 봇 위치가 집계된다고 말해 실제와 다르다 | `engine/src/session-metrics.mjs:409`, `engine/src/report/client.mjs:354` | `previousAnalysis.llmTokens: null`, `method: "unknown"` |
 | N3 | 버그 | 엔진 버전이 바뀐 비교에서 거짓 변경이 나온다. 새로 수집하기 시작한 종류(CI·Git Hook)가 `added`로, 스크립트가 바뀌지 않은 Hook 7개가 `modified`로 보고된다. 1회차 이후 대상 저장소의 하네스 변경은 `pre-compact.mjs` 삭제, `session-start.mjs`, `settings.json` 3개 파일뿐이다(`git diff 92ce585..HEAD`). CI·pre-commit은 2026-11-26에 이미 있었다. Hook 해시 입력이 엔진 버전마다 다르고(import 해시 추가 등), diff가 수집기 변경을 `unknown`으로 처리하지 않는다 | `engine/src/diff.mjs:47-53`, `engine/src/collect.mjs:520` | 리포트 "변경 내역" + 3, − 1, ~ 11 |
 | N4 | 버그(표시) | 처리 속도가 "실측까지: 세션 28 / 20회 · 100%"로 표시된다. 실제로는 `blockedReason: metric_unavailable`(대역 지표 없음)이라 표본이 충분해도 실측이 되지 않는데, 이유가 화면에 없다 | `engine/src/report/client.mjs:282-283` | 스크린샷 2 처리 속도 줄 |
 | N5 | 버그(표시) | 루브릭이 달라 모든 축이 `comparable: false`인데도 레이더에 이전 스냅샷 구조 수준 선을 그린다. 판정 기준이 다른 값이 같은 눈금에 겹친다 | `engine/src/report/client.mjs:88, 226-227` | `showPrev`는 `comparability !== 'none'`만 본다. 이번 값은 `limited`다 |

@@ -8,7 +8,7 @@ Harness Lens는 AI 코딩 에이전트 하네스(Hooks, Skills, MCP, Subagents, 
 
 ## 상태
 
-**alpha (엔진 v0.4.1, 루브릭 0.4, 스키마 0.1).** MVP 1 범위가 동작한다: 정적 구성 분석, 스냅샷 비교, 오프라인 HTML 리포트, Claude Code 세션 기록 실측 집계(FR-10), 근거 성숙도 표시(FR-11). 규격과 리포트는 아직 자주 바뀐다. 공개 배포(마켓플레이스 등록) 전이라 아래 설치 명령의 `<owner>/<repo>`는 자리표시다.
+**alpha (엔진 v0.4.2, 루브릭 0.5, 스키마 0.1).** MVP 1 범위가 동작한다: 정적 구성 분석, 스냅샷 비교, 오프라인 HTML 리포트, Claude Code 세션 기록 실측 집계(FR-10), 근거 성숙도 표시(FR-11). 규격과 리포트는 아직 자주 바뀐다. 공개 저장소는 [HyeonSeoMan/harness-lens](https://github.com/HyeonSeoMan/harness-lens)다.
 
 ## 무엇을 보여주는가
 
@@ -31,27 +31,27 @@ Harness Lens는 AI 코딩 에이전트 하네스(Hooks, Skills, MCP, Subagents, 
 
 두 채널 중 **하나만** 쓴다. 둘 다 설치하면 Skill이 목록에 중복으로 나온다.
 
-<!-- 결정 필요(오너): 공개 저장소 경로(<owner>/<repo>), 플러그인 version 정책(고정 vs 커밋 SHA 추적). -->
+오너 결정: 이름은 **Harness Lens**, 라이선스는 **MIT**, 공개 저장소는 **HyeonSeoMan/harness-lens**로 확정했다. 플러그인 버전은 **0.x**를 유지하며, 버전을 올린 태그로 릴리스한다.
 
 ### Claude Code 플러그인 (주 채널)
 
 ```text
-/plugin marketplace add <owner>/<repo>
+/plugin marketplace add HyeonSeoMan/harness-lens
 /plugin install harness-lens@harness-lens
 ```
 
-- Claude Code v2.1.275 이상이면 한 번에 할 수 있다: `/plugin install harness-lens --marketplace <owner>/<repo>`
+- Claude Code v2.1.275 이상이면 한 번에 할 수 있다: `/plugin install harness-lens --marketplace HyeonSeoMan/harness-lens`
 - 설치 자체에는 Node.js가 필요 없다. 분석을 실행하는 엔진에는 **Node.js 20 이상**이 필요하다. 별도 의존성 설치는 없다(엔진은 의존성 없는 단일 번들).
 - 업데이트: `/plugin` → Installed → Update now. 서드파티 마켓플레이스는 자동 업데이트가 **기본으로 꺼져 있다**. 켜려면 `/plugin` → Marketplaces 탭에서 설정한다.
 - 제거: `/plugin uninstall harness-lens@harness-lens`. 분석 결과는 프로젝트의 `.harness-lens/`에 있으므로 플러그인을 지워도 남는다.
 - project·local 범위로 설치하면 Claude Code가 대상 저장소의 `.claude/settings*.json`에 플러그인 활성화 키를 병합한다. 이것은 Claude Code의 설치 동작이며 Harness Lens 분석이 쓰는 파일이 아니다.
 
-공개 전 로컬에서 시험하려면 저장소를 클론하고 그 경로로 마켓플레이스를 추가한다: `/plugin marketplace add ./<클론 경로>`.
+로컬에서 시험하려면 저장소를 클론하고 그 경로로 마켓플레이스를 추가한다: `/plugin marketplace add ./<클론 경로>`.
 
 ### `npx skills` (Agent Skills 표준 설치 도구)
 
 ```sh
-npx skills add <owner>/<repo> --skill harness-analyze -a claude-code
+npx skills add HyeonSeoMan/harness-lens --skill harness-analyze -a claude-code
 ```
 
 - `npx skills` CLI 자체가 **Node.js 22.20 이상**을 요구한다(엔진 하한 20과 별개).
@@ -138,7 +138,7 @@ node $E finalize --project <프로젝트> --run <runId> --agent claude-code --js
 |---|---|---|
 | [![재분석 리포트, 라이트 모드](./docs/images/sample-report-light.webp)](./docs/images/sample-report-light.webp) | [![재분석 리포트, 다크 모드](./docs/images/sample-report-dark.webp)](./docs/images/sample-report-dark.webp) | [![재분석 리포트, 390px 폭 1/3](./docs/images/sample-report-mobile-1.webp)](./docs/images/sample-report-mobile-1.webp) |
 
-이미지는 전체 페이지라 길다. 눌러서 원본 크기로 본다. 휴대폰 폭은 길어서 세 장으로 나눴다: [1/3](./docs/images/sample-report-mobile-1.webp) · [2/3](./docs/images/sample-report-mobile-2.webp) · [3/3](./docs/images/sample-report-mobile-3.webp). 다시 만드는 방법은 [샘플 프로젝트 README](./examples/sample-project/README.md)에 있다. 테스트 픽스처(`sample-app`)로 이전 엔진 버전(0.2~0.3)에서 만든 화면(세션 기록이 없을 때 등)은 [`docs/screenshots/`](./docs/screenshots/)에 있다.
+이미지는 전체 페이지라 길다. 눌러서 원본 크기로 본다. 휴대폰 폭은 길어서 세 장으로 나눴다: [1/3](./docs/images/sample-report-mobile-1.webp) · [2/3](./docs/images/sample-report-mobile-2.webp) · [3/3](./docs/images/sample-report-mobile-3.webp). 다시 만드는 방법은 [샘플 프로젝트 README](./examples/sample-project/README.md)에 있다.
 
 ## 근거 성숙도: 예측과 실측
 
