@@ -54,10 +54,10 @@ function weightedUnits(model, bucket) {
 var unitsToWeighted = (units) => units / REF_INPUT;
 
 // src/constants.mjs
-var ENGINE_VERSION = "0.4.1";
-var VALIDATOR_VERSION = "0.4.1";
+var ENGINE_VERSION = "0.4.2";
+var VALIDATOR_VERSION = "0.4.2";
 var SCHEMA_VERSION = "0.1";
-var RUBRIC_VERSION = "0.4";
+var RUBRIC_VERSION = "0.5";
 var SESSION_PARSER_VERSION = "5";
 var COLLECTOR_VERSIONS = {
   instructions: "1",
@@ -395,6 +395,108 @@ var AXIS_LABEL = {
   autonomy: "자율성",
   safety_boundary: "안전 경계"
 };
+
+// src/safety-hook.mjs
+var TOKENS = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/g;
+var blank = (s) => s.replace(/[^\n]/g, " ");
+var withoutStrings = (s) => s.replace(TOKENS, blank);
+var withoutComments = (s) => s.replace(TOKENS, (t) => t.startsWith("/") ? blank(t) : t);
+var literal = (s) => /^(?:"(?:\\.|[^"\\])+"|'(?:\\.|[^'\\])+'|`[^`$]+`)$/.test(s.trim());
+var declarations = (code) => [...withoutStrings(code).matchAll(/\b(?:const|let|var)\s+(\w+)\s*=([^;\n]+)/g)].map((m) => ({ name: m[1], syntax: m[2].trim(), value: code.slice(m.index + m[0].indexOf("=") + 1, m.index + m[0].length).trim() }));
+function pathConstantFactories(script) {
+  var _a;
+  const code = withoutComments(script);
+  const syntax = withoutStrings(code);
+  const names = [];
+  for (const m of syntax.matchAll(/\bexport\s+function\s+(\w+)\s*\(/g)) {
+    const start = syntax.indexOf("{", m.index + m[0].length);
+    const end = closing(syntax, start, "{", "}");
+    if (start < 0 || end < 0) continue;
+    const body = code.slice(start + 1, end);
+    const returned = ((_a = /\breturn\b([^;]+)/.exec(withoutStrings(body))) == null ? void 0 : _a[1]) ?? "";
+    if (declarations(body).some((d) => d.syntax.startsWith("[") && /["'][^"'\n]+["']/.test(d.value) && new RegExp(`\\b${d.name}\\b`).test(returned))) names.push(m[1]);
+  }
+  return names;
+}
+function closing(text, start, open, close) {
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"' || c === "'" || c === "`") {
+      const quote = c;
+      while (++i < text.length) {
+        if (text[i] === "\\") i++;
+        else if (text[i] === quote) break;
+      }
+    } else if (c === open) depth++;
+    else if (c === close && --depth === 0) return i;
+  }
+  return -1;
+}
+function safetyHookTargets({ event, matcher, script, blockingCalls = [], constantFactories = [] }) {
+  if (event !== "PreToolUse" || !script) return [];
+  const code = withoutComments(script);
+  const syntax = withoutStrings(code);
+  const tools = (matcher ?? "*").split("|").map((m) => m.trim());
+  const matches = (names) => tools.some((m) => ["*", ".*", ...names].includes(m));
+  const targets = /* @__PURE__ */ new Set();
+  const calls = blockingCalls.filter((n) => /^[\w$]+$/.test(n));
+  const blocks = (body) => {
+    const executable = withoutStrings(body);
+    if (hasBlockMarker(executable) || calls.some((n) => new RegExp(`(?<![\\w$.])${n.replace(/\$/g, "\\$")}\\s*\\(`).test(executable))) return true;
+    return [...body.matchAll(/\{[^{}]*\}/g)].some((m) => executable[m.index] === "{" && /["']?(?:decision|permissionDecision|continue)["']?\s*:/.test(m[0]) && hasBlockMarker(m[0]));
+  };
+  const bindings = declarations(code);
+  const pathNames = new Set(bindings.filter((d) => /\b(?:file_path|notebook_path)\b/.test(d.syntax)).map((d) => d.name));
+  const constants = new Set(bindings.filter((d) => literal(d.value) || d.syntax.startsWith("[") && /["'][^"'\n]+["']/.test(d.value) || constantFactories.some((n) => d.syntax.startsWith(`${n}(`))).map((d) => d.name));
+  for (let pass = 0; pass < bindings.length; pass++) {
+    const size = pathNames.size;
+    for (const d of bindings) {
+      if (/^(?:canonical|resolve|normalize|realpath)\s*\(/.test(d.syntax) && [...pathNames].some((n) => new RegExp(`\\(\\s*${n}\\b`).test(d.syntax))) pathNames.add(d.name);
+    }
+    if (pathNames.size === size) break;
+  }
+  const riskyGit = /(?:git\s+(?:push|reset|clean|checkout|restore)|push\s+--force|reset\s+--hard|clean\s+-[a-z]*f)/i;
+  for (const hit of code.matchAll(/\bif\s*\(/g)) {
+    if (!syntax.slice(hit.index).startsWith("if")) continue;
+    const start = hit.index + hit[0].length - 1;
+    const end = closing(code, start, "(", ")");
+    if (end < 0) continue;
+    const condition = code.slice(start + 1, end);
+    const conditionSyntax = syntax.slice(start + 1, end);
+    const rest = code.slice(end + 1).trimStart();
+    const bodyEnd = rest.startsWith("{") ? closing(rest, 0, "{", "}") : rest.indexOf(";");
+    if (bodyEnd < 0 || !blocks(rest.slice(0, bodyEnd + 1))) continue;
+    const pathValue = (s) => pathNames.has(s) || /\b(?:file_path|notebook_path)$/.test(s);
+    const localConstants = new Set(constants);
+    for (const m of conditionSyntax.matchAll(/\b(\w+)\.some\(\s*\(?(\w+)\)?\s*=>/g)) {
+      if (constants.has(m[1])) localConstants.add(m[2]);
+    }
+    const constantValue = (raw) => literal(raw) || localConstants.has(raw.trim());
+    let protectedPath = false;
+    for (const m of conditionSyntax.matchAll(/\b([\w.]+)\.(?:startsWith|includes|match)\s*\(/g)) {
+      const argStart = m.index + m[0].length;
+      const argEnd = closing(condition, argStart - 1, "(", ")");
+      if (argEnd >= 0 && pathValue(m[1]) && constantValue(condition.slice(argStart, argEnd))) protectedPath = true;
+    }
+    for (const m of conditionSyntax.matchAll(/\binside\s*\(\s*([\w.]+)\s*,/g)) {
+      const argStart = m.index + m[0].length;
+      const argEnd = condition.indexOf(")", argStart);
+      if (argEnd >= 0 && pathValue(m[1]) && constantValue(condition.slice(argStart, argEnd))) protectedPath = true;
+    }
+    if (matches(["Write", "Edit", "MultiEdit", "NotebookEdit"]) && protectedPath) targets.add("protected_path");
+    if (matches(["Bash"]) && /\bcommand\b/.test(conditionSyntax) && riskyGit.test(condition)) targets.add("risky_git");
+  }
+  const shell = code.replace(/^\s*#.*$/gm, "");
+  if (matches(["Bash"])) for (const m of shell.matchAll(/\bcase\s+["']?\$(\w+)["']?\s+in\b([\s\S]*?)\besac\b/g)) {
+    if (!new RegExp(`\\b${m[1]}=[^\\n]*\\.tool_input\\.command`).test(shell.slice(0, m.index))) continue;
+    for (const branch of m[2].split(";;")) {
+      const end = branch.indexOf(")");
+      if (end >= 0 && riskyGit.test(branch.slice(0, end)) && blocks(branch.slice(end + 1))) targets.add("risky_git");
+    }
+  }
+  return [...targets].sort(compareCodeUnits);
+}
 
 // src/redact.mjs
 var SENSITIVE_NAMES = [
@@ -991,7 +1093,7 @@ var Collector = class {
     }
   }
   collectHook({ event, matcher, h, g, hi, ord, settingsDisp, origin, scriptRoot }) {
-    var _a;
+    var _a, _b;
     const type = typeof h.type === "string" ? h.type : "command";
     const command = typeof h.command === "string" ? h.command : "";
     const promptText = typeof h.prompt === "string" ? h.prompt : "";
@@ -1021,6 +1123,8 @@ ${promptText}`;
     let block = hasBlockMarker(text);
     const imports = [];
     let blockVia = block ? "script" : null;
+    const blockingCalls = [];
+    const constantFactories = [];
     if (script !== null) {
       const dir = path2.posix.dirname(path2.posix.normalize(scriptRel));
       for (const imp of hookImports(script)) {
@@ -1030,10 +1134,16 @@ ${promptText}`;
         const f = ((_a = cands.map((c) => [c, this.readFile(scriptRoot, c, origin, SCRIPT_LIMIT_BYTES, cands.length > 1)]).find(([, r]) => r.status === "ok")) == null ? void 0 : _a[1]) ?? this.readFile(scriptRoot, cands[0], origin, SCRIPT_LIMIT_BYTES);
         if (f.status !== "ok") continue;
         imports.push({ disp: f.disp, hash: sha256hex(f.raw) });
-        if (block) continue;
         const exported = blockingExports(f.text);
+        const factories = pathConstantFactories(f.text);
+        for (const name of imp.names ?? []) {
+          const alias = ((_b = new RegExp(`\\b${name}\\s+as\\s+(\\w+)`).exec(script)) == null ? void 0 : _b[1]) ?? name;
+          if (exported.has(name)) blockingCalls.push(alias);
+          if (factories.includes(name)) constantFactories.push(alias);
+        }
+        if (block) continue;
         const called = (n) => new RegExp(`(?<![\\w$.])${n.replace(/\$/g, "\\$")}\\s*\\(`).test(script.replace(/^\s*import\b[^;]*?from\s*["'][^"']*["'];?/gm, ""));
-        const hit = imp.names === null ? exported.size > 0 : exported.has("*") || imp.names.some((n) => exported.has(n) && called(n));
+        const hit = imp.names === null ? exported.size > 0 : exported.has("*") || blockingCalls.some(called);
         if (hit) {
           block = true;
           blockVia = f.disp;
@@ -1047,6 +1157,7 @@ ${script ?? ""}`, REENTRY);
     const matchers = (matcher ?? "").split("|").map((m) => m.trim()).filter(Boolean);
     const writeEdit = matchers.some((m) => /^(Write|Edit|MultiEdit)$/.test(m));
     const highCostOnly = matchers.length > 0 && matchers.every((m) => HIGH_COST_TOOLS.has(m));
+    const safetyTargets = block ? safetyHookTargets({ event, matcher, script, blockingCalls, constantFactories }) : [];
     let primaryAxis = null;
     let ruleIds = [];
     const tags = { event, block, verify, reentry, hook: true };
@@ -1131,12 +1242,26 @@ ${script ?? ""}`, REENTRY);
       keyPath: keyBase,
       family: "hook",
       mechanism: "harness_enforced",
-      fact: `${event}${matcher ? `(${this.clean(matcher, 60)})` : ""} Hook: ${label} (${describe})`,
+      fact: primaryAxis === "safety_boundary" ? `${event} Hook: 차단 표지의 정적 패턴·도구 호출 한정, 설정 해제·다른 경로 우회 가능; ${label} (${describe})` : `${event}${matcher ? `(${this.clean(matcher, 60)})` : ""} Hook: ${label} (${describe})`,
       primaryAxis,
       ruleIds,
       levelCap,
       tags
     });
+    if (safetyTargets.length && ["spec_clarity", "verification_gate_strength", "cost_efficiency"].includes(primaryAxis)) {
+      this.addEvidence({
+        comp,
+        path: settingsDisp,
+        keyPath: keyBase,
+        family: "hookSafety",
+        mechanism: "harness_enforced",
+        fact: `${event} Hook 보호 대상(${safetyTargets.join(", ")}): 정적 패턴·죽은 코드 미판별. 도구 호출 한정, 설정 해제·다른 경로 우회 가능, 실행 검증 아님`,
+        primaryAxis: "safety_boundary",
+        ruleIds: ["SB-L2-04"],
+        levelCap,
+        tags: { ...tags, safetyTargets }
+      });
+    }
     if (typeof h.timeout === "number") {
       this.addEvidence({
         comp,
@@ -4346,7 +4471,7 @@ function axisCandidates(axis, prim, ctx) {
     }
   }
   if (axis === "safety_boundary") {
-    const managed = prim.filter((e) => e._tags.origin === "managed" && (e.ruleIds.includes("SB-L2-02") || e.ruleIds.includes("SB-L2-03")));
+    const managed = prim.filter((e) => e._tags.origin === "managed" && (e.ruleIds.includes("SB-L2-02") || e.ruleIds.includes("SB-L2-04") || e.ruleIds.includes("SB-L2-03")));
     if (managed.length) {
       managed.forEach((e) => addRule(e, "SB-L3-03"));
       push("SB-L3-03", managed);
@@ -4494,7 +4619,7 @@ function computeTensions(col, axes) {
   add("T2", "tension", [VG, CE], evs.filter((e) => has(e, "VG-L2-01", "VG-L2-02", "VG-L3-03")));
   {
     const risky = aSet.filter((e) => ["auto", "dontAsk", "bypassPermissions"].includes(e._tags.defaultMode) || e._tags.bareBash);
-    const guard = evs.some((e) => has(e, "SB-L2-02", "SB-L2-03"));
+    const guard = evs.some((e) => has(e, "SB-L2-02", "SB-L2-04", "SB-L2-03"));
     if (!guard) add("T3", "tension", [A, VG, SB], risky);
   }
   {
