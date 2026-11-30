@@ -517,7 +517,7 @@ finalize = validate → snapshot → render
 
 압축은 상한 6,000토큰 아래 10% 여유(5,400토큰)를 목표로 수행한다. 기본 생략 후에도 목표를 넘으면 **fact를 줄이기 전에** 다음 무손실 생략을 적용한다. 근거 ID·규칙·축 지표의 실측 수치와 정식 인벤토리·스냅샷은 보존한다.
 
-- `builtin_rows`(루브릭 0.7): `origin: builtin` 구성 요소와 그 근거를 `inventory.components`·`evidence`에서 빼고 `engine.builtinRows`의 `[componentId, evidenceId, ruleId, fact?]` 행으로 접는다. 복원하면 구성 요소는 `kind`·`origin`이 `builtin`, 근거는 `primaryAxis`=ruleId 접두어의 축, `ruleIds`=[ruleId], `levelCap`={max: 2, ruleId: COM-12}, path는 `builtin/claude-code/...`다. fact는 fact 축소에서 빠졌으면 없다. 다른 생략보다 먼저 적용해 `readSourceRefs` 인덱스는 접은 뒤의 구성 요소 배열 기준이다.
+- `builtin_rows`(루브릭 0.7): `origin: builtin` 구성 요소와 그 근거를 `inventory.components`·`evidence`에서 빼고 `engine.builtinRows`의 `[componentId, evidenceId, ruleId, fact?]` 행으로 접는다. 복원하면 구성 요소는 `kind`·`origin`이 `builtin`, 근거는 `primaryAxis`=ruleId 접두어의 축, `ruleIds`=[ruleId], `levelCap`={max: 2, ruleId: COM-12}, path는 `builtin/claude-code/<slug>`다. 근거 `mechanism`과 구성 요소 `name`(`Claude Code <feature>`)·slug는 ruleId별 고정 프로필(`engine/src/builtins.mjs`의 `BUILTIN_PROFILE`)에서 같은 ruleId 항목으로 되살린다(SC-L1-90·VG-L1-90·TP-L1-90은 `procedure`, 나머지는 `harness_enforced`). fact는 fact 축소에서 빠졌으면 없다. 다른 생략보다 먼저 적용해 `readSourceRefs` 인덱스는 접은 뒤의 구성 요소 배열 기준이다.
 - `name_equal_first_path`: paths[0]과 같은 구성 요소 name을 생략한다. 이름은 paths[0]으로 복원한다.
 - `axis_source_evidenceIds`: axes.source.evidenceIds를 생략한다. primaryAxis가 같고 void가 없는 근거 ID를 정렬해 복원한다.
 - `evidence_path_equal_first_component_path`: 근거 path가 해당 componentId 구성 요소의 paths[0]과 같으면 생략한다. path가 없는 근거는 componentId로 찾은 구성 요소의 paths[0]으로 복원한다. 다른 경로는 보존한다.

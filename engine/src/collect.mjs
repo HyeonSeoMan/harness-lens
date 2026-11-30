@@ -460,7 +460,9 @@ export class Collector {
     const ev = (o) => this.addEvidence({ comp, path: f.disp, mechanism: 'harness_enforced', ...o });
     if (allow.length) {
       const bareBash = allow.some((r) => r === 'Bash' || r === 'Bash(*)');
-      ev({ keyPath: '/permissions/allow', family: 'allow', fact: `permissions.allow 규칙 ${allow.length}개${bareBash ? '(인자 없는 Bash 포함)' : ''}`, primaryAxis: 'autonomy', tags: { a: true, bareBash } });
+      // 넓은 allow: 인자 없는 Bash, 또는 경로 제한 없는 Edit·Write(인자 없음·`*`·`**`·`/**`·`./**`). AU-L1-90·SB-L1-90을 뺀다.
+      const broadAllow = allow.some((r) => /^(?:Bash(?:\(\s*\*\s*\))?|(?:Edit|Write)(?:\(\s*(?:\*\*?|\.?\/\*\*)\s*\))?)$/.test(r.trim()));
+      ev({ keyPath: '/permissions/allow', family: 'allow', fact: `permissions.allow 규칙 ${allow.length}개${bareBash ? '(인자 없는 Bash 포함)' : broadAllow ? '(경로 제한 없는 Edit·Write 포함)' : ''}`, primaryAxis: 'autonomy', tags: { a: true, bareBash, broadAllow } });
     }
     if (ask.length) ev({ keyPath: '/permissions/ask', family: 'ask', fact: `permissions.ask 규칙 ${ask.length}개`, primaryAxis: 'autonomy', secondaryAxes: ['safety_boundary'], tags: { b: 'ask', askCount: ask.length } });
     if (deny.length) ev({ keyPath: '/permissions/deny', family: 'deny', fact: `permissions.deny 규칙 ${deny.length}개`, primaryAxis: 'safety_boundary', ruleIds: ['SB-L3-53'], tags: { deny: true } });
@@ -521,7 +523,7 @@ export class Collector {
     const s = this.signals;
     const live = [...this.evidence.values()].filter((e) => !e.void);
     s.hooksWithoutTimeout = this.hookRecords.some((h) => !h.ev.void && !h.timeout && !h.async);
-    s.permissionDefaultsChanged = live.some((e) => (e._tags.family === 'defaultMode' && ['acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'].includes(e._tags.defaultMode)) || e._tags.bareBash)
+    s.permissionDefaultsChanged = live.some((e) => (e._tags.family === 'defaultMode' && ['acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'].includes(e._tags.defaultMode)) || e._tags.broadAllow)
       || [...this.sources.values()].some((src) => /settings(?:\.local)?\.json$/.test(src.path) && (src.status === 'unreadable' || src.reason === 'invalid_json'));
     let added = 0;
     for (const b of BUILTIN_PROFILE) {
