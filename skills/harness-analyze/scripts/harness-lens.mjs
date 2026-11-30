@@ -5403,6 +5403,8 @@ function knowledgeBaseKeys(col) {
   if (kinds.has("mcp_server")) keys.add("mcp");
   for (const e of col.evidence) {
     if (e.void) continue;
+    if (e.ruleIds.includes("SB-L3-53")) keys.add("permissions-deny");
+    if (e.ruleIds.includes("SB-L4-51")) keys.add("sandbox");
     if (e.ruleIds.some((r) => r === "VG-L3-51" || r === "VG-L3-52")) keys.add("independent-review");
     if (e.ruleIds.some((r) => r.startsWith("VG-L4-"))) keys.add("verification-loop");
     if (e.ruleIds.includes("CX-L4-52")) keys.add("context-compaction");
@@ -5454,7 +5456,7 @@ var TECHNIQUE_CATALOG = {
       id: "permissions-deny",
       label: "permissions.deny 규칙",
       kind: "settings",
-      kbKey: null,
+      kbKey: "permissions-deny",
       grants: [
         { ruleId: "SB-L3-53", primaryAxis: SB, mechanism: "harness_enforced", family: "deny", fact: "permissions.deny 규칙 1개 이상", tags: { deny: true } }
       ],
@@ -5466,7 +5468,7 @@ var TECHNIQUE_CATALOG = {
       id: "sandbox",
       label: "sandbox 켜기",
       kind: "settings",
-      kbKey: null,
+      kbKey: "sandbox",
       grants: [
         { ruleId: "SB-L4-51", primaryAxis: SB, mechanism: "org_enforced", family: "sandbox", fact: "sandbox.enabled = true", tags: { scalarKey: "sandbox.enabled" } }
       ],

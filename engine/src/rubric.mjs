@@ -277,6 +277,8 @@ export function knowledgeBaseKeys(col) {
   if (kinds.has('mcp_server')) keys.add('mcp');
   for (const e of col.evidence) {
     if (e.void) continue;
+    if (e.ruleIds.includes('SB-L3-53')) keys.add('permissions-deny');
+    if (e.ruleIds.includes('SB-L4-51')) keys.add('sandbox');
     if (e.ruleIds.some((r) => r === 'VG-L3-51' || r === 'VG-L3-52')) keys.add('independent-review');
     if (e.ruleIds.some((r) => r.startsWith('VG-L4-'))) keys.add('verification-loop');
     if (e.ruleIds.includes('CX-L4-52')) keys.add('context-compaction');

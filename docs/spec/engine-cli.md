@@ -180,6 +180,8 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 | `skill` 구성 요소 | `skills` |
 | `agent` 구성 요소 | `subagents` |
 | `mcp_server` 구성 요소 | `mcp` |
+| SB-L3-53 | `permissions-deny` |
+| SB-L4-51 | `sandbox` |
 | VG-L3-51·VG-L3-52 | `independent-review` |
 | VG-L4-* | `verification-loop` |
 | CX-L4-52 또는 `compactions_per_session` > 0 | `context-compaction` |
