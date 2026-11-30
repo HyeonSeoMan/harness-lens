@@ -8,6 +8,7 @@ import { computeAxes, computeTensions, knowledgeBaseKeys } from '../engine/src/r
 import { diffAnalyses } from '../engine/src/diff.mjs';
 import { reportClient } from '../engine/src/report/client.mjs';
 import { compactInventory } from '../engine/src/cli.mjs';
+import { BUILTIN_PROFILE } from '../engine/src/builtins.mjs';
 import { bundle, engine, readJson, tempDir } from './helpers.mjs';
 
 function setup(t) {
@@ -103,6 +104,19 @@ test('bypassPermissions·인자 없는 Bash allow는 기본 권한 경계 내장
   assert.ok(!builtinRules(p.run().col).some((r) => r === 'AU-L1-90' || r === 'SB-L1-90'));
   p.write('.claude/settings.json', JSON.stringify({ permissions: { defaultMode: 'bypassPermissions' } }));
   assert.ok(builtinRules(p.run().col).includes('SB-L1-90'));
+});
+
+test('검수 권고 ②: 경로 제한 없는 Edit·Write·넓은 Bash allow는 권한 내장 근거를 빼고, 좁은 allow는 유지한다', (t) => {
+  const p = setup(t);
+  const perm = (rules) => { p.write('.claude/settings.json', JSON.stringify({ permissions: { allow: rules } })); return builtinRules(p.run().col); };
+  for (const broad of [['Edit'], ['Write(**)'], ['Edit(/**)'], ['Bash'], ['Read', 'Bash( * )']]) {
+    const rules = perm(broad);
+    assert.ok(!rules.includes('AU-L1-90') && !rules.includes('SB-L1-90'), `${broad}: ${rules}`);
+  }
+  for (const narrow of [['Edit(src/**)'], ['Write(./docs/*.md)'], ['Bash(npm test)', 'Read']]) {
+    const rules = perm(narrow);
+    assert.ok(rules.includes('AU-L1-90') && rules.includes('SB-L1-90'), `${narrow}: ${rules}`);
+  }
 });
 
 test('공식 문서 재확인: acceptEdits는 파일 수정을 자동 승인해 권한 내장 근거를 빼고, Explore·Plan 해제 변수는 내장 Plan을 뺀다', (t) => {
@@ -270,6 +284,7 @@ function restoreBuiltinRows(compact) {
   const prefixAxis = { SC: 'spec_clarity', VG: 'verification_gate_strength', ES: 'execution_stability', TP: 'throughput', CE: 'cost_efficiency', CX: 'context_efficiency', AU: 'autonomy', SB: 'safety_boundary' };
   return (compact.engine.builtinRows ?? []).map(([componentId, id, ruleId, fact]) => ({
     componentId, id, ruleIds: [ruleId], primaryAxis: prefixAxis[ruleId.split('-')[0]], levelCap: { max: 2, ruleId: 'COM-12' }, ...(fact === undefined ? {} : { fact }),
+    mechanism: BUILTIN_PROFILE.find((b) => b.ruleId === ruleId).mechanism,
   }));
 }
 
@@ -280,9 +295,9 @@ test('검수 권고 ④: builtinRows는 원래 내장 근거로 복원되고, bu
   const draft = readJson(path.join(path.dirname(prep.json.compactInventoryPath), 'draft.json'));
   const builtinIds = new Set(draft.engine.inventory.components.filter((c) => c.origin === 'builtin').map((c) => c.id));
   const expected = draft.engine.evidence.filter((e) => builtinIds.has(e.componentId))
-    .map((e) => ({ componentId: e.componentId, id: e.id, ruleIds: e.ruleIds, primaryAxis: e.primaryAxis, levelCap: e.levelCap, fact: e.fact }));
+    .map((e) => ({ componentId: e.componentId, id: e.id, ruleIds: e.ruleIds, primaryAxis: e.primaryAxis, levelCap: e.levelCap, fact: e.fact, mechanism: e.mechanism }));
   assert.ok(expected.length > 0);
-  const pick = (list) => list.map(({ componentId, id, ruleIds, primaryAxis, levelCap, fact }) => ({ componentId, id, ruleIds, primaryAxis, levelCap, fact }));
+  const pick = (list) => list.map(({ componentId, id, ruleIds, primaryAxis, levelCap, fact, mechanism }) => ({ componentId, id, ruleIds, primaryAxis, levelCap, fact, mechanism }));
 
   // 무손실 단계에서 줄어드는 중복(이름 = 첫 경로)으로만 목표를 넘겨 fact 축소 없이 builtin_rows를 적용시킨다.
   const padded = structuredClone(draft);
@@ -293,6 +308,12 @@ test('검수 권고 ④: builtinRows는 원래 내장 근거로 복원되고, bu
   assert.ok(!compact.compaction.omitted.includes('builtin_row_facts'));
   assert.ok(!(compact.engine.inventory.components ?? []).some((c) => builtinIds.has(c.id)));
   assert.deepEqual(pick(restoreBuiltinRows(compact)), expected);
+  // 구성 요소 name·경로도 ruleId의 고정 프로필에서 되살린다.
+  for (const [componentId, , ruleId] of compact.engine.builtinRows) {
+    const b = BUILTIN_PROFILE.find((x) => x.ruleId === ruleId);
+    const c = draft.engine.inventory.components.find((x) => x.id === componentId);
+    assert.deepEqual([c.name, c.paths], [`Claude Code ${b.feature}`, [`builtin/claude-code/${b.slug}`]]);
+  }
 
   // 비판정 설명으로 예산을 넘기면 마지막 단계에서 내장 행의 fact도 뺀다. 나머지 열은 그대로 복원된다.
   const big = structuredClone(draft);
