@@ -76,13 +76,13 @@ function prepare(t, { disabled = false, missing = false, warn = false, imported 
 
 test('0.5 같은 Hook의 명세와 보호 사실은 서로 다른 근거로 SC와 SB 수준을 정한다', (t) => {
   const { draft, result } = prepare(t);
-  assert.equal(draft.rubricVersion, '0.6');
+  assert.equal(draft.rubricVersion, '0.7');
   const axis = (name) => draft.engine.axes.find((a) => a.axis === name);
-  assert.equal(axis('spec_clarity').level, 3);
-  assert.equal(axis('safety_boundary').level, 2);
-  assert.equal(axis('safety_boundary').source.ruleId, 'SB-L2-04');
-  const sc = draft.engine.evidence.find((e) => e.ruleIds.includes('SC-L3-01'));
-  const sb = draft.engine.evidence.find((e) => e.ruleIds.includes('SB-L2-04'));
+  assert.equal(axis('spec_clarity').level, 4);
+  assert.equal(axis('safety_boundary').level, 3);
+  assert.equal(axis('safety_boundary').source.ruleId, 'SB-L3-54');
+  const sc = draft.engine.evidence.find((e) => e.ruleIds.includes('SC-L4-51'));
+  const sb = draft.engine.evidence.find((e) => e.ruleIds.includes('SB-L3-54'));
   assert.equal(sc.componentId, sb.componentId);
   assert.notEqual(sc.id, sb.id);
   assert.match(sb.fact, /우회 가능/);
@@ -93,19 +93,19 @@ test('0.5 같은 Hook의 명세와 보호 사실은 서로 다른 근거로 SC�
 
 test('0.5 실제 호출한 차단 export의 별칭도 보호 분기에 연결한다', (t) => {
   const { draft } = prepare(t, { imported: true });
-  assert.equal(draft.engine.axes.find((a) => a.axis === 'safety_boundary').level, 2);
-  assert.equal(draft.engine.axes.find((a) => a.axis === 'spec_clarity').level, 3);
+  assert.equal(draft.engine.axes.find((a) => a.axis === 'safety_boundary').level, 3);
+  assert.equal(draft.engine.axes.find((a) => a.axis === 'spec_clarity').level, 4);
 });
 
-test('0.5 설정만 존재·경고만·matcher 불일치·무력화는 SB 수준 2를 주지 않는다', (t) => {
+test('0.5 설정만 존재·경고만·matcher 불일치·무력화는 SB 수준 3(0.7 이전 2)을 주지 않는다', (t) => {
   for (const options of [{ missing: true }, { warn: true }, { disabled: true }]) {
     const { draft } = prepare(t, options);
-    assert.ok(draft.engine.axes.find((a) => a.axis === 'safety_boundary').level < 2, JSON.stringify(options));
-    if (options.disabled) assert.ok(draft.engine.evidence.filter((e) => e.ruleIds.includes('SB-L2-04')).every((e) => e.void));
+    assert.ok(draft.engine.axes.find((a) => a.axis === 'safety_boundary').level < 3, JSON.stringify(options));
+    if (options.disabled) assert.ok(draft.engine.evidence.filter((e) => e.ruleIds.includes('SB-L3-54')).every((e) => e.void));
   }
 });
 
-test('0.5 확장 회귀: Read .env·Bash sudo/curl 일반 차단은 SB-L2-02 수준 2를 유지한다', (t) => {
+test('0.5 확장 회귀: Read .env·Bash sudo/curl 일반 차단은 SB-L3-52 수준 3(0.7 이전 2)을 유지한다', (t) => {
   for (const [matcher, script] of [
     ['Read', `if (input.tool_input.file_path.endsWith('.env')) process.exit(2);`],
     ['Bash', `if (input.tool_input.command.includes('sudo')) process.exit(2);`],
@@ -113,26 +113,26 @@ test('0.5 확장 회귀: Read .env·Bash sudo/curl 일반 차단은 SB-L2-02 수
   ]) {
     const { draft } = prepare(t, { matcher, script, filename: 'guard.mjs' });
     const sb = draft.engine.axes.find((a) => a.axis === 'safety_boundary');
-    assert.equal(sb.level, 2);
-    assert.equal(sb.source.ruleId, 'SB-L2-02');
-    assert.ok(!draft.engine.evidence.some((e) => e.ruleIds.includes('SB-L2-04')));
+    assert.equal(sb.level, 3);
+    assert.equal(sb.source.ruleId, 'SB-L3-52');
+    assert.ok(!draft.engine.evidence.some((e) => e.ruleIds.includes('SB-L3-54')));
   }
 });
 
 test('0.5 내용만 검사하는 SC Write Hook에는 추가 SB 근거를 주지 않는다', (t) => {
   const { draft } = prepare(t, { script: `const content = input.tool_input.content; const p = input.tool_input.file_path;
     if (content.includes('requirements')) process.exit(2);` });
-  assert.equal(draft.engine.axes.find((a) => a.axis === 'spec_clarity').level, 3);
-  assert.ok(!draft.engine.evidence.some((e) => e.ruleIds.includes('SB-L2-04')));
-  assert.ok(draft.engine.axes.find((a) => a.axis === 'safety_boundary').level < 2);
+  assert.equal(draft.engine.axes.find((a) => a.axis === 'spec_clarity').level, 4);
+  assert.ok(!draft.engine.evidence.some((e) => e.ruleIds.includes('SB-L3-54')));
+  assert.ok(draft.engine.axes.find((a) => a.axis === 'safety_boundary').level < 3);
 });
 
-test('0.5 일반 차단의 관리형 승격과 T3 guard도 SB-L2-02를 유지한다', () => {
-  const guard = { id: 'g', primaryAxis: 'safety_boundary', ruleIds: ['SB-L2-02'], _tags: { origin: 'managed' } };
+test('0.5 일반 차단의 관리형 승격과 T3 guard도 SB-L3-52를 유지한다', () => {
+  const guard = { id: 'g', primaryAxis: 'safety_boundary', ruleIds: ['SB-L3-52'], _tags: { origin: 'managed' } };
   const risky = { id: 'r', primaryAxis: 'autonomy', ruleIds: [], _tags: { a: true, bareBash: true } };
   const col = { evidence: [guard, risky], sources: [], alwaysLoaded: { lines: 0 } };
   const axes = computeAxes(col, { scope: 'all' });
-  assert.equal(axes.find((a) => a.axis === 'safety_boundary').level, 3);
+  assert.equal(axes.find((a) => a.axis === 'safety_boundary').level, 4);
   assert.ok(!computeTensions(col, axes).some((t) => t.tensionId === 'T3'));
 });
 

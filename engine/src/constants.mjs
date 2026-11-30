@@ -1,9 +1,9 @@
 // 엔진 전역 상수. 버전과 축 정의는 스키마·루브릭 문서와 함께 바꾼다.
 
-export const ENGINE_VERSION = '0.5.0';
+export const ENGINE_VERSION = '0.6.0';
 export const VALIDATOR_VERSION = '0.4.2';
 export const SCHEMA_VERSION = '0.1';
-export const RUBRIC_VERSION = '0.6';
+export const RUBRIC_VERSION = '0.7';
 // 세션 기록 파서 규칙 버전(engine-cli.md §8). 규칙이 바뀌면 올리고, 누적 상태를 처음부터 다시 만든다.
 export const SESSION_PARSER_VERSION = '6';
 export { PRICING_TABLE_VERSION } from './pricing.mjs';
@@ -43,8 +43,10 @@ export const AXIS_PREFIX = {
 
 export const PREFIX_AXIS = Object.fromEntries(Object.entries(AXIS_PREFIX).map(([a, p]) => [p, a]));
 
-// 축 최대 수준. TP는 L3 예약(루브릭 §2.4).
-export const AXIS_MAX = Object.fromEntries(AXES.map((a) => [a, a === 'throughput' ? 2 : 3]));
+// 구조 수준 0~5(루브릭 0.7 §1.2). 실측 대역은 기존 0~3 척도를 유지하며 구조 수준으로 재매핑하지 않는다(§1.9).
+export const LEVEL_MAX = 5;
+export const BAND_MAX = 3;
+export const AXIS_MAX = Object.fromEntries(AXES.map((a) => [a, LEVEL_MAX]));
 
 // 루브릭 §1.9 실측 전환 표.
 export const MATURITY_RULES = {

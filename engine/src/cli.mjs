@@ -23,8 +23,9 @@ import {
 } from './store.mjs';
 import { compactUtc, compareCodeUnits, isoSeconds, sha256tag, stableStringify, truncate } from './util.mjs';
 import { draftHash, validateRun } from './validate.mjs';
+import { BUILTIN_CHECKED_AT } from './builtins.mjs';
 
-const FLAGS = new Set(['json', 'strict-budget', 'quiet', 'no-sessions', 'full-rescan', 'open', 'no-open']);
+const FLAGS = new Set(['json', 'strict-budget', 'quiet', 'no-sessions', 'no-builtins', 'full-rescan', 'open', 'no-open']);
 const VALUED = new Set(['project', 'out', 'scope', 'config-dir', 'now', 'run', 'model', 'agent', 'from', 'to', 'snapshot']);
 const COMMANDS = ['check-runtime', 'collect', 'aggregate-sessions', 'prepare', 'validate', 'snapshot', 'diff', 'render', 'finalize'];
 const NODE_MESSAGE = 'Harness Lens 엔진에는 Node.js 20 이상이 필요합니다. https://nodejs.org 에서 설치한 뒤 다시 요청하세요.';
@@ -151,6 +152,9 @@ function engineLimitations(col, ctx, sessions, info, extra = []) {
       ? { code: 'user_scope_not_collected', message: `수집하지 않은 사용자·관리형 설정 파일 ${unscoped.length}개가 있습니다. 실제 유효 설정은 다를 수 있으며 가능 범위로 표시합니다.` }
       : { code: 'user_scope_absent', message: '사용자·관리형 설정 파일이 없어 가능 범위를 프로젝트 근거로만 정했습니다(파일 존재만 확인하고 열지 않았습니다).' });
   }
+  const builtins = col.components.filter((c) => c.origin === 'builtin').length;
+  if (builtins) out.push({ code: 'builtin_evidence_included', message: `내장(사용자 구성 아님) 근거 ${builtins}개: 공식 문서(${BUILTIN_CHECKED_AT}) 기준 Claude Code 기본 기능이며 실제 호출은 미관찰. 내장만으로는 최대 2, 버전·CLI 플래그·범위 밖 설정에 따라 다를 수 있음(--no-builtins로 제외).` });
+  else if (ctx.opts['no-builtins']) out.push({ code: 'builtin_evidence_excluded', message: '--no-builtins로 Claude Code 내장 근거를 제외했습니다. 수준은 수집한 사용자 구성만으로 정했습니다.' });
   if (col.r8Hits > 0) out.push({ code: 'instruction_targets_analyzer', message: `분석 도구를 겨냥한 것으로 보이는 지시문 ${col.r8Hits}곳을 발견했습니다. 원문은 남기지 않았고 데이터로만 취급했으며 수준 계산에 쓰지 않았습니다.` });
   if (col.plugins.length) out.push({ code: 'plugin_contents_not_collected', message: `활성 플러그인 ${col.plugins.length}개의 내용(skills·agents·hooks)은 v0.1에서 수집하지 않았습니다.` });
   if (col.sources.some((s) => s.status === 'unreadable')) out.push({ code: 'source_unreadable', message: '읽지 못한 출처가 있어 일부 축은 판정 불가이거나 범위가 넓습니다.' });
@@ -180,7 +184,7 @@ function configSinceMs(ctx, col) {
 
 function runCollect(ctx) {
   return ctx.time('collect', () => {
-    const col = collect({ projectRoot: ctx.projectRoot, scope: ctx.scope, configDir: ctx.configDir, skillDir: skillDir() });
+    const col = collect({ projectRoot: ctx.projectRoot, scope: ctx.scope, configDir: ctx.configDir, skillDir: skillDir(), builtins: !ctx.opts['no-builtins'] });
     const axes = computeAxes(col, { scope: ctx.scope });
     const tensionCandidates = computeTensions(col, axes);
     const kbKeys = knowledgeBaseKeys(col);
@@ -227,7 +231,7 @@ function omitEmpty(v) {
 // 근거의 fact를 남길 우선순위(축마다): 그 축 수준을 정한 규칙의 근거 → 규칙 수준 높은 순 → ID 순.
 function factRanks(evidence, axes) {
   const decisive = new Map(axes.map((a) => [a.axis, a.source.ruleId]));
-  const level = (e) => Math.max(-1, ...e.ruleIds.map((r) => Number(/-L([0-3])-/.exec(r)?.[1] ?? -1)));
+  const level = (e) => Math.max(-1, ...e.ruleIds.map((r) => Number(/-L([0-5])-/.exec(r)?.[1] ?? -1)));
   const groups = new Map();
   for (const e of evidence) {
     const k = e.primaryAxis ?? '';
@@ -261,7 +265,8 @@ export function compactInventory(draft, kbKeys) {
         ...e,
         inventory: {
           ...e.inventory,
-          components: e.inventory.components.map(({ contentHash, ruleHashes, ...c }) => c),
+          // 내장 구성 요소의 문서 URL·확인일은 스냅샷에만 둔다(LLM 입력 예산, 확인일은 limitations에 있다).
+          components: e.inventory.components.map(({ contentHash, ruleHashes, ...c }) => (c.origin === 'builtin' ? { ...c, attributes: undefined } : c)),
           sources: e.inventory.sources.filter((src) => src.status !== 'absent'),
         },
         evidence,
@@ -269,12 +274,26 @@ export function compactInventory(draft, kbKeys) {
         selfCost: { componentId: e.selfCost.componentId, alwaysLoadedTokens: e.selfCost.alwaysLoadedTokens },
       },
       knowledgeBaseKeys: kbKeys,
-      compaction: { omitted: ['contentHash', ...(e.inventory.components.some((c) => c.ruleHashes) ? ['ruleHashes'] : []), ...(draft.meta.engineInfo?.collectorVersions ? ['meta.engineInfo.collectorVersions'] : []), 'null_and_empty_array_keys'], factLimitPerAxis: factLimit, omittedFacts },
+      compaction: { omitted: ['contentHash', ...(e.inventory.components.some((c) => c.ruleHashes) ? ['ruleHashes'] : []), ...(e.inventory.components.some((c) => c.origin === 'builtin') ? ['builtin_component_attributes'] : []), ...(draft.meta.engineInfo?.collectorVersions ? ['meta.engineInfo.collectorVersions'] : []), 'null_and_empty_array_keys'], factLimitPerAxis: factLimit, omittedFacts },
     });
   };
   // 무손실 생략은 fact 축소 전에 적용한다. 출처는 실제 생략한 항목만
   // [구성 요소 인덱스, 경로 인덱스]로 기록해 가상 구성 요소 경로를 복원하지 않는다.
   const lossless = (compact) => {
+    // 내장 구성 요소·근거는 고정 프로필이라 [componentId, evidenceId, ruleId, fact?] 행으로 접는다(evaluation-rubric.md §1.10).
+    // 구성 요소 인덱스(readSourceRefs)를 계산하기 전에 접어야 인덱스가 어긋나지 않는다.
+    const builtinIds = new Set((compact.engine.inventory.components ?? []).filter((c) => c.origin === 'builtin').map((c) => c.id));
+    if (builtinIds.size) {
+      const rows = [];
+      compact.engine.evidence = (compact.engine.evidence ?? []).filter((ev) => {
+        if (!builtinIds.has(ev.componentId)) return true;
+        rows.push(ev.fact === undefined ? [ev.componentId, ev.id, ev.ruleIds[0]] : [ev.componentId, ev.id, ev.ruleIds[0], ev.fact]);
+        return false;
+      });
+      compact.engine.inventory.components = compact.engine.inventory.components.filter((c) => !builtinIds.has(c.id));
+      compact.engine.builtinRows = rows;
+      compact.compaction.omitted.push('builtin_rows');
+    }
     const components = compact.engine.inventory.components ?? [];
     for (const c of components) if (c.name === c.paths?.[0]) delete c.name;
     for (const a of compact.engine.axes) delete a.source.evidenceIds;
@@ -302,6 +321,13 @@ export function compactInventory(draft, kbKeys) {
       if (c && JSON.stringify(change.paths) === JSON.stringify(c.paths)) delete change.paths;
     }
     compact.compaction.omitted.push('comparison_component_duplicates');
+    // 축 비교는 키가 고정된 8행이라 [axis, previousLevel, currentLevel, previousState, currentState, comparable, reason] 행으로 접는다.
+    const deltas = compact.engine.comparison?.axisDeltas;
+    if (deltas?.length) {
+      compact.engine.comparison.axisDeltaRows = deltas.map((d) => [d.axis, d.previousLevel ?? null, d.currentLevel ?? null, d.previousState, d.currentState, d.comparable, d.reason ?? null]);
+      delete compact.engine.comparison.axisDeltas;
+      compact.compaction.omitted.push('axis_delta_rows');
+    }
     return compact;
   };
   // 6,000은 실패 상한이다. 수집량 증가에 대비해 압축은 10% 여유를 목표로 한다.
@@ -319,9 +345,14 @@ export function compactInventory(draft, kbKeys) {
   // fact 축당 1개로도 목표를 넘으면 비판정 설명을 마지막에 생략한다.
   const lean = lossless(build(1));
   for (const c of lean.engine.inventory.components ?? []) {
-    for (const key of ['command', 'description', 'headings']) delete c.attributes[key];
+    for (const key of ['command', 'description', 'headings']) if (c.attributes) delete c.attributes[key];
   }
   lean.compaction.omitted.push('descriptive_component_attributes');
+  // 내장 행의 fact는 규칙 ID로 뜻이 고정돼 있어(evaluation-rubric.md §1.10) 마지막 축소 단계에서 뺀다.
+  if (lean.engine.builtinRows?.some((r) => r.length > 3)) {
+    lean.engine.builtinRows = lean.engine.builtinRows.map((r) => r.slice(0, 3));
+    lean.compaction.omitted.push('builtin_row_facts');
+  }
   text = serializeCompact(lean);
   // 세션 참고 집계는 목표가 아니라 상한을 넘을 때만 생략한다. 상한 안이면 여유 목표를 못 맞춰도 그대로 낸다.
   const cap = BUDGETS.llm_input_inventory_tokens.target;

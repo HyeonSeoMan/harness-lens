@@ -7,6 +7,7 @@ import { MAX_IMPORT_DEPTH, SCRIPT_LIMIT_BYTES, TEXT_LIMIT_BYTES } from './consta
 import { displayPath, listDirInside, readTextInside, resolveInside, toPosix } from './fsguard.mjs';
 import { parseFrontmatter } from './frontmatter.mjs';
 import { pathConstantFactories, safetyHookTargets } from './safety-hook.mjs';
+import { BUILTIN_CAP, BUILTIN_CHECKED_AT, BUILTIN_PROFILE } from './builtins.mjs';
 import {
   AXIS_LABEL, REENTRY, SPEC_CMD, VERIFY_CMD, detectRole, hasAny, hasBlockMarker, narrativeAxes,
 } from './lexicon.mjs';
@@ -199,8 +200,15 @@ export function blockingExports(source) {
 }
 
 export class Collector {
-  constructor({ projectRoot, scope, configDir, skillDir, platform = process.platform }) {
+  constructor({ projectRoot, scope, configDir, skillDir, platform = process.platform, builtins = true }) {
     this.projectRoot = projectRoot;
+    this.includeBuiltins = builtins;
+    // 내장 근거 제외 판정용 신호(§1.10). 설정 원문은 남기지 않고 판정에 필요한 이름만 모은다.
+    this.signals = {
+      envTrue: new Set(), settingFalse: new Set(), bundledDisabled: false, skillDenied: new Set(), skillOverridden: new Set(),
+      agentDenied: new Set(), userSkillNames: new Set(), userAgentNames: new Set(),
+    };
+    this.hookRecords = [];
     this.scope = scope;
     this.configDir = configDir;
     this.skillDir = skillDir;
@@ -362,7 +370,7 @@ export class Collector {
         comp, path: f.disp, line: rec.line, family: `nar:${axis}`, mechanism: 'narrative',
         fact: `${f.disp}:${rec.line} ${AXIS_LABEL[axis]} 서술 ${rec.count}줄 — "${truncate(this.red(rec.excerpt), 160)}"`,
         primaryAxis: axis, secondaryAxes: [...rec.secondary],
-        ruleIds: prefix ? [`${prefix}-L1-01`] : [],
+        ruleIds: prefix ? [`${prefix}-L2-51`] : [],
         tags: { narrativeLines: rec.count },
       });
     }
@@ -377,7 +385,7 @@ export class Collector {
     if (subdir) {
       this.addEvidence({
         comp, path: f.disp, family: 'subdir', mechanism: 'narrative',
-        fact: `하위 디렉터리 지침 ${f.disp}(필요 시 로드)`, primaryAxis: 'context_efficiency', ruleIds: ['CX-L2-04'],
+        fact: `하위 디렉터리 지침 ${f.disp}(필요 시 로드)`, primaryAxis: 'context_efficiency', ruleIds: ['CX-L3-54'],
       });
     }
     if (depth >= MAX_IMPORT_DEPTH) return;
@@ -455,26 +463,27 @@ export class Collector {
       ev({ keyPath: '/permissions/allow', family: 'allow', fact: `permissions.allow 규칙 ${allow.length}개${bareBash ? '(인자 없는 Bash 포함)' : ''}`, primaryAxis: 'autonomy', tags: { a: true, bareBash } });
     }
     if (ask.length) ev({ keyPath: '/permissions/ask', family: 'ask', fact: `permissions.ask 규칙 ${ask.length}개`, primaryAxis: 'autonomy', secondaryAxes: ['safety_boundary'], tags: { b: 'ask', askCount: ask.length } });
-    if (deny.length) ev({ keyPath: '/permissions/deny', family: 'deny', fact: `permissions.deny 규칙 ${deny.length}개`, primaryAxis: 'safety_boundary', ruleIds: ['SB-L2-03'], tags: { deny: true } });
+    if (deny.length) ev({ keyPath: '/permissions/deny', family: 'deny', fact: `permissions.deny 규칙 ${deny.length}개`, primaryAxis: 'safety_boundary', ruleIds: ['SB-L3-53'], tags: { deny: true } });
     if (defaultMode) {
       const base = { keyPath: '/permissions/defaultMode', family: 'defaultMode', fact: `permissions.defaultMode = ${this.clean(defaultMode, 40)}`, tags: { scalarKey: 'defaultMode', defaultMode } };
-      if (defaultMode === 'plan') ev({ ...base, primaryAxis: 'spec_clarity', ruleIds: ['SC-L2-03'] });
+      if (defaultMode === 'plan') ev({ ...base, primaryAxis: 'spec_clarity', ruleIds: ['SC-L3-53'] });
       else ev({ ...base, primaryAxis: 'autonomy', tags: { ...base.tags, a: A_MODES.has(defaultMode) } });
     }
-    if (disableBypass === 'disable') ev({ keyPath: json.disableBypassPermissionsMode ? '/disableBypassPermissionsMode' : '/permissions/disableBypassPermissionsMode', family: 'disableBypass', mechanism: 'org_enforced', fact: 'disableBypassPermissionsMode = disable', primaryAxis: 'safety_boundary', ruleIds: ['SB-L3-02'], tags: { scalarKey: 'disableBypassPermissionsMode' } });
-    if (json.sandbox?.enabled === true) ev({ keyPath: '/sandbox/enabled', family: 'sandbox', mechanism: 'org_enforced', fact: 'sandbox.enabled = true', primaryAxis: 'safety_boundary', ruleIds: ['SB-L3-01'], tags: { scalarKey: 'sandbox.enabled' } });
-    if (typeof json.model === 'string') ev({ keyPath: '/model', family: 'model', fact: `최상위 model = ${this.clean(json.model, 60)}`, primaryAxis: 'cost_efficiency', ruleIds: ['CE-L1-02'], tags: { scalarKey: 'model' } });
+    if (disableBypass === 'disable') ev({ keyPath: json.disableBypassPermissionsMode ? '/disableBypassPermissionsMode' : '/permissions/disableBypassPermissionsMode', family: 'disableBypass', mechanism: 'org_enforced', fact: 'disableBypassPermissionsMode = disable', primaryAxis: 'safety_boundary', ruleIds: ['SB-L4-52'], tags: { scalarKey: 'disableBypassPermissionsMode' } });
+    if (json.sandbox?.enabled === true) ev({ keyPath: '/sandbox/enabled', family: 'sandbox', mechanism: 'org_enforced', fact: 'sandbox.enabled = true', primaryAxis: 'safety_boundary', ruleIds: ['SB-L4-51'], tags: { scalarKey: 'sandbox.enabled' } });
+    if (typeof json.model === 'string') ev({ keyPath: '/model', family: 'model', fact: `최상위 model = ${this.clean(json.model, 60)}`, primaryAxis: 'cost_efficiency', ruleIds: ['CE-L2-52'], tags: { scalarKey: 'model' } });
     for (const key of Object.keys(env).sort()) {
       const kept = keepEnvValue(key, env[key]);
       const shown = kept === null ? '(값 제거됨)' : kept;
       const base = { keyPath: pointer('env', key), family: `env:${key}`, fact: `env.${key} = ${shown}`, tags: { scalarKey: `env.${key}`, envKey: key, envValue: kept } };
-      if (CE_ENV.includes(key)) ev({ ...base, primaryAxis: 'cost_efficiency', ruleIds: ['CE-L2-02'] });
-      else if (key === 'CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION') ev({ ...base, primaryAxis: 'cost_efficiency', ruleIds: ['CE-L3-01'] });
+      if (CE_ENV.includes(key)) ev({ ...base, primaryAxis: 'cost_efficiency', ruleIds: ['CE-L3-52'] });
+      else if (key === 'CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION') ev({ ...base, primaryAxis: 'cost_efficiency', ruleIds: ['CE-L4-51'] });
       else if (CX_ENV.includes(key)) {
         const ok = key !== 'MAX_MCP_OUTPUT_TOKENS' || (kept !== null && Number(kept) < 25000);
-        ev({ ...base, primaryAxis: 'context_efficiency', ruleIds: ok ? ['CX-L3-01'] : [] });
+        ev({ ...base, primaryAxis: 'context_efficiency', ruleIds: ok ? ['CX-L4-51'] : [] });
       }
     }
+    this.noteBuiltinSignals(json, env, deny);
     if (json.disableAllHooks === true) this.disableAllHooks.push({ origin });
     if (json.hooks && typeof json.hooks === 'object') this.collectHooks(json.hooks, f.disp, origin);
     if (json.enabledPlugins && typeof json.enabledPlugins === 'object') {
@@ -488,6 +497,48 @@ export class Collector {
         });
       }
     }
+  }
+
+  // 수집한 어느 출처든 내장 기능을 끄거나 대체할 수 있으면 그 내장 근거를 뺀다(보수적, 출처 우선순위 미적용).
+  noteBuiltinSignals(json, env, deny) {
+    const s = this.signals;
+    for (const [k, v] of Object.entries(env)) if (/^(?:1|true)$/i.test(String(v).trim())) s.envTrue.add(k);
+    if (json.disableBundledSkills === true || s.envTrue.has('CLAUDE_CODE_DISABLE_BUNDLED_SKILLS')) s.bundledDisabled = true;
+    if (json.skillOverrides && typeof json.skillOverrides === 'object') {
+      for (const [k, v] of Object.entries(json.skillOverrides)) if (v !== 'on') s.skillOverridden.add(k.toLowerCase());
+    }
+    for (const k of ['autoCompactEnabled', 'fileCheckpointingEnabled']) if (json[k] === false) s.settingFalse.add(k);
+    for (const r of deny) {
+      const m = /^(Skill|Agent|Task)(?:\(\s*([^)]*?)\s*\))?$/.exec(r.trim());
+      if (!m) continue;
+      const target = !m[2] || m[2] === '*' ? '*' : m[2].split(/[\s:]/)[0].toLowerCase();
+      (m[1] === 'Skill' ? s.skillDenied : s.agentDenied).add(target);
+    }
+  }
+
+  // 내장 근거(§1.10). 사용자 구성이 아니므로 구성 해시·출처 목록에 넣지 않고 origin=builtin 합성 경로로만 남긴다.
+  collectBuiltins() {
+    const s = this.signals;
+    const live = [...this.evidence.values()].filter((e) => !e.void);
+    s.hooksWithoutTimeout = this.hookRecords.some((h) => !h.ev.void && !h.timeout && !h.async);
+    s.permissionDefaultsChanged = live.some((e) => (e._tags.family === 'defaultMode' && ['auto', 'dontAsk', 'bypassPermissions'].includes(e._tags.defaultMode)) || e._tags.bareBash)
+      || [...this.sources.values()].some((src) => /settings(?:\.local)?\.json$/.test(src.path) && (src.status === 'unreadable' || src.reason === 'invalid_json'));
+    let added = 0;
+    for (const b of BUILTIN_PROFILE) {
+      if (b.exclude(s)) continue;
+      const disp = `builtin/claude-code/${b.slug}`;
+      const comp = this.addComponent({
+        kind: 'builtin', origin: 'builtin', key: b.slug, name: `Claude Code ${b.feature}`, paths: [disp],
+        contentHash: hashJson({ ruleId: b.ruleId, slug: b.slug, docUrl: b.docUrl, checkedAt: BUILTIN_CHECKED_AT }),
+        attributes: { docUrl: b.docUrl, checkedAt: BUILTIN_CHECKED_AT },
+      });
+      this.addEvidence({
+        comp, path: disp, family: 'builtin', mechanism: b.mechanism, fact: b.fact,
+        primaryAxis: b.axis, ruleIds: [b.ruleId], levelCap: BUILTIN_CAP, tags: { builtin: true },
+      });
+      added++;
+    }
+    return added;
   }
 
   // ---------- Hook ----------
@@ -586,22 +637,22 @@ export class Collector {
     const tags = { event, block, verify, reentry, hook: true };
     if (event === 'PreToolUse' || event === 'UserPromptSubmit') {
       if (block) {
-        if (spec && (event === 'UserPromptSubmit' || writeEdit)) { primaryAxis = 'spec_clarity'; ruleIds = ['SC-L3-01']; }
-        else if (verify && event === 'PreToolUse') { primaryAxis = 'verification_gate_strength'; ruleIds = ['VG-L3-02']; }
-        else if (highCostOnly && event === 'PreToolUse') { primaryAxis = 'cost_efficiency'; ruleIds = ['CE-L3-02']; }
-        else { primaryAxis = 'safety_boundary'; ruleIds = event === 'PreToolUse' ? ['SB-L2-02'] : []; }
+        if (spec && (event === 'UserPromptSubmit' || writeEdit)) { primaryAxis = 'spec_clarity'; ruleIds = ['SC-L4-51']; }
+        else if (verify && event === 'PreToolUse') { primaryAxis = 'verification_gate_strength'; ruleIds = ['VG-L4-52']; }
+        else if (highCostOnly && event === 'PreToolUse') { primaryAxis = 'cost_efficiency'; ruleIds = ['CE-L4-52']; }
+        else { primaryAxis = 'safety_boundary'; ruleIds = event === 'PreToolUse' ? ['SB-L3-52'] : []; }
       }
     } else if (event === 'Stop' || event === 'SubagentStop') {
-      if (type === 'prompt' || type === 'agent') { primaryAxis = 'verification_gate_strength'; ruleIds = ['VG-L3-03']; }
-      else if (verify && block) { primaryAxis = 'verification_gate_strength'; ruleIds = ['VG-L3-01']; }
+      if (type === 'prompt' || type === 'agent') { primaryAxis = 'verification_gate_strength'; ruleIds = ['VG-L4-53']; }
+      else if (verify && block) { primaryAxis = 'verification_gate_strength'; ruleIds = ['VG-L4-51']; }
       tags.blockingStop = block;
     } else if (event === 'PostToolUse') {
-      if (block) { primaryAxis = 'verification_gate_strength'; ruleIds = ['VG-L2-03']; }
-      else if (verify) { primaryAxis = 'verification_gate_strength'; ruleIds = ['VG-L1-02']; }
+      if (block) { primaryAxis = 'verification_gate_strength'; ruleIds = ['VG-L3-53']; }
+      else if (verify) { primaryAxis = 'verification_gate_strength'; ruleIds = ['VG-L2-52']; }
     } else if (event.includes('Failure')) {
-      primaryAxis = 'execution_stability'; ruleIds = ['ES-L3-01'];
+      primaryAxis = 'execution_stability'; ruleIds = ['ES-L4-51'];
     } else if (event === 'PreCompact') {
-      primaryAxis = 'context_efficiency'; ruleIds = ['CX-L3-02'];
+      primaryAxis = 'context_efficiency'; ruleIds = ['CX-L4-52'];
     } else if (event === 'Notification') {
       primaryAxis = 'autonomy'; tags.b = 'notification';
     }
@@ -635,31 +686,32 @@ export class Collector {
       verify ? (verifyEvent ? '검증 명령 어휘' : '검증 명령 어휘 있음(이 이벤트는 검증 판정에 쓰지 않음)') : null,
       levelCap ? '스크립트 확인 불가' : null,
     ].filter(Boolean).join(', ');
-    this.addEvidence({
+    const hookEv = this.addEvidence({
       comp, path: settingsDisp, keyPath: keyBase, family: 'hook', mechanism: 'harness_enforced',
       fact: primaryAxis === 'safety_boundary'
         ? `${event} Hook: 차단 표지의 정적 패턴·도구 호출 한정, 설정 해제·다른 경로 우회 가능; ${label} (${describe})`
         : `${event}${matcher ? `(${this.clean(matcher, 60)})` : ''} Hook: ${label} (${describe})`,
       primaryAxis, ruleIds, levelCap, tags,
     });
+    this.hookRecords.push({ ev: hookEv, timeout: typeof h.timeout === 'number', async: h.async === true });
     if (safetyTargets.length && ['spec_clarity', 'verification_gate_strength', 'cost_efficiency'].includes(primaryAxis)) {
       this.addEvidence({
         comp, path: settingsDisp, keyPath: keyBase, family: 'hookSafety', mechanism: 'harness_enforced',
         fact: `${event} Hook 보호 대상(${safetyTargets.join(', ')}): 정적 패턴·죽은 코드 미판별. 도구 호출 한정, 설정 해제·다른 경로 우회 가능, 실행 검증 아님`,
-        primaryAxis: 'safety_boundary', ruleIds: ['SB-L2-04'], levelCap, tags: { ...tags, safetyTargets },
+        primaryAxis: 'safety_boundary', ruleIds: ['SB-L3-54'], levelCap, tags: { ...tags, safetyTargets },
       });
     }
     if (typeof h.timeout === 'number') {
       this.addEvidence({
         comp, path: settingsDisp, keyPath: `${keyBase}/timeout`, family: 'timeout', mechanism: 'harness_enforced',
-        fact: `${event} Hook timeout ${h.timeout}초`, primaryAxis: 'execution_stability', ruleIds: ['ES-L2-03'], levelCap, tags: { hook: true },
+        fact: `${event} Hook timeout ${h.timeout}초`, primaryAxis: 'execution_stability', ruleIds: ['ES-L3-53'], levelCap, tags: { hook: true },
       });
     }
     if (reentry && (event === 'Stop' || event === 'SubagentStop') && script) {
       const line = script.split('\n').findIndex((l) => l.includes(REENTRY[0])) + 1;
       this.addEvidence({
         comp, path: scriptDisp, line: line || null, family: 'reentry', mechanism: 'harness_enforced',
-        fact: `${label}에 재진입 방지(stop_hook_active) 확인`, primaryAxis: 'execution_stability', ruleIds: ['ES-L3-02'], levelCap, tags: { hook: true },
+        fact: `${label}에 재진입 방지(stop_hook_active) 확인`, primaryAxis: 'execution_stability', ruleIds: ['ES-L4-52'], levelCap, tags: { hook: true },
       });
     }
   }
@@ -724,6 +776,7 @@ export class Collector {
       this.scanBody(fm.body);
       const d = fm.data;
       const name = typeof d.name === 'string' ? d.name : entry.replace(/\.md$/, '');
+      this.signals.userAgentNames.add(name.toLowerCase());
       const description = typeof d.description === 'string' ? d.description : '';
       const role = detectRole(name, description);
       const asList = (v) => (Array.isArray(v) ? v.map(String) : typeof v === 'string' ? v.split(',').map((x) => x.trim()).filter(Boolean) : null);
@@ -745,18 +798,18 @@ export class Collector {
           independent, frontmatterParsed: fm.ok,
         },
       });
-      const roleRule = { reviewer: ['verification_gate_strength', 'VG-L2-01'], spec: ['spec_clarity', 'SC-L2-02'], recovery: ['execution_stability', 'ES-L2-04'], parallel: ['throughput', 'TP-L2-02'], explorer: ['context_efficiency', 'CX-L2-03'] }[role];
+      const roleRule = { reviewer: ['verification_gate_strength', 'VG-L3-51'], spec: ['spec_clarity', 'SC-L3-52'], recovery: ['execution_stability', 'ES-L3-54'], parallel: ['throughput', 'TP-L3-52'], explorer: ['context_efficiency', 'CX-L3-53'] }[role];
       const ev = (o) => this.addEvidence({ comp, path: f.disp, levelCap: cap, ...o });
       ev({
         family: 'role', mechanism: 'procedure', fact: `Subagent '${this.clean(name, 60)}' 정의${role ? ` (역할: ${role})` : ' (역할 어휘 없음)'}`,
         primaryAxis: roleRule?.[0] ?? null, ruleIds: roleRule ? [roleRule[1]] : [],
         tags: { agent: true, role, noMaxTurns: maxTurns === null },
       });
-      if (tools || disallowed) ev({ keyPath: tools ? '/tools' : '/disallowedTools', family: 'tools', mechanism: 'harness_enforced', fact: `Subagent '${this.clean(name, 60)}' ${tools ? `tools 허용 목록 ${tools.length}개` : `disallowedTools ${disallowed.length}개`}`, primaryAxis: 'safety_boundary', ruleIds: ['SB-L2-01'] });
-      if (model && model !== 'inherit') ev({ keyPath: '/model', family: 'model', mechanism: 'procedure', fact: `Subagent '${this.clean(name, 60)}' model = ${this.clean(model, 40)}`, primaryAxis: 'cost_efficiency', ruleIds: ['CE-L2-01'], tags: { reviewerHaiku: role === 'reviewer' && /haiku/i.test(model) } });
-      if (maxTurns !== null) ev({ keyPath: '/maxTurns', family: 'maxTurns', mechanism: 'harness_enforced', fact: `Subagent '${this.clean(name, 60)}' maxTurns = ${maxTurns}`, primaryAxis: 'execution_stability', secondaryAxes: ['cost_efficiency'], ruleIds: ['ES-L2-01'], tags: { maxTurns: true } });
-      if (d.isolation === 'worktree') ev({ keyPath: '/isolation', family: 'isolation', mechanism: 'harness_enforced', fact: `Subagent '${this.clean(name, 60)}' isolation = worktree`, primaryAxis: 'execution_stability', ruleIds: ['ES-L2-02'] });
-      if (d.background === true) ev({ keyPath: '/background', family: 'background', mechanism: 'harness_enforced', fact: `Subagent '${this.clean(name, 60)}' background = true`, primaryAxis: 'throughput', ruleIds: ['TP-L2-01'] });
+      if (tools || disallowed) ev({ keyPath: tools ? '/tools' : '/disallowedTools', family: 'tools', mechanism: 'harness_enforced', fact: `Subagent '${this.clean(name, 60)}' ${tools ? `tools 허용 목록 ${tools.length}개` : `disallowedTools ${disallowed.length}개`}`, primaryAxis: 'safety_boundary', ruleIds: ['SB-L3-51'] });
+      if (model && model !== 'inherit') ev({ keyPath: '/model', family: 'model', mechanism: 'procedure', fact: `Subagent '${this.clean(name, 60)}' model = ${this.clean(model, 40)}`, primaryAxis: 'cost_efficiency', ruleIds: ['CE-L3-51'], tags: { reviewerHaiku: role === 'reviewer' && /haiku/i.test(model) } });
+      if (maxTurns !== null) ev({ keyPath: '/maxTurns', family: 'maxTurns', mechanism: 'harness_enforced', fact: `Subagent '${this.clean(name, 60)}' maxTurns = ${maxTurns}`, primaryAxis: 'execution_stability', secondaryAxes: ['cost_efficiency'], ruleIds: ['ES-L3-51'], tags: { maxTurns: true } });
+      if (d.isolation === 'worktree') ev({ keyPath: '/isolation', family: 'isolation', mechanism: 'harness_enforced', fact: `Subagent '${this.clean(name, 60)}' isolation = worktree`, primaryAxis: 'execution_stability', ruleIds: ['ES-L3-52'] });
+      if (d.background === true) ev({ keyPath: '/background', family: 'background', mechanism: 'harness_enforced', fact: `Subagent '${this.clean(name, 60)}' background = true`, primaryAxis: 'throughput', ruleIds: ['TP-L3-51'] });
       if (typeof d.permissionMode === 'string' && d.permissionMode !== 'default') ev({ keyPath: '/permissionMode', family: 'permissionMode', mechanism: 'harness_enforced', fact: `Subagent '${this.clean(name, 60)}' permissionMode = ${this.clean(d.permissionMode, 40)}`, primaryAxis: 'autonomy', tags: { a: true } });
       if (d.omitClaudeMd === true) ev({ keyPath: '/omitClaudeMd', family: 'omitClaudeMd', mechanism: 'harness_enforced', fact: `Subagent '${this.clean(name, 60)}' omitClaudeMd = true`, secondaryAxes: ['context_efficiency', 'spec_clarity'], tags: { omitClaudeMd: true } });
     }
@@ -784,6 +837,7 @@ export class Collector {
       this.scanBody(fm.body);
       const d = fm.data;
       const name = typeof d.name === 'string' ? d.name : entry;
+      this.signals.userSkillNames.add(name.toLowerCase()).add(entry.toLowerCase());
       const description = typeof d.description === 'string' ? d.description : '';
       const role = detectRole(name, description);
       const model = typeof d.model === 'string' ? d.model : null;
@@ -793,11 +847,11 @@ export class Collector {
         kind: 'skill', origin, key: f.disp, name: this.clean(name, 80), paths: [f.disp], contentHash: sha256tag(f.raw),
         attributes: { role, description: description ? this.clean(description, 200) : null, model: model && this.clean(model, 60), contextFork: fork, frontmatterParsed: fm.ok },
       });
-      const roleRule = { reviewer: ['verification_gate_strength', 'VG-L2-02'], spec: ['spec_clarity', 'SC-L2-01'], recovery: ['execution_stability', 'ES-L2-04'], parallel: ['throughput', 'TP-L2-02'] }[role] ?? ['context_efficiency', 'CX-L2-01'];
+      const roleRule = { reviewer: ['verification_gate_strength', 'VG-L3-52'], spec: ['spec_clarity', 'SC-L3-51'], recovery: ['execution_stability', 'ES-L3-54'], parallel: ['throughput', 'TP-L3-52'] }[role] ?? ['context_efficiency', 'CX-L3-51'];
       const ev = (o) => this.addEvidence({ comp, path: f.disp, levelCap: cap, ...o });
       ev({ family: 'role', mechanism: 'procedure', fact: `Skill '${this.clean(name, 60)}' 정의${role ? ` (역할: ${role})` : ' (역할 없음, 본문 지연 로드)'}`, primaryAxis: roleRule[0], ruleIds: [roleRule[1]], tags: { skill: true, role } });
-      if (model && model !== 'inherit') ev({ keyPath: '/model', family: 'model', mechanism: 'procedure', fact: `Skill '${this.clean(name, 60)}' model = ${this.clean(model, 40)}`, primaryAxis: 'cost_efficiency', ruleIds: ['CE-L2-01'] });
-      if (fork) ev({ keyPath: '/context', family: 'context', mechanism: 'procedure', fact: `Skill '${this.clean(name, 60)}' context = fork`, primaryAxis: 'context_efficiency', ruleIds: ['CX-L2-02'], tags: { fork: true } });
+      if (model && model !== 'inherit') ev({ keyPath: '/model', family: 'model', mechanism: 'procedure', fact: `Skill '${this.clean(name, 60)}' model = ${this.clean(model, 40)}`, primaryAxis: 'cost_efficiency', ruleIds: ['CE-L3-51'] });
+      if (fork) ev({ keyPath: '/context', family: 'context', mechanism: 'procedure', fact: `Skill '${this.clean(name, 60)}' context = fork`, primaryAxis: 'context_efficiency', ruleIds: ['CX-L3-52'], tags: { fork: true } });
     }
   }
 
@@ -903,8 +957,8 @@ export class Collector {
         fact: `${kind === 'ci' ? 'CI' : 'Git Hook'} 설정 확인(실행 결과·PR 필수 검사 여부는 미수집)`,
         tags: { repositoryGate: true } });
       for (const [axis, words, rule] of [
-        ['spec_clarity', SPEC_CMD, 'SC-L2-04'],
-        ['verification_gate_strength', VERIFY_CMD, 'VG-L2-04'],
+        ['spec_clarity', SPEC_CMD, 'SC-L3-54'],
+        ['verification_gate_strength', VERIFY_CMD, 'VG-L3-54'],
       ]) {
         // 한 명령을 두 축에 중복 귀속하지 않는다. 명세 어휘가 있으면 SC 우선이다.
         const verification = (cmd) => /(?:^|[;&|]\s*|\s)(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|lint|typecheck|check)(?:\b|:)|node\s+--test\b|pytest\b|ruff\b|eslint\b|tsc\b|prettier\s+--check\b|cargo\s+(?:test|clippy)\b|go\s+(?:test|vet)\b|mvn\s+(?:test|verify)\b|gradle\s+(?:test|check)\b)/i.test(cmd) && !/^\s*(?:echo|printf|export|[\w]+\s*=)\b/.test(cmd);
@@ -917,7 +971,7 @@ export class Collector {
         const linkedFailure = /\|\|\s*exit\s+[1-9]\d*\s*$/.test(hit[1]);
         const standaloneWithErrexit = /^\s*set\s+-[a-z]*e[a-z]*\s*$/m.test(before) && !/\bset\s+\+[a-z]*e/.test(before) && !/[;&|]/.test(hit[1]) && !/^\s*(?:if|elif|while|until|then|do|else|!)(?:\s|$)/.test(hit[1]);
         const enforced = kind === 'git_hook' && active && !hit[2] && (linkedFailure || standaloneWithErrexit);
-        const ruleId = enforced ? (axis === 'spec_clarity' ? 'SC-L3-02' : 'VG-L3-04') : rule;
+        const ruleId = enforced ? (axis === 'spec_clarity' ? 'SC-L4-52' : 'VG-L4-54') : rule;
         this.addEvidence({ comp, path: hit[2] ?? f.disp, line: hit[0], family: `repository:${axis}`, primaryAxis: axis,
           mechanism: enforced ? 'harness_enforced' : 'procedure', ruleIds: [ruleId],
           fact: `${kind === 'ci' ? 'CI' : 'Git Hook'}에 ${AXIS_LABEL[axis]} 명령 어휘 확인${enforced ? '(활성 실행 파일·실패 종료 표지)' : '(실행·강제 여부 미확인)'}`,
@@ -997,6 +1051,7 @@ export class Collector {
     if (this.plugins.length) origins.push('plugin');
     const self = this.collectSelf();
     this.applyCommonRules();
+    if (this.includeBuiltins && this.collectBuiltins()) origins.push('builtin');
     return this.result(origins, self);
   }
 

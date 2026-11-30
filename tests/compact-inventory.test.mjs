@@ -24,7 +24,7 @@ test('압축 인벤토리: contentHash와 null·빈 배열 키를 빼고, 예산
   assert.ok(compact.engine.inventory.components.every((c) => !('contentHash' in c)));
   assert.ok(draft.engine.inventory.components.every((c) => c.contentHash), '스냅샷(draft)에는 그대로 남는다');
   assert.equal(hasNullOrEmpty(compact), false);
-  assert.deepEqual(compact.compaction, { omitted: ['contentHash', 'ruleHashes', 'meta.engineInfo.collectorVersions', 'null_and_empty_array_keys'], omittedFacts: 0 });
+  assert.deepEqual(compact.compaction, { omitted: ['contentHash', 'ruleHashes', 'builtin_component_attributes', 'meta.engineInfo.collectorVersions', 'null_and_empty_array_keys'], omittedFacts: 0 });
   assert.ok(draft.meta.engineInfo.collectorVersions.hook, '비교용 수집 규칙 버전은 스냅샷에만 남는다');
   assert.equal(compact.meta.engineInfo.collectorVersions, undefined);
   assert.equal(compact.engine.evidence.length, draft.engine.evidence.length);

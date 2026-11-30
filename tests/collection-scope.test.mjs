@@ -20,7 +20,8 @@ function setup(t) {
     writeFileSync(dest, text);
     return dest;
   };
-  const collectNow = () => collect({ projectRoot: p.project, scope: 'project', configDir: path.join(p.base, 'empty'), skillDir: path.dirname(path.dirname(bundle)) });
+  // 게이트 수집 규칙만 본다. 내장 근거(루브릭 0.7 §1.10)는 builtins 테스트에서 따로 확인한다.
+  const collectNow = () => collect({ projectRoot: p.project, scope: 'project', configDir: path.join(p.base, 'empty'), skillDir: path.dirname(path.dirname(bundle)), builtins: false });
   return { ...p, write, collectNow };
 }
 
@@ -33,8 +34,8 @@ test('CI·Git Hook은 읽기 전용 수집·근거·해시에 포함하고 주�
   const ci = first.components.find((c) => c.name === '.github/workflows/check.yml');
   assert.equal(ci.kind, 'ci');
   const evidence = first.evidence.filter((e) => e.componentId === ci.id);
-  assert.ok(evidence.some((e) => e.ruleIds.includes('VG-L2-04')));
-  assert.ok(evidence.some((e) => e.ruleIds.includes('SC-L2-04')));
+  assert.ok(evidence.some((e) => e.ruleIds.includes('VG-L3-54')));
+  assert.ok(evidence.some((e) => e.ruleIds.includes('SC-L3-54')));
   const gitlab = first.components.find((c) => c.name === '.gitlab-ci.yml');
   assert.ok(first.evidence.filter((e) => e.componentId === gitlab.id).every((e) => !e.ruleIds.length));
   assert.equal(first.components.find((c) => c.name === '.husky/pre-commit').attributes.active, false);
@@ -56,10 +57,10 @@ test('Git Hook 활성 경로·실행 비트·실패 종료 표지를 확인하�
   assert.equal(hooks.length, 1);
   assert.equal(hooks[0].attributes.active, true);
   const ev = col.evidence.find((e) => e.componentId === hooks[0].id && e.primaryAxis);
-  assert.deepEqual(ev.ruleIds, ['VG-L3-04']);
+  assert.deepEqual(ev.ruleIds, ['VG-L4-54']);
   assert.equal(ev.void, null);
   const axes = computeMaturity(computeAxes(col, { scope: 'project' }), emptySessions('disabled', null));
-  assert.equal(axes.find((a) => a.axis === 'verification_gate_strength').level, 3);
+  assert.equal(axes.find((a) => a.axis === 'verification_gate_strength').level, 4);
   for (const axis of ['spec_clarity', 'verification_gate_strength']) {
     const a = axes.find((a) => a.axis === axis);
     assert.equal(a.maturity.state, 'predicted');
@@ -67,7 +68,7 @@ test('Git Hook 활성 경로·실행 비트·실패 종료 표지를 확인하�
   }
   chmodSync(hook, 0o644);
   const inactive = p.collectNow();
-  assert.ok(inactive.evidence.some((e) => e.ruleIds.includes('VG-L2-04')));
+  assert.ok(inactive.evidence.some((e) => e.ruleIds.includes('VG-L3-54')));
   assert.notEqual(inactive.configurationHash, col.configurationHash, '실행 비트 변화도 구성 변경이다');
 });
 
@@ -133,7 +134,7 @@ test('R2·R3·R4: YAML 형제 키·CircleCI 이름·Jenkins stage·셸 test는 �
   assert.ok(col.evidence.every((e) => !e.ruleIds.some((r) => r.startsWith('VG-'))));
   p.write('.circleci/config.yml', 'steps:\n  - run:\n      name: only display\n      command: npm test\n');
   p.write('Jenkinsfile', "stage('Build') {\n  sh 'npm test'\n}\n");
-  assert.equal(p.collectNow().evidence.filter((e) => e.ruleIds.includes('VG-L2-04')).length, 2);
+  assert.equal(p.collectNow().evidence.filter((e) => e.ruleIds.includes('VG-L3-54')).length, 2);
 });
 
 test('R5: Windows 실행 비트는 강제 근거로 추정하지 않고 한계를 알린다', (t) => {
@@ -141,7 +142,7 @@ test('R5: Windows 실행 비트는 강제 근거로 추정하지 않고 한계�
   p.write('.git/hooks/pre-commit', '#!/bin/sh\nset -e\nnpm test\n');
   const col = collect({ projectRoot: p.project, scope: 'project', configDir: path.join(p.base, 'empty'), skillDir: path.dirname(path.dirname(bundle)), platform: 'win32' });
   assert.ok(col.gateLimitations.some((l) => l.code === 'git_hook_executable_unconfirmed'));
-  assert.ok(col.evidence.every((e) => !e.ruleIds.includes('VG-L3-04')));
+  assert.ok(col.evidence.every((e) => !e.ruleIds.includes('VG-L4-54')));
 });
 
 test('N3: 셸 조건문의 명세 경로를 SC 명령으로 오인하지 않고 실제 명령의 위치를 남긴다', (t) => {
@@ -161,16 +162,16 @@ test('N3: 셸 조건문의 명세 경로를 SC 명령으로 오인하지 않고 
 test('검수 회귀: 조건식은 제외하되 조건 명령·부정 명령·then/do 뒤의 게이트를 수집한다', (t) => {
   const p = setup(t);
   const cases = [
-    ['.git/hooks/pre-commit', 'if ! npm test; then exit 1; fi', 'VG-L2-04'],
-    ['.git/hooks/pre-commit', 'while read f; do eslint "$f"; done', 'VG-L2-04'],
-    ['.github/workflows/ci.yml', 'steps:\n  - run: if [ -f package.json ]; then npm test; fi', 'VG-L2-04'],
-    ['.git/hooks/pre-commit', 'if ! node scripts/check-task-spec.mjs; then exit 1; fi', 'SC-L2-04'],
-    ['.git/hooks/pre-commit', 'elif ! npm test; then exit 1; fi', 'VG-L2-04'],
-    ['.git/hooks/pre-commit', 'until npm test; do echo retry; done', 'VG-L2-04'],
-    ['.git/hooks/pre-commit', 'if [ -f task-spec.md ]; then npm test; fi', 'VG-L2-04'],
-    ['.git/hooks/pre-commit', 'if [[ -f file && -f task-spec.md ]]; then npm test; fi', 'VG-L2-04'],
-    ['.git/hooks/pre-commit', 'if test -f task-spec.md; then npm test; fi', 'VG-L2-04'],
-    ['.git/hooks/pre-commit', 'if ! npm test', 'VG-L2-04'],
+    ['.git/hooks/pre-commit', 'if ! npm test; then exit 1; fi', 'VG-L3-54'],
+    ['.git/hooks/pre-commit', 'while read f; do eslint "$f"; done', 'VG-L3-54'],
+    ['.github/workflows/ci.yml', 'steps:\n  - run: if [ -f package.json ]; then npm test; fi', 'VG-L3-54'],
+    ['.git/hooks/pre-commit', 'if ! node scripts/check-task-spec.mjs; then exit 1; fi', 'SC-L3-54'],
+    ['.git/hooks/pre-commit', 'elif ! npm test; then exit 1; fi', 'VG-L3-54'],
+    ['.git/hooks/pre-commit', 'until npm test; do echo retry; done', 'VG-L3-54'],
+    ['.git/hooks/pre-commit', 'if [ -f task-spec.md ]; then npm test; fi', 'VG-L3-54'],
+    ['.git/hooks/pre-commit', 'if [[ -f file && -f task-spec.md ]]; then npm test; fi', 'VG-L3-54'],
+    ['.git/hooks/pre-commit', 'if test -f task-spec.md; then npm test; fi', 'VG-L3-54'],
+    ['.git/hooks/pre-commit', 'if ! npm test', 'VG-L3-54'],
   ];
   for (const [file, text, rule] of cases) {
     rmSync(path.join(p.project, '.git'), { recursive: true, force: true });

@@ -56,7 +56,7 @@ test('변경 탐지: Subagent·Hook 추가, MCP 서버 삭제, 지침·설정 �
   const moved = a.engine.comparison.axisDeltas
     .filter((d) => d.previousLevel !== d.currentLevel)
     .map((d) => `${d.axis}:${d.previousLevel}->${d.currentLevel}:${d.comparable}`);
-  assert.deepEqual(moved, ['verification_gate_strength:1->2:true', 'execution_stability:2->3:true']);
+  assert.deepEqual(moved, ['verification_gate_strength:2->3:true', 'execution_stability:3->4:true']);
 });
 
 test('엔진이 루브릭 규칙 ID로 수준을 계산한다(LLM 해석과 무관)', (t) => {
@@ -64,18 +64,18 @@ test('엔진이 루브릭 규칙 ID로 수준을 계산한다(LLM 해석과 무�
   t.after(p.cleanup);
   const rules = (file) => Object.fromEntries(readJson(file).engine.axes.map((x) => [x.axis, `${x.level}:${x.source.ruleId}`]));
   assert.deepEqual(rules(first.fin.json.analysisPath), {
-    spec_clarity: '1:SC-L1-01',
-    verification_gate_strength: '1:VG-L1-01',
-    execution_stability: '2:ES-L2-01',
-    throughput: '0:TP-L0-00',
-    cost_efficiency: '2:CE-L2-01',
-    context_efficiency: '2:CX-L2-01',
-    autonomy: '3:AU-L3-01',
-    safety_boundary: '2:SB-L2-01',
+    spec_clarity: '2:SC-L2-51',
+    verification_gate_strength: '2:VG-L2-51',
+    execution_stability: '3:ES-L3-51',
+    throughput: '1:TP-L1-90',
+    cost_efficiency: '3:CE-L3-51',
+    context_efficiency: '3:CX-L3-51',
+    autonomy: '4:AU-L4-51',
+    safety_boundary: '3:SB-L3-51',
   });
   const after = rules(second.fin.json.analysisPath);
-  assert.equal(after.verification_gate_strength, '2:VG-L2-01');
-  assert.equal(after.execution_stability, '3:ES-L3-04', 'Subagent 2개가 모두 maxTurns를 가지면 3');
+  assert.equal(after.verification_gate_strength, '3:VG-L3-51');
+  assert.equal(after.execution_stability, '4:ES-L4-54', 'Subagent 2개가 모두 maxTurns를 가지면 4');
 });
 
 test('세션 기록이 없으면 사유를 남기고 모든 축을 예측으로 둔다', (t) => {
@@ -104,7 +104,8 @@ test('prepare가 해석 골격과 압축 인벤토리를 만든다', (t) => {
   assert.deepEqual(readdirSync(dir).sort(), ['draft.json', 'interpretation.template.json', 'inventory.compact.json', 'inventory.json', 'run.json', 'sessions.json', 'sessions.staging']);
   const tpl = readJson(prep.json.interpretationTemplatePath);
   assert.equal(tpl.axisNotes.length, 8);
-  assert.deepEqual(tpl.currentTradeoffs.emptyAreas.map((e) => `${e.axis}:${e.kind}`), ['throughput:unconfigured']);
+  // 0.7: 처리 속도는 내장 /batch(TP-L1-90)로 1이라 빈 영역이 아니다.
+  assert.deepEqual(tpl.currentTradeoffs.emptyAreas.map((e) => `${e.axis}:${e.kind}`), []);
   assert.equal(tpl.changeTradeoffs, null);
   const compact = readJson(prep.json.compactInventoryPath);
   assert.ok(compact.engine.inventory.sources.every((s) => s.status !== 'absent'));

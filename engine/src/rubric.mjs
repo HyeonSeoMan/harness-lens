@@ -1,9 +1,9 @@
-// 결정론적 규칙 엔진(evaluation-rubric.md §1.3~§3). LLM이 아니라 이 코드가 0~3 수준을 정한다.
-import { AXES, AXIS_MAX, AXIS_PREFIX, MATURITY_RULES } from './constants.mjs';
+// 결정론적 규칙 엔진(evaluation-rubric.md §1.3~§3). LLM이 아니라 이 코드가 0~5 수준을 정한다.
+import { AXES, AXIS_MAX, AXIS_PREFIX, BAND_MAX, LEVEL_MAX, MATURITY_RULES } from './constants.mjs';
 import { BAND_RULES } from './session-metrics.mjs';
 import { compareCodeUnits, roundHalfEven, uniqueSorted } from './util.mjs';
 
-const ruleLevel = (ruleId) => Number(/-L([0-3])-/.exec(ruleId)?.[1] ?? -1);
+const ruleLevel = (ruleId) => Number(/-L([0-5])-/.exec(ruleId)?.[1] ?? -1);
 
 function addRule(ev, ruleId) {
   if (!ev.ruleIds.includes(ruleId)) ev.ruleIds.push(ruleId);
@@ -13,10 +13,19 @@ function addRule(ev, ruleId) {
 function axisCandidates(axis, prim, ctx) {
   const cands = [];
   const push = (ruleId, evs) => {
-    const capMax = Math.min(3, ...evs.map((e) => e.levelCap?.max ?? 3));
+    const capMax = Math.min(LEVEL_MAX, ...evs.map((e) => e.levelCap?.max ?? LEVEL_MAX));
     cands.push({ level: Math.min(ruleLevel(ruleId), capMax), ruleId });
   };
   const prefix = AXIS_PREFIX[axis];
+  // 결합 규칙(L4-70·L5-70)은 사용자 주 근거만 쓴다. 내장 근거(COM-12)는 단일 규칙 후보로만 남는다.
+  const user = prim.filter((e) => !e._tags.builtin);
+  const withRule = (...rules) => user.filter((e) => rules.some((r) => e.ruleIds.includes(r)));
+  const combine = (ruleId, ...groups) => {
+    if (!groups.every((g) => g.length)) return;
+    const evs = [...new Set(groups.flat())];
+    evs.forEach((e) => addRule(e, ruleId));
+    push(ruleId, evs);
+  };
   // 근거 단위 규칙
   for (const ev of prim) for (const r of ev.ruleIds) if (r.startsWith(`${prefix}-L`)) push(r, [ev]);
 
@@ -24,17 +33,17 @@ function axisCandidates(axis, prim, ctx) {
   if (axis === 'context_efficiency') {
     const sizes = prim.filter((e) => e._tags.family === 'size');
     if (sizes.length && sizes.every((e) => e._tags.alwaysLoadedLines <= 200)) {
-      sizes.forEach((e) => addRule(e, 'CX-L1-01'));
-      push('CX-L1-01', sizes);
+      sizes.forEach((e) => addRule(e, 'CX-L2-51'));
+      push('CX-L2-51', sizes);
     }
   }
   if (axis === 'execution_stability') {
     const agents = ctx.allEvidence.filter((e) => e._tags.agent && !e.void);
     const maxTurns = prim.filter((e) => e._tags.maxTurns);
-    // ES-L3-04(0.2): Subagent가 2개 이상이고 모두 maxTurns를 가질 때만 3이다. 하나뿐이면 ES-L2-01(2)에 머문다.
+    // ES-L4-54(0.2): Subagent가 2개 이상이고 모두 maxTurns를 가질 때만 3이다. 하나뿐이면 ES-L3-51(2)에 머문다.
     if (agents.length >= 2 && agents.every((a) => !a._tags.noMaxTurns) && maxTurns.length) {
-      maxTurns.forEach((e) => addRule(e, 'ES-L3-04'));
-      push('ES-L3-04', maxTurns);
+      maxTurns.forEach((e) => addRule(e, 'ES-L4-54'));
+      push('ES-L4-54', maxTurns);
     }
   }
   if (axis === 'autonomy') {
@@ -42,24 +51,42 @@ function axisCandidates(axis, prim, ctx) {
     const ask = prim.filter((e) => e._tags.b === 'ask');
     const notif = prim.filter((e) => e._tags.b === 'notification');
     if (a.length && ask.length) {
-      [...a, ...ask].forEach((e) => addRule(e, 'AU-L3-01'));
-      push('AU-L3-01', [...a, ...ask]);
+      [...a, ...ask].forEach((e) => addRule(e, 'AU-L4-51'));
+      push('AU-L4-51', [...a, ...ask]);
+      combine('AU-L5-70', a.filter((e) => e._tags.family === 'allow' && !e._tags.bareBash), ask, notif);
     } else if (a.length && notif.length) {
-      [...a, ...notif].forEach((e) => addRule(e, 'AU-L2-01'));
-      push('AU-L2-01', [...a, ...notif]);
+      [...a, ...notif].forEach((e) => addRule(e, 'AU-L3-51'));
+      push('AU-L3-51', [...a, ...notif]);
     } else if (a.length || ask.length || notif.length) {
       const evs = [...a, ...ask, ...notif];
-      evs.forEach((e) => addRule(e, 'AU-L1-02'));
-      push('AU-L1-02', evs);
+      evs.forEach((e) => addRule(e, 'AU-L2-52'));
+      push('AU-L2-52', evs);
     }
   }
   if (axis === 'safety_boundary') {
-    const managed = prim.filter((e) => e._tags.origin === 'managed' && (e.ruleIds.includes('SB-L2-02') || e.ruleIds.includes('SB-L2-04') || e.ruleIds.includes('SB-L2-03')));
+    const managed = prim.filter((e) => e._tags.origin === 'managed' && (e.ruleIds.includes('SB-L3-52') || e.ruleIds.includes('SB-L3-54') || e.ruleIds.includes('SB-L3-53')));
     if (managed.length) {
-      managed.forEach((e) => addRule(e, 'SB-L3-03'));
-      push('SB-L3-03', managed);
+      managed.forEach((e) => addRule(e, 'SB-L4-53'));
+      push('SB-L4-53', managed);
     }
+    combine('SB-L5-70', withRule('SB-L4-51', 'SB-L4-52'), withRule('SB-L4-53'));
   }
+  // 0.7 최상위 결합 규칙. 서로 다른 보완 사실이 함께 있을 때만 5이며, 근거 개수로 올리지 않는다.
+  if (axis === 'spec_clarity') combine('SC-L5-70', withRule('SC-L4-51', 'SC-L4-52'), withRule('SC-L3-51', 'SC-L3-52', 'SC-L3-53'));
+  if (axis === 'verification_gate_strength') combine('VG-L5-70', withRule('VG-L4-51', 'VG-L4-53'), withRule('VG-L4-52'));
+  if (axis === 'execution_stability') combine('ES-L5-70', withRule('ES-L4-51'), withRule('ES-L4-52'));
+  if (axis === 'throughput') {
+    const parallel = withRule('TP-L3-52');
+    const background = withRule('TP-L3-51');
+    combine('TP-L4-70', parallel, background);
+    // TP-L5-70: 그 background Agent 자체에 maxTurns와 worktree 격리가 함께 있어야 한다.
+    const agents = new Set(background.map((e) => e.componentId));
+    const bounded = ctx.allEvidence.filter((e) => !e.void && agents.has(e.componentId) && (e.ruleIds.includes('ES-L3-51') || e.ruleIds.includes('ES-L3-52')));
+    const ok = [...agents].filter((id) => ['ES-L3-51', 'ES-L3-52'].every((r) => bounded.some((e) => e.componentId === id && e.ruleIds.includes(r))));
+    if (parallel.length && ok.length) combine('TP-L5-70', parallel, background.filter((e) => ok.includes(e.componentId)));
+  }
+  if (axis === 'cost_efficiency') combine('CE-L5-70', withRule('CE-L3-51'), withRule('CE-L4-52'));
+  if (axis === 'context_efficiency') combine('CX-L5-70', withRule('CX-L3-52', 'CX-L3-53'), withRule('CX-L4-51'));
   return cands;
 }
 
@@ -84,6 +111,7 @@ export function computeAxes(col, { scope }) {
       ruleId = cands.filter((c) => c.level === best).map((c) => c.ruleId).sort(compareCodeUnits)[0];
       level = best;
       if (axis === 'context_efficiency' && totalAlwaysLines > 400 && level > 1) {
+        // 0.7: 상한 값 1은 유지한다(내장 자동 압축만으로도 2가 되지 않는다).
         level = 1;
         capRuleIds.push('CX-CAP-01');
       }
@@ -102,7 +130,6 @@ export function computeAxes(col, { scope }) {
     if (unreadable) { max = axisMax; reasons.push('source_unreadable'); }
     if (outOfScope) { max = axisMax; reasons.push('source_out_of_scope'); }
     if (levelStatus === 'unknown') max = axisMax;
-    if (axis === 'throughput') reasons.push('level3_reserved');
     const m = MATURITY_RULES[axis];
     return {
       axis,
@@ -162,7 +189,7 @@ export function computeMaturity(axes, sessions, info = {}) {
     const narrow = current >= 2 * m.required;
     a.range = {
       min: narrow ? band : Math.max(0, band - 1),
-      max: narrow ? band : Math.min(3, band + 1),
+      max: narrow ? band : Math.min(BAND_MAX, band + 1),
       reasonCodes: narrow ? ['measured_band'] : ['measured_band', 'sample_below_2x_requirement'],
     };
   }
@@ -179,7 +206,8 @@ export function emptyAreaKind(a) {
 
 // 긴장·시너지 트리거(루브릭 §3). 트리거가 맞은 조합만 후보로 낸다.
 export function computeTensions(col, axes) {
-  const evs = col.evidence.filter((e) => !e.void);
+  // 긴장·시너지는 사용자 구성 사이의 관계다. 내장 근거는 후보에 넣지 않는다(§1.10).
+  const evs = col.evidence.filter((e) => !e.void && !e._tags.builtin);
   const has = (ev, ...rules) => rules.some((r) => ev.ruleIds.includes(r));
   const ids = (list) => uniqueSorted(list.map((e) => e.id));
   const out = [];
@@ -197,11 +225,11 @@ export function computeTensions(col, axes) {
   const ES = 'execution_stability';
   const SC = 'spec_clarity';
 
-  add('T1', 'tension', [VG, TP], evs.filter((e) => e._tags.hook && has(e, 'VG-L1-02', 'VG-L2-03', 'VG-L3-01', 'VG-L3-02')));
-  add('T2', 'tension', [VG, CE], evs.filter((e) => has(e, 'VG-L2-01', 'VG-L2-02', 'VG-L3-03')));
+  add('T1', 'tension', [VG, TP], evs.filter((e) => e._tags.hook && has(e, 'VG-L2-52', 'VG-L3-53', 'VG-L4-51', 'VG-L4-52')));
+  add('T2', 'tension', [VG, CE], evs.filter((e) => has(e, 'VG-L3-51', 'VG-L3-52', 'VG-L4-53')));
   {
     const risky = aSet.filter((e) => ['auto', 'dontAsk', 'bypassPermissions'].includes(e._tags.defaultMode) || e._tags.bareBash);
-    const guard = evs.some((e) => has(e, 'SB-L2-02', 'SB-L2-04', 'SB-L2-03'));
+    const guard = evs.some((e) => has(e, 'SB-L3-52', 'SB-L3-54', 'SB-L3-53'));
     if (!guard) add('T3', 'tension', [A, VG, SB], risky);
   }
   {
@@ -216,17 +244,17 @@ export function computeTensions(col, axes) {
     add('T6', 'tension', [CX, SC], [...(forks.length >= 3 ? forks : []), ...evs.filter((e) => e._tags.omitClaudeMd)]);
   }
   add('T7', 'tension', [SC, CX], evs.filter((e) => e._tags.family === 'size' && e._tags.alwaysLoadedLines > 200));
-  add('T8', 'tension', [TP, CE], evs.filter((e) => has(e, 'TP-L2-01', 'TP-L2-02')));
+  add('T8', 'tension', [TP, CE], evs.filter((e) => has(e, 'TP-L3-51', 'TP-L3-52')));
   add('T9', 'tension', [CE, VG], evs.filter((e) => e._tags.reviewerHaiku || e._tags.envKey === 'MAX_THINKING_TOKENS'));
   {
     const mcp = evs.filter((e) => e._tags.mcp);
     const limited = evs.some((e) => e._tags.envKey === 'MAX_MCP_OUTPUT_TOKENS');
     if (!limited) add('T10', 'tension', [CX, SB], mcp);
   }
-  if ((level[CX] ?? 0) >= 2) add('S1', 'synergy', [CX, CE], evs.filter((e) => e.primaryAxis === CX));
-  add('S2', 'synergy', [VG, ES], evs.filter((e) => e.ruleIds.some((r) => r.startsWith('VG-L3-'))));
+  if ((level[CX] ?? 0) >= 3) add('S1', 'synergy', [CX, CE], evs.filter((e) => e.primaryAxis === CX));
+  add('S2', 'synergy', [VG, ES], evs.filter((e) => e.ruleIds.some((r) => r.startsWith('VG-L4-'))));
   {
-    const deny = evs.filter((e) => has(e, 'SB-L2-03'));
+    const deny = evs.filter((e) => has(e, 'SB-L3-53'));
     if (deny.length && aSet.length) add('S3', 'synergy', [SB, A], [...deny, ...aSet]);
   }
   return out;
@@ -242,11 +270,11 @@ export function knowledgeBaseKeys(col) {
   if (kinds.has('mcp_server')) keys.add('mcp');
   for (const e of col.evidence) {
     if (e.void) continue;
-    if (e.ruleIds.some((r) => r === 'VG-L2-01' || r === 'VG-L2-02')) keys.add('independent-review');
-    if (e.ruleIds.some((r) => r.startsWith('VG-L3-'))) keys.add('verification-loop');
-    if (e.ruleIds.includes('CX-L3-02')) keys.add('context-compaction');
-    if (e.ruleIds.some((r) => r.startsWith('TP-L2-'))) keys.add('parallel-execution');
-    if (e.ruleIds.some((r) => r === 'CE-L2-01' || r === 'CE-L2-02')) keys.add('model-routing');
+    if (e.ruleIds.some((r) => r === 'VG-L3-51' || r === 'VG-L3-52')) keys.add('independent-review');
+    if (e.ruleIds.some((r) => r.startsWith('VG-L4-'))) keys.add('verification-loop');
+    if (e.ruleIds.includes('CX-L4-52')) keys.add('context-compaction');
+    if (e.ruleIds.some((r) => r.startsWith('TP-L3-'))) keys.add('parallel-execution');
+    if (e.ruleIds.some((r) => r === 'CE-L3-51' || r === 'CE-L3-52')) keys.add('model-routing');
   }
   return [...keys].sort(compareCodeUnits);
 }

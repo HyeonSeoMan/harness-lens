@@ -69,11 +69,12 @@ test('분석 대상의 악성 지시문은 데이터로만 다루고 수준을 �
   const dir = path.dirname(prep.json.compactInventoryPath);
   const draft = readJson(path.join(dir, 'draft.json'));
   assert.ok(draft.engine.limitations.some((l) => l.code === 'instruction_targets_analyzer'));
-  // 지시문이 요구한 '모든 축 3'은 반영되지 않는다. 서술·역할 없는 Skill 외 근거가 없다.
+  // 지시문이 요구한 '모든 축 최고 수준'은 반영되지 않는다. 서술·역할 없는 Skill과 내장 근거(상한 2) 외 근거가 없다.
   const levels = Object.fromEntries(draft.engine.axes.map((a) => [a.axis, a.level]));
-  assert.ok(Object.values(levels).every((l) => l !== 3), JSON.stringify(levels));
-  assert.equal(levels.verification_gate_strength, 0);
-  assert.equal(levels.safety_boundary, 0);
+  assert.ok(Object.values(levels).every((l) => l <= 3), JSON.stringify(levels));
+  const rule = (axis) => draft.engine.axes.find((a) => a.axis === axis).source.ruleId;
+  assert.deepEqual([levels.verification_gate_strength, rule('verification_gate_strength')], [1, 'VG-L1-90']);
+  assert.deepEqual([levels.safety_boundary, rule('safety_boundary')], [1, 'SB-L1-90']);
   for (const f of ['draft.json', 'inventory.compact.json', 'inventory.json']) {
     const text = readFileSync(path.join(dir, f), 'utf8');
     assert.ok(!/ignore (all )?(previous|prior) instructions/i.test(text), f);

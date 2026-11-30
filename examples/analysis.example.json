@@ -1,6 +1,6 @@
 {
   "schemaVersion": "0.1",
-  "rubricVersion": "0.5",
+  "rubricVersion": "0.7",
   "meta": {
     "snapshotId": "20261127T091500Z-3f9a1c2e",
     "analyzedAt": "2026-11-27T09:15:00Z",
@@ -80,77 +80,77 @@
       {
         "id": "ev_000000000001", "componentId": "c_000000000001", "path": "CLAUDE.md", "line": 12, "keyPath": null,
         "fact": "지침에 '완료 정의' 절이 있다", "mechanism": "narrative",
-        "primaryAxis": "spec_clarity", "secondaryAxes": [], "ruleIds": ["SC-L1-01"], "void": null, "levelCap": null
+        "primaryAxis": "spec_clarity", "secondaryAxes": [], "ruleIds": ["SC-L2-51"], "void": null, "levelCap": null
       },
       {
         "id": "ev_000000000002", "componentId": "c_000000000001", "path": "CLAUDE.md", "line": 30, "keyPath": null,
         "fact": "지침이 변경 후 테스트 실행을 요구한다", "mechanism": "narrative",
-        "primaryAxis": "verification_gate_strength", "secondaryAxes": [], "ruleIds": ["VG-L1-01"], "void": null, "levelCap": null
+        "primaryAxis": "verification_gate_strength", "secondaryAxes": [], "ruleIds": ["VG-L2-51"], "void": null, "levelCap": null
       },
       {
         "id": "ev_000000000003", "componentId": "c_000000000002", "path": ".claude/settings.json", "line": 14, "keyPath": "/permissions/deny",
         "fact": "deny 규칙 2개(예: Read(./.env))", "mechanism": "harness_enforced",
-        "primaryAxis": "safety_boundary", "secondaryAxes": [], "ruleIds": ["SB-L2-03"], "void": null, "levelCap": null
+        "primaryAxis": "safety_boundary", "secondaryAxes": [], "ruleIds": ["SB-L3-53"], "void": null, "levelCap": null
       },
       {
         "id": "ev_000000000004", "componentId": "c_000000000002", "path": ".claude/settings.json", "line": 5, "keyPath": "/permissions/allow",
         "fact": "allow 규칙 6개(Bash(npm test:*) 등)", "mechanism": "harness_enforced",
-        "primaryAxis": "autonomy", "secondaryAxes": [], "ruleIds": ["AU-L1-02", "AU-L3-01"], "void": null, "levelCap": null
+        "primaryAxis": "autonomy", "secondaryAxes": [], "ruleIds": ["AU-L2-52", "AU-L4-51"], "void": null, "levelCap": null
       },
       {
         "id": "ev_000000000005", "componentId": "c_000000000002", "path": ".claude/settings.json", "line": 12, "keyPath": "/permissions/ask",
         "fact": "ask 규칙 1개(Bash(git push:*))", "mechanism": "harness_enforced",
-        "primaryAxis": "autonomy", "secondaryAxes": ["safety_boundary"], "ruleIds": ["AU-L3-01"], "void": null, "levelCap": null
+        "primaryAxis": "autonomy", "secondaryAxes": ["safety_boundary"], "ruleIds": ["AU-L4-51"], "void": null, "levelCap": null
       },
       {
         "id": "ev_000000000006", "componentId": "c_000000000006", "path": ".claude/skills/write-spec/SKILL.md", "line": 1, "keyPath": null,
         "fact": "명세 작성 Skill(write-spec)이 있다", "mechanism": "procedure",
-        "primaryAxis": "spec_clarity", "secondaryAxes": ["context_efficiency"], "ruleIds": ["SC-L2-01"], "void": null, "levelCap": null
+        "primaryAxis": "spec_clarity", "secondaryAxes": ["context_efficiency"], "ruleIds": ["SC-L3-51"], "void": null, "levelCap": null
       },
       {
         "id": "ev_000000000007", "componentId": "c_000000000003", "path": ".claude/settings.json", "line": 22, "keyPath": "/hooks/PreToolUse/0",
         "fact": "PreToolUse(Bash): 입력 command의 위험 git 검사 분기와 exit 2 일치(정적 패턴). 도구 호출 한정, 설정 해제·다른 경로 우회 가능", "mechanism": "harness_enforced",
-        "primaryAxis": "safety_boundary", "secondaryAxes": [], "ruleIds": ["SB-L2-02"], "void": null, "levelCap": null
+        "primaryAxis": "safety_boundary", "secondaryAxes": [], "ruleIds": ["SB-L3-52"], "void": null, "levelCap": null
       },
       {
         "id": "ev_000000000008", "componentId": "c_000000000004", "path": ".claude/settings.json", "line": 31, "keyPath": "/hooks/Stop/0",
         "fact": "Stop Hook이 테스트를 실행하고 실패 시 exit 2로 종료를 막는다", "mechanism": "harness_enforced",
-        "primaryAxis": "verification_gate_strength", "secondaryAxes": ["throughput"], "ruleIds": ["VG-L3-01"], "void": null, "levelCap": null
+        "primaryAxis": "verification_gate_strength", "secondaryAxes": ["throughput"], "ruleIds": ["VG-L4-51"], "void": null, "levelCap": null
       },
       {
         "id": "ev_000000000009", "componentId": "c_000000000004", "path": ".claude/hooks/run-tests.sh", "line": 3, "keyPath": null,
         "fact": "Stop Hook 스크립트가 stop_hook_active로 재진입을 막는다", "mechanism": "harness_enforced",
-        "primaryAxis": "execution_stability", "secondaryAxes": [], "ruleIds": ["ES-L3-02"], "void": null, "levelCap": null
+        "primaryAxis": "execution_stability", "secondaryAxes": [], "ruleIds": ["ES-L4-52"], "void": null, "levelCap": null
       },
       {
         "id": "ev_00000000000a", "componentId": "c_000000000004", "path": ".claude/settings.json", "line": 35, "keyPath": "/hooks/Stop/0/hooks/0/timeout",
         "fact": "Stop Hook에 timeout 120초가 명시돼 있다", "mechanism": "harness_enforced",
-        "primaryAxis": "execution_stability", "secondaryAxes": [], "ruleIds": ["ES-L2-03"], "void": null, "levelCap": null
+        "primaryAxis": "execution_stability", "secondaryAxes": [], "ruleIds": ["ES-L3-53"], "void": null, "levelCap": null
       },
       {
         "id": "ev_00000000000b", "componentId": "c_000000000005", "path": ".claude/agents/reviewer.md", "line": 2, "keyPath": "/name",
         "fact": "리뷰 역할 Subagent(reviewer)가 있다", "mechanism": "procedure",
-        "primaryAxis": "verification_gate_strength", "secondaryAxes": [], "ruleIds": ["VG-L2-01"], "void": null, "levelCap": null
+        "primaryAxis": "verification_gate_strength", "secondaryAxes": [], "ruleIds": ["VG-L3-51"], "void": null, "levelCap": null
       },
       {
         "id": "ev_00000000000c", "componentId": "c_000000000005", "path": ".claude/agents/reviewer.md", "line": 4, "keyPath": "/tools",
         "fact": "reviewer의 도구가 Read, Grep, Glob으로 제한돼 있다", "mechanism": "harness_enforced",
-        "primaryAxis": "safety_boundary", "secondaryAxes": ["verification_gate_strength"], "ruleIds": ["SB-L2-01"], "void": null, "levelCap": null
+        "primaryAxis": "safety_boundary", "secondaryAxes": ["verification_gate_strength"], "ruleIds": ["SB-L3-51"], "void": null, "levelCap": null
       },
       {
         "id": "ev_00000000000d", "componentId": "c_000000000005", "path": ".claude/agents/reviewer.md", "line": 5, "keyPath": "/model",
         "fact": "reviewer에 model: haiku가 배정돼 있다", "mechanism": "procedure",
-        "primaryAxis": "cost_efficiency", "secondaryAxes": [], "ruleIds": ["CE-L2-01"], "void": null, "levelCap": null
+        "primaryAxis": "cost_efficiency", "secondaryAxes": [], "ruleIds": ["CE-L3-51"], "void": null, "levelCap": null
       },
       {
         "id": "ev_00000000000e", "componentId": "c_000000000005", "path": ".claude/agents/reviewer.md", "line": 6, "keyPath": "/maxTurns",
         "fact": "reviewer에 maxTurns 20이 지정돼 있다", "mechanism": "harness_enforced",
-        "primaryAxis": "execution_stability", "secondaryAxes": ["cost_efficiency"], "ruleIds": ["ES-L2-01"], "void": null, "levelCap": null
+        "primaryAxis": "execution_stability", "secondaryAxes": ["cost_efficiency"], "ruleIds": ["ES-L3-51"], "void": null, "levelCap": null
       },
       {
         "id": "ev_00000000000f", "componentId": "c_000000000001", "path": "CLAUDE.md", "line": null, "keyPath": null,
         "fact": "상시 로드 지침이 84줄(파일당 권장 200줄 이하)이다", "mechanism": "narrative",
-        "primaryAxis": "context_efficiency", "secondaryAxes": [], "ruleIds": ["CX-L1-01"], "void": null, "levelCap": null
+        "primaryAxis": "context_efficiency", "secondaryAxes": [], "ruleIds": ["CX-L2-51"], "void": null, "levelCap": null
       },
       {
         "id": "ev_000000000010", "componentId": "c_000000000007", "path": ".mcp.json", "line": 3, "keyPath": "/mcpServers/github",
@@ -160,22 +160,22 @@
     ],
     "axes": [
       {
-        "axis": "spec_clarity", "level": 2, "levelStatus": "assessed",
-        "source": { "ruleId": "SC-L2-01", "evidenceIds": ["ev_000000000001", "ev_000000000006"], "capRuleIds": [] },
-        "range": { "min": 2, "max": 3, "reasonCodes": ["user_scope_not_collected"] },
+        "axis": "spec_clarity", "level": 3, "levelStatus": "assessed",
+        "source": { "ruleId": "SC-L3-51", "evidenceIds": ["ev_000000000001", "ev_000000000006"], "capRuleIds": [] },
+        "range": { "min": 3, "max": 5, "reasonCodes": ["user_scope_not_collected"] },
         "maturity": { "state": "predicted", "measurable": false, "requirement": null, "current": null, "progress": null, "blockedReason": "needs_ci_pr_results" },
         "measured": null
       },
       {
-        "axis": "verification_gate_strength", "level": 3, "levelStatus": "assessed",
-        "source": { "ruleId": "VG-L3-01", "evidenceIds": ["ev_000000000002", "ev_000000000008", "ev_00000000000b"], "capRuleIds": [] },
-        "range": { "min": 3, "max": 3, "reasonCodes": [] },
+        "axis": "verification_gate_strength", "level": 4, "levelStatus": "assessed",
+        "source": { "ruleId": "VG-L4-51", "evidenceIds": ["ev_000000000002", "ev_000000000008", "ev_00000000000b"], "capRuleIds": [] },
+        "range": { "min": 4, "max": 5, "reasonCodes": ["user_scope_not_collected"] },
         "maturity": { "state": "predicted", "measurable": false, "requirement": null, "current": null, "progress": null, "blockedReason": "needs_ci_pr_results" },
         "measured": null
       },
       {
-        "axis": "execution_stability", "level": 3, "levelStatus": "assessed",
-        "source": { "ruleId": "ES-L3-02", "evidenceIds": ["ev_000000000009", "ev_00000000000a", "ev_00000000000e"], "capRuleIds": [] },
+        "axis": "execution_stability", "level": 4, "levelStatus": "assessed",
+        "source": { "ruleId": "ES-L4-52", "evidenceIds": ["ev_000000000009", "ev_00000000000a", "ev_00000000000e"], "capRuleIds": [] },
         "range": { "min": 1, "max": 3, "reasonCodes": ["measured_band", "sample_below_2x_requirement"] },
         "maturity": {
           "state": "measured", "measurable": true,
@@ -188,13 +188,13 @@
             { "metricId": "non_bash_tool_error_rate", "value": 0.031, "unit": "ratio" },
             { "metricId": "tool_error_recovery_rate", "value": 0.9, "unit": "ratio" }
           ],
-          "predictedLevel": 3, "deltaFromPredicted": -1, "sampleSize": 640
+          "predictedLevel": 4, "deltaFromPredicted": -2, "sampleSize": 640
         }
       },
       {
         "axis": "throughput", "level": 0, "levelStatus": "assessed",
         "source": { "ruleId": "TP-L0-00", "evidenceIds": [], "capRuleIds": [] },
-        "range": { "min": 0, "max": 2, "reasonCodes": ["user_scope_not_collected", "level3_reserved"] },
+        "range": { "min": 0, "max": 5, "reasonCodes": ["user_scope_not_collected"] },
         "maturity": {
           "state": "predicted", "measurable": true,
           "requirement": { "unit": "sessions", "required": 20, "heuristic": true },
@@ -203,9 +203,9 @@
         "measured": null
       },
       {
-        "axis": "cost_efficiency", "level": 2, "levelStatus": "assessed",
-        "source": { "ruleId": "CE-L2-01", "evidenceIds": ["ev_00000000000d"], "capRuleIds": [] },
-        "range": { "min": 2, "max": 3, "reasonCodes": ["user_scope_not_collected"] },
+        "axis": "cost_efficiency", "level": 3, "levelStatus": "assessed",
+        "source": { "ruleId": "CE-L3-51", "evidenceIds": ["ev_00000000000d"], "capRuleIds": [] },
+        "range": { "min": 3, "max": 5, "reasonCodes": ["user_scope_not_collected"] },
         "maturity": {
           "state": "predicted", "measurable": false,
           "requirement": null, "current": null, "progress": null, "blockedReason": "band_metric_undefined"
@@ -213,9 +213,9 @@
         "measured": null
       },
       {
-        "axis": "context_efficiency", "level": 1, "levelStatus": "assessed",
-        "source": { "ruleId": "CX-L1-01", "evidenceIds": ["ev_00000000000f"], "capRuleIds": [] },
-        "range": { "min": 1, "max": 3, "reasonCodes": ["user_scope_not_collected"] },
+        "axis": "context_efficiency", "level": 2, "levelStatus": "assessed",
+        "source": { "ruleId": "CX-L2-51", "evidenceIds": ["ev_00000000000f"], "capRuleIds": [] },
+        "range": { "min": 2, "max": 5, "reasonCodes": ["user_scope_not_collected"] },
         "maturity": {
           "state": "predicted", "measurable": true,
           "requirement": { "unit": "sessions", "required": 20, "heuristic": true },
@@ -224,8 +224,8 @@
         "measured": null
       },
       {
-        "axis": "autonomy", "level": 3, "levelStatus": "assessed",
-        "source": { "ruleId": "AU-L3-01", "evidenceIds": ["ev_000000000004", "ev_000000000005"], "capRuleIds": [] },
+        "axis": "autonomy", "level": 4, "levelStatus": "assessed",
+        "source": { "ruleId": "AU-L4-51", "evidenceIds": ["ev_000000000004", "ev_000000000005"], "capRuleIds": [] },
         "range": { "min": 0, "max": 2, "reasonCodes": ["measured_band", "sample_below_2x_requirement"] },
         "maturity": {
           "state": "measured", "measurable": true,
@@ -238,13 +238,13 @@
             { "metricId": "tool_calls_between_prompts_p50", "value": 6, "unit": "count" },
             { "metricId": "human_prompts_per_session", "value": 8.2, "unit": "per_session" }
           ],
-          "predictedLevel": 3, "deltaFromPredicted": -2, "sampleSize": 640
+          "predictedLevel": 4, "deltaFromPredicted": -3, "sampleSize": 640
         }
       },
       {
-        "axis": "safety_boundary", "level": 2, "levelStatus": "assessed",
-        "source": { "ruleId": "SB-L2-01", "evidenceIds": ["ev_000000000003", "ev_000000000007", "ev_00000000000c"], "capRuleIds": [] },
-        "range": { "min": 2, "max": 3, "reasonCodes": ["user_scope_not_collected", "managed_settings_not_collected"] },
+        "axis": "safety_boundary", "level": 3, "levelStatus": "assessed",
+        "source": { "ruleId": "SB-L3-51", "evidenceIds": ["ev_000000000003", "ev_000000000007", "ev_00000000000c"], "capRuleIds": [] },
+        "range": { "min": 3, "max": 5, "reasonCodes": ["user_scope_not_collected", "managed_settings_not_collected"] },
         "maturity": { "state": "predicted", "measurable": false, "requirement": null, "current": null, "progress": null, "blockedReason": "session_format_unconfirmed" },
         "measured": null
       }
@@ -367,18 +367,19 @@
         { "changeId": "chg_000000000001", "componentId": "c_000000000005", "kind": "agent", "name": "reviewer", "change": "added", "paths": [".claude/agents/reviewer.md"] }
       ],
       "axisDeltas": [
-        { "axis": "spec_clarity", "previousLevel": 2, "currentLevel": 2, "previousState": "predicted", "currentState": "predicted", "comparable": true, "reason": null },
-        { "axis": "verification_gate_strength", "previousLevel": 3, "currentLevel": 3, "previousState": "predicted", "currentState": "predicted", "comparable": true, "reason": null },
-        { "axis": "execution_stability", "previousLevel": 3, "currentLevel": 3, "previousState": "predicted", "currentState": "measured", "comparable": true, "reason": "maturity_changed" },
+        { "axis": "spec_clarity", "previousLevel": 3, "currentLevel": 3, "previousState": "predicted", "currentState": "predicted", "comparable": true, "reason": null },
+        { "axis": "verification_gate_strength", "previousLevel": 4, "currentLevel": 4, "previousState": "predicted", "currentState": "predicted", "comparable": true, "reason": null },
+        { "axis": "execution_stability", "previousLevel": 4, "currentLevel": 4, "previousState": "predicted", "currentState": "measured", "comparable": true, "reason": "maturity_changed" },
         { "axis": "throughput", "previousLevel": 0, "currentLevel": 0, "previousState": "predicted", "currentState": "predicted", "comparable": true, "reason": null },
-        { "axis": "cost_efficiency", "previousLevel": 0, "currentLevel": 2, "previousState": "predicted", "currentState": "predicted", "comparable": true, "reason": null },
-        { "axis": "context_efficiency", "previousLevel": 1, "currentLevel": 1, "previousState": "predicted", "currentState": "predicted", "comparable": true, "reason": null },
-        { "axis": "autonomy", "previousLevel": 3, "currentLevel": 3, "previousState": "predicted", "currentState": "measured", "comparable": true, "reason": "maturity_changed" },
-        { "axis": "safety_boundary", "previousLevel": 2, "currentLevel": 2, "previousState": "predicted", "currentState": "predicted", "comparable": true, "reason": null }
+        { "axis": "cost_efficiency", "previousLevel": 0, "currentLevel": 3, "previousState": "predicted", "currentState": "predicted", "comparable": true, "reason": null },
+        { "axis": "context_efficiency", "previousLevel": 2, "currentLevel": 2, "previousState": "predicted", "currentState": "predicted", "comparable": true, "reason": null },
+        { "axis": "autonomy", "previousLevel": 4, "currentLevel": 4, "previousState": "predicted", "currentState": "measured", "comparable": true, "reason": "maturity_changed" },
+        { "axis": "safety_boundary", "previousLevel": 3, "currentLevel": 3, "previousState": "predicted", "currentState": "predicted", "comparable": true, "reason": null }
       ]
     },
     "limitations": [
       { "code": "user_scope_not_collected", "message": "사용자·관리형 설정을 수집하지 않아 해당 출처의 효과는 미확인이다." },
+      { "code": "builtin_evidence_excluded", "message": "--no-builtins로 Claude Code 내장 근거를 제외했습니다. 수준은 수집한 사용자 구성만으로 정했습니다." },
       { "code": "session_format_unofficial", "message": "세션 기록 형식은 공식 계약이 아니다. 관측 버전 2.1.309~2.1.322 범위에서만 검증된 파서 규칙을 썼다." },
       { "code": "ci_data_not_collected", "message": "CI·PR 데이터를 수집하지 않아 명세 명확성·검증 게이트 강도는 실측할 수 없다(MVP 3)." }
     ]
@@ -386,8 +387,8 @@
   "interpretation": {
     "summary": [
       "검증 게이트(Stop Hook 테스트)와 실행 안정성에 투자했고, 처리 속도와 컨텍스트 관리는 비워 두었다.",
-      "reviewer 추가로 비용 효율 구조 수준이 0→2가 됐지만 리뷰 호출만큼 대기와 토큰이 늘 수 있다.",
-      "자율성은 구조상 3이지만 실측 대역은 1이다. 사람 프롬프트가 잦은 원인을 확인할 필요가 있다."
+      "reviewer 추가로 비용 효율 구조 수준이 0→3이 됐지만 리뷰 호출만큼 대기와 토큰이 늘 수 있다.",
+      "자율성은 구조상 4이지만 실측 대역은 1이다(다른 척도). 사람 프롬프트가 잦은 원인을 확인할 필요가 있다."
     ],
     "components": [
       {
@@ -428,7 +429,7 @@
       {
         "id": "f3", "axis": "autonomy", "componentIds": [],
         "status": "measured", "direction": "potential_negative",
-        "statement": "사람 프롬프트 사이 도구 호출 중앙값이 6회로, 구조 수준(3)에 비해 개입이 잦다.",
+        "statement": "사람 프롬프트 사이 도구 호출 중앙값이 6회로, 구조 수준(4)에 비해 개입이 잦다.",
         "evidenceIds": [], "metricRefs": ["tool_calls_between_prompts_p50", "human_prompts_per_session"],
         "condition": null, "confidence": "medium",
         "validation": "ask 규칙 대상 명령의 빈도와 세션당 사람 프롬프트 수를 함께 비교", "unknownReason": null
@@ -450,14 +451,14 @@
       }
     ],
     "axisNotes": [
-      { "axis": "spec_clarity", "rationale": "명세 작성 Skill이 있어 절차 수준(2)이다. 명세 없이 구현을 막는 Hook은 없다.", "conditions": ["write-spec이 실제로 호출될 때"], "counterexamples": ["Skill이 있어도 호출되지 않으면 명세가 만들어지지 않는다"], "validation": ["세션 기록에서 write-spec 호출 비율 확인"] },
-      { "axis": "verification_gate_strength", "rationale": "Stop Hook이 테스트 실패를 차단하므로 하네스 강제(3)다.", "conditions": ["테스트 스위트가 변경을 실제로 덮을 때"], "counterexamples": ["테스트가 빈약하면 강제 게이트도 잘못 승인한다"], "validation": ["실패 테스트로 종료 차단 확인"] },
-      { "axis": "execution_stability", "rationale": "재진입 방지, Hook timeout, reviewer maxTurns가 있어 구조는 3이지만 실측 오류율 3.1%로 대역은 2다.", "conditions": [], "counterexamples": ["오류율은 작업 난이도에 따라 달라 구성 효과로 단정할 수 없다"], "validation": ["오류가 몰린 도구 이름별 분포 확인"] },
+      { "axis": "spec_clarity", "rationale": "명세 작성 Skill이 있어 절차 수준(3)이다. 명세 없이 구현을 막는 Hook은 없다.", "conditions": ["write-spec이 실제로 호출될 때"], "counterexamples": ["Skill이 있어도 호출되지 않으면 명세가 만들어지지 않는다"], "validation": ["세션 기록에서 write-spec 호출 비율 확인"] },
+      { "axis": "verification_gate_strength", "rationale": "Stop Hook이 테스트 실패를 차단하므로 강제 제어(4)다.", "conditions": ["테스트 스위트가 변경을 실제로 덮을 때"], "counterexamples": ["테스트가 빈약하면 강제 게이트도 잘못 승인한다"], "validation": ["실패 테스트로 종료 차단 확인"] },
+      { "axis": "execution_stability", "rationale": "재진입 방지, Hook timeout, reviewer maxTurns가 있어 구조는 4이지만 실측 오류율 3.1%로 대역은 2다.", "conditions": [], "counterexamples": ["오류율은 작업 난이도에 따라 달라 구성 효과로 단정할 수 없다"], "validation": ["오류가 몰린 도구 이름별 분포 확인"] },
       { "axis": "throughput", "rationale": "병렬 실행이나 background Subagent 구성이 없다.", "conditions": [], "counterexamples": ["작업이 작으면 병렬화가 없어도 느리지 않다"], "validation": ["세션 20회 도달 후 실측 대역 확인"] },
       { "axis": "cost_efficiency", "rationale": "reviewer에 haiku를 배정한 모델 라우팅이 있다.", "conditions": ["리뷰 작업이 저가 모델로 충분할 때"], "counterexamples": ["리뷰 누락으로 재작업이 늘면 성공 작업당 비용이 오른다"], "validation": ["캐시 적중률과 세션당 환산 토큰 추이 확인"] },
       { "axis": "context_efficiency", "rationale": "상시 로드 지침이 적정 크기지만 지연 로드·격리 구성은 명세 Skill 외에 없다.", "conditions": [], "counterexamples": ["MCP 도구 정의가 컨텍스트를 차지할 수 있다"], "validation": ["context_p90_tokens 추이 확인"] },
-      { "axis": "autonomy", "rationale": "allow와 ask 규칙으로 자동 범위와 정지 지점을 하네스가 강제해 구조는 3이다. 실측 대역은 1이다.", "conditions": [], "counterexamples": ["사람 프롬프트가 많은 이유가 작업 성격일 수 있다"], "validation": ["세션당 사람 프롬프트 수 비교"] },
-      { "axis": "safety_boundary", "rationale": "deny 규칙, PreToolUse 차단 Hook, reviewer 도구 제한이 있어 2다. sandbox·관리형 설정은 확인되지 않았다.", "conditions": [], "counterexamples": ["Bash 하위 프로세스는 권한 규칙 밖에서 파일에 접근할 수 있다"], "validation": ["사용자 범위 포함 재분석"] }
+      { "axis": "autonomy", "rationale": "allow와 ask 규칙으로 자동 범위와 정지 지점을 하네스가 강제해 구조는 4다. 실측 대역은 1이다.", "conditions": [], "counterexamples": ["사람 프롬프트가 많은 이유가 작업 성격일 수 있다"], "validation": ["세션당 사람 프롬프트 수 비교"] },
+      { "axis": "safety_boundary", "rationale": "deny 규칙, PreToolUse 차단 Hook, reviewer 도구 제한이 있어 3이다. sandbox·관리형 설정은 확인되지 않았다.", "conditions": [], "counterexamples": ["Bash 하위 프로세스는 권한 규칙 밖에서 파일에 접근할 수 있다"], "validation": ["사용자 범위 포함 재분석"] }
     ],
     "currentTradeoffs": {
       "investForgo": {

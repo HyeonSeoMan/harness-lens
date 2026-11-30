@@ -113,7 +113,7 @@ test('B10 레이더: 구조 수준 점선 다각형은 실측 대역을 지나�
   assert.equal(findAll(svg, byClass('faded')).length, measured.length);
   // 좌표: 구조 점선 변의 끝점은 구조 수준 점이고, 구조 수준과 실측 대역이 다른 축에서 실측 대역 점을 지나지 않는다.
   const n = a.engine.axes.length;
-  const pt = (i, lv) => { const ang = (-90 + i * 360 / n) * Math.PI / 180; return [280 + 170 * lv / 3 * Math.cos(ang), 280 + 170 * lv / 3 * Math.sin(ang)]; };
+  const pt = (i, lv) => { const ang = (-90 + i * 360 / n) * Math.PI / 180; return [280 + 170 * lv / 5 * Math.cos(ang), 280 + 170 * lv / 5 * Math.sin(ang)]; };
   const near = (x, y, p) => Math.abs(Number(x) - p[0]) < 1e-6 && Math.abs(Number(y) - p[1]) < 1e-6;
   const structural = findAll(svg, (n) => n.tag === 'line' && n.attrs.class === 'cur predicted');
   assert.equal(structural.length, n);
@@ -146,13 +146,13 @@ test('B10 실측과 구조 수준의 차이는 점수 하락처럼 쓰지 않고
   const root = render(a);
   const text = allText(root);
   assert.doesNotMatch(text, /차이 [−+±]\d/);
-  assert.match(text, /구조 수준 3 \/ 실측 대역 1\(다른 척도라 차이를 계산하지 않음\)/);
+  assert.match(text, /구조 수준 4 \/ 실측 대역 1\(다른 척도라 차이를 계산하지 않음\)/);
   assert.doesNotMatch(text, /단계 (낮음|높음)|대비 실측 대역이/);
   const rows = findAll(findAll(root, (n) => n.tag === 'section' && n.attrs.id === 'data')[0], (n) => n.tag === 'tr').map((tr) => tr.children.map((c) => c.textContent));
   const h = rows[0];
   assert.ok(h.includes('구조 수준') && h.includes('실측 대역') && !h.includes('수준'));
   const auto = rows.find((r) => r[0] === '자율성');
-  assert.equal(auto[h.indexOf('구조 수준')], '3');
+  assert.equal(auto[h.indexOf('구조 수준')], '4');
   assert.equal(auto[h.indexOf('실측 대역')], '1');
   assert.equal(auto[h.indexOf('가능 범위')], '0–2 (실측 대역 기준)');
 });
@@ -163,8 +163,8 @@ test('B11·F 가능 범위는 어느 값의 범위인지 밝히고, 원시 사�
   for (const code of ['user_scope_not_collected', 'managed_settings_not_collected', 'measured_band', 'sample_below_2x_requirement', 'level3_reserved']) {
     assert.ok(!text.includes(code), `${code}가 화면에 그대로 나오면 안 된다`);
   }
-  assert.match(text, /자율성 실측 대역 1 \(실측\) · 구조 수준 3 강제 검증 · 실측 대역 범위 0–2 \(표본이 요구량의 2배 미만이라 실측 대역 ±1\)/);
-  assert.match(text, /엔진 근거 \d+개 · 가능 범위 2–3 \(수집하지 않은 사용자 설정 파일이 있어 실제 수준이 더 높을 수 있음\)/);
+  assert.match(text, /자율성 실측 대역 1 \(실측\) · 구조 수준 4 강제 제어 · 실측 대역 범위 0–2 \(표본이 요구량의 2배 미만이라 실측 대역 ±1\)/);
+  assert.match(text, /엔진 근거 \d+개 · 가능 범위 3–5 \(수집하지 않은 사용자 설정 파일이 있어 실제 수준이 더 높을 수 있음\)/);
   assert.match(text, /CI·PR 실행 결과 필요\(설정 수집과 별개\)/);
   assert.doesNotMatch(text, /needs_ci_pr_results/);
   assert.doesNotMatch(text, /CI·PR 데이터 필요\(MVP 3\)/);

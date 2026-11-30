@@ -75,7 +75,7 @@ function project(t, script) {
   return { base, root, write, run };
 }
 
-test('경로 중간·접미 변수는 다른 파일의 VG-L3-01 근거를 만들지 않는다', (t) => {
+test('경로 중간·접미 변수는 다른 파일의 VG-L4-51 근거를 만들지 않는다', (t) => {
   const p = project(t, '');
   for (const target of ['verify.sh', 'scripts/verify.sh', '.suffix.sh']) p.write(target, 'npm test\nexit 2');
   for (const script of [
@@ -92,7 +92,7 @@ test('경로 중간·접미 변수는 다른 파일의 VG-L3-01 근거를 만들
       assert.ok(!h.paths.includes(target), script);
       assert.ok(!a.sources.some((s) => s.path === target), script);
     }
-    assert.ok(!a.evidence.some((e) => e.componentId === h.id && e.ruleIds.includes('VG-L3-01')), script);
+    assert.ok(!a.evidence.some((e) => e.componentId === h.id && e.ruleIds.includes('VG-L4-51')), script);
   }
 });
 
@@ -104,7 +104,7 @@ test('여러 줄 인용이 닫힌 같은 줄의 명령은 실제 근거 줄 번�
     p.write('verify.sh', `echo ${quote}status:\nmessage\n${quote}${tail}\nexit 2`);
     const a = p.run();
     const g = a.components.find((c) => c.kind === 'git_hook');
-    const e = a.evidence.find((e) => e.componentId === g.id && e.ruleIds.includes('VG-L2-04'));
+    const e = a.evidence.find((e) => e.componentId === g.id && e.ruleIds.includes('VG-L3-54'));
     assert.equal(e?.path, 'verify.sh');
     assert.equal(e?.line, 3, `${quote}${tail}`);
   }
@@ -126,7 +126,7 @@ test('여러 줄 표시 문자열·작은따옴표 변수는 호출하지 않은
     assert.equal(h.attributes.verifyCommand, false, script);
     assert.ok(!h.paths.includes('verify.sh'), script);
     assert.ok(!a.sources.some((s) => s.path === 'verify.sh'), script);
-    assert.ok(!a.evidence.some((e) => e.componentId === h.id && e.ruleIds.includes('VG-L3-01')), script);
+    assert.ok(!a.evidence.some((e) => e.componentId === h.id && e.ruleIds.includes('VG-L4-51')), script);
   }
 });
 
@@ -147,7 +147,7 @@ test('위임 자식 본문의 여러 줄 표시 문자열은 Hook·Git Hook 검�
     p.write('verify.sh', `echo ${quote}status:\nnot a command\n${quote}\nnpm test\nexit 2`);
     const b = p.run();
     assert.equal(b.components.find((c) => c.kind === 'hook').attributes.blockingMarker, true);
-    assert.ok(b.evidence.some((e) => e.componentId === g.id && e.path === 'verify.sh' && e.line === 4 && e.ruleIds.includes('VG-L2-04')));
+    assert.ok(b.evidence.some((e) => e.componentId === g.id && e.path === 'verify.sh' && e.line === 4 && e.ruleIds.includes('VG-L3-54')));
   }
 });
 
@@ -163,10 +163,10 @@ test('Hook과 Git Hook은 sh 1단계 본문·경로·해시·근거 줄을 수�
   assert.equal(h.attributes.blockingMarkerVia, 'shell');
   assert.equal(h.attributes.verifyCommand, true);
   assert.ok(h.paths.includes('verify.sh'));
-  assert.ok(a.evidence.some((e) => e.componentId === h.id && e.ruleIds.includes('VG-L3-01')));
+  assert.ok(a.evidence.some((e) => e.componentId === h.id && e.ruleIds.includes('VG-L4-51')));
   const g = a.components.find((c) => c.kind === 'git_hook');
   assert.ok(g.paths.includes('verify.sh'));
-  assert.ok(a.evidence.some((e) => e.componentId === g.id && e.path === 'verify.sh' && e.line === 2 && e.ruleIds.includes('VG-L2-04')));
+  assert.ok(a.evidence.some((e) => e.componentId === g.id && e.path === 'verify.sh' && e.line === 2 && e.ruleIds.includes('VG-L3-54')));
   assert.ok(!a.sources.some((s) => s.path === 'nested.sh'));
   assert.ok(!a.sources.some((s) => s.path.includes('SHOULD_NOT_EXIST')));
   assert.equal(existsSync(path.join(p.root, 'SHOULD_NOT_EXIST')), false);

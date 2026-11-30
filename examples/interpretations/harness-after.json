@@ -1,6 +1,6 @@
 {
   "summary": [
-    "검증 게이트가 1→2(reviewer·PostToolUse 테스트 Hook), 실행 안정성이 2→3(Subagent 2개 모두 maxTurns)으로 올랐다.",
+    "검증 게이트가 2→3(reviewer·PostToolUse 테스트 Hook), 실행 안정성이 3→4(Subagent 2개 모두 maxTurns)로 올랐다.",
     "결함을 일찍 돌려받는 대신 편집마다 테스트 대기와 리뷰 호출 비용이 늘 수 있다. browser MCP 제거로 도구 표면은 줄었다.",
     "Hook은 편집 뒤에 실행돼 막지 못하고 되돌려 줄 뿐이다. 실제 대기 시간과 비용은 세션 집계가 생겨야 확인된다."
   ],
@@ -73,21 +73,21 @@
   "axisNotes": [
     {
       "axis": "spec_clarity",
-      "rationale": "완료 정의·코딩 규약 서술(SC-L1-01)만 있다. 이번 변경은 명세 쪽 구성을 바꾸지 않았다.",
+      "rationale": "완료 정의·코딩 규약 서술(SC-L2-51)만 있다. 이번 변경은 명세 쪽 구성을 바꾸지 않았다.",
       "conditions": ["모델이 상시 로드 지침을 따를 때"],
       "counterexamples": ["reviewer가 명세 불일치를 보고해도 명세 자체가 없으면 판단 기준이 흔들린다"],
       "validation": ["reviewer 보고서에 명세 불일치 항목이 실제로 나오는지 확인"]
     },
     {
       "axis": "verification_gate_strength",
-      "rationale": "reviewer Subagent(VG-L2-01)와 차단 표지가 있는 PostToolUse Hook(VG-L2-03)이 2단계다. Stop·PreToolUse 검증 게이트가 없어 3은 아니다.",
+      "rationale": "reviewer Subagent(VG-L3-51)와 차단 표지가 있는 PostToolUse Hook(VG-L3-53)이 2단계다. Stop·PreToolUse 검증 게이트가 없어 3은 아니다.",
       "conditions": ["리뷰 호출이 실제로 이뤄지고 테스트가 의미 있는 범위를 덮을 때"],
       "counterexamples": ["테스트가 빈약하면 Hook이 통과시켜도 결함이 남는다", "리뷰 호출은 지침 문장에 의존한다"],
       "validation": ["실패 테스트를 넣고 Hook이 실패를 돌려주는지 확인", "PR마다 reviewer 호출 여부 표본 확인"]
     },
     {
       "axis": "execution_stability",
-      "rationale": "Subagent가 explorer·reviewer 두 개가 되었고 모두 maxTurns가 있어 ES-L3-04에 맞았다. 두 Hook 모두 timeout이 있다.",
+      "rationale": "Subagent가 explorer·reviewer 두 개가 되었고 모두 maxTurns가 있어 ES-L4-54에 맞았다. 두 Hook 모두 timeout이 있다.",
       "conditions": ["maxTurns 없는 Subagent가 추가되면 2로 내려간다"],
       "counterexamples": ["테스트가 120초를 넘으면 Hook이 시간 초과로 끝나 실패 정보가 사라질 수 있다"],
       "validation": ["세션 집계가 생기면 tool_error_rate 확인"]
@@ -101,7 +101,7 @@
     },
     {
       "axis": "cost_efficiency",
-      "rationale": "explorer(haiku)·reviewer(sonnet)로 작업별 모델을 나눠 CE-L2-01이다.",
+      "rationale": "explorer(haiku)·reviewer(sonnet)로 작업별 모델을 나눠 CE-L3-51이다.",
       "conditions": ["리뷰가 PR 단위로만 호출될 때"],
       "counterexamples": ["리뷰를 편집마다 부르면 sonnet 호출이 비용을 키운다"],
       "validation": ["세션 집계가 생기면 모델별 토큰 비중 비교"]
@@ -115,14 +115,14 @@
     },
     {
       "axis": "autonomy",
-      "rationale": "allow와 ask가 그대로라 AU-L3-01이 유지된다.",
+      "rationale": "allow와 ask가 그대로라 AU-L4-51이 유지된다.",
       "conditions": ["사용자 설정에 더 넓은 권한이 없을 때"],
       "counterexamples": ["Hook 실패가 반복되면 사람이 개입하는 횟수가 늘 수 있다"],
       "validation": ["세션 집계가 생기면 human_prompts_per_session 비교"]
     },
     {
       "axis": "safety_boundary",
-      "rationale": "reviewer도 tools 허용 목록을 가져 SB-L2-01 근거가 하나 늘었지만 수준은 2 그대로다.",
+      "rationale": "reviewer도 tools 허용 목록을 가져 SB-L3-51 근거가 하나 늘었지만 수준은 2 그대로다.",
       "conditions": ["관리형 설정·sandbox는 수집 범위 밖이다"],
       "counterexamples": ["Hook 스크립트가 /tmp에 로그를 쓰는 것은 deny 규칙으로 막히지 않는다"],
       "validation": ["--scope project_and_user로 다시 분석"]
@@ -130,7 +130,7 @@
   ],
   "currentTradeoffs": {
     "investForgo": {
-      "summary": "검증 게이트를 2로 올려 안정성·권한·컨텍스트와 함께 투자했고, 속도와 명세는 여전히 내줬다.",
+      "summary": "검증 게이트를 3으로 올려 안정성·권한·컨텍스트와 함께 투자했고, 속도(내장만)와 명세는 여전히 내줬다.",
       "invested": ["verification_gate_strength", "execution_stability", "autonomy", "cost_efficiency", "context_efficiency", "safety_boundary"],
       "forgone": ["spec_clarity", "throughput"],
       "evidenceIds": ["ev_885218b053c3", "ev_5b0e1b0c5b84", "ev_9e649df550c7"]
@@ -189,14 +189,7 @@
         "confidence": "medium"
       }
     ],
-    "emptyAreas": [
-      {
-        "axis": "throughput",
-        "kind": "unconfigured",
-        "meaning": "병렬·백그라운드 실행 구성이 없다. 이번 변경은 속도를 낮추는 쪽이다",
-        "howToConfirm": "세션 집계로 변경 전후 작업 시간을 비교"
-      }
-    ]
+    "emptyAreas": []
   },
   "changeTradeoffs": [
     {

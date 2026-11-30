@@ -44,7 +44,8 @@ test('LLM이 수준을 쓰거나 없는 근거를 참조하면 거부한다', (t
   const badRef = c.good();
   badRef.findings[0].evidenceIds = ['ev_000000000000'];
   badRef.currentTradeoffs.investForgo.invested.push('throughput');
-  badRef.currentTradeoffs.emptyAreas = [];
+  // 0.7: 처리 속도는 내장 근거로 1이라 빈 영역이 아니다.
+  badRef.currentTradeoffs.emptyAreas = [{ axis: 'throughput', kind: 'unconfigured', meaning: '구성 없음', howToConfirm: '설정 확인' }];
   c.write(badRef);
   r = c.finalize();
   assert.equal(r.code, 30);
