@@ -39,17 +39,25 @@ function managedSettingsPath(platform) {
 function splitCommand(command, expandProjectDir = false) {
   const out = [];
   for (const m of command.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"']+)+/g)) {
-    // 작은따옴표 안의 변수는 리터럴이다. 인용을 지우기 전에 확장 가능 영역만 치환한다.
-    const token = expandProjectDir ? m[0].replace(/"[^"]*"|'[^']*'|[^"']+/g, (part) =>
-      part.startsWith("'") ? part : part.replace(/\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR(?=\/|$|")/g, '.')) : m[0];
-    out.push(token.replace(/["']/g, ''));
+    if (!expandProjectDir) { out.push(m[0].replace(/["']/g, '')); continue; }
+    // 인용 조각을 합친 토큰의 선두에서만 프로젝트 루트를 해석한다.
+    // 작은따옴표 변수·경로 중간 변수·접미 결합은 리터럴로 남겨 후보에서 제외한다.
+    const parts = [...m[0].matchAll(/"[^"]*"|'[^']*'|[^"']+/g)].map(([part]) => ({
+      text: /^["']/.test(part) ? part.slice(1, -1) : part,
+      expandable: !part.startsWith("'"),
+    }));
+    const first = parts.find((part) => part.text);
+    const token = parts.map((part) => part.text).join('');
+    const rootPrefix = /^\$(?:\{CLAUDE_PROJECT_DIR\}|CLAUDE_PROJECT_DIR)(?=\/|$)/;
+    out.push(first?.expandable && rootPrefix.test(first.text)
+      ? token.replace(/^\$(?:\{CLAUDE_PROJECT_DIR\}|CLAUDE_PROJECT_DIR)\//, './') : token);
   }
   return out;
 }
 
 // 게이트의 단순 셸 명령 영역만 분리한다. 따옴표 안 구분자는 데이터로 두고,
 // 조건식 자체는 제외하되 if/!의 조건 명령과 then/do 뒤 실행 명령은 남긴다.
-function gateCommands(command) {
+function gateCommands(command, withOffsets = false) {
   const parts = [];
   let start = 0;
   let quote = null;
@@ -67,13 +75,16 @@ function gateCommands(command) {
       if (command[i + 1] === '[') { bracket = ']]'; i++; continue; }
       if (/\s/.test(command[i + 1] ?? '')) { bracket = ']'; continue; }
     }
-    if (ch === '#' && (i === 0 || /\s/.test(command[i - 1]))) { parts.push(command.slice(start, i)); start = command.length; break; }
-    if (/[;&|]/.test(ch)) { parts.push(command.slice(start, i)); start = i + 1; }
+    if (ch === '#' && (i === 0 || /\s/.test(command[i - 1]))) { parts.push([start, command.slice(start, i)]); start = command.length; break; }
+    if (/[;&|]/.test(ch)) { parts.push([start, command.slice(start, i)]); start = i + 1; }
   }
-  parts.push(command.slice(start));
-  return parts.map((part) => part.trim().replace(/^-\s+/, '')
-    .replace(/^(?:(?:if|elif|while|until|then|do|else)\s+|!\s*)+/, '').trim())
-    .filter((part) => part && !/^(?:echo|printf|export|test|\[{1,2})(?:\s|$)|^[\w]+\s*=/.test(part));
+  parts.push([start, command.slice(start)]);
+  return parts.map(([offset, part]) => {
+    const stripped = part.trimStart().replace(/^-\s+/, '')
+      .replace(/^(?:(?:if|elif|while|until|then|do|else)\s+|!\s*)+/, '').trimStart();
+    return [offset + part.length - stripped.length, stripped.trimEnd()];
+  }).filter(([, part]) => part && !/^(?:echo|printf|export|test|\[{1,2})(?:\s|$)|^[\w]+\s*=/.test(part))
+    .map(([offset, part]) => withOffsets ? [offset, part] : part);
 }
 
 // 셸 실행은 하지 않는다. 명시적 프로젝트 상대 .sh 호출만 1단계 추적한다.
@@ -103,6 +114,14 @@ function shellCommands(text) {
   let start = 0;
   let line = 1;
   let startLine = 1;
+  const append = (chunk) => {
+    let cursor = 0;
+    let commandLine = startLine;
+    for (const [offset, cmd] of gateCommands(chunk, true)) {
+      for (; cursor < offset; cursor++) if (chunk[cursor] === '\n') commandLine++;
+      out.push([commandLine, cmd]);
+    }
+  };
   // 파일 전체에서 인용 상태를 유지한다. 여러 줄 표시 문자열 안의 명령은 데이터다.
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
@@ -116,12 +135,12 @@ function shellCommands(text) {
     line++;
     comment = false;
     if (quote) continue;
-    for (const cmd of gateCommands(text.slice(start, i))) out.push([startLine, cmd]);
+    append(text.slice(start, i));
     start = i + 1;
     startLine = line;
   }
   // 닫히지 않은 인용 영역은 추정하지 않는다.
-  if (!quote) for (const cmd of gateCommands(text.slice(start))) out.push([startLine, cmd]);
+  if (!quote) append(text.slice(start));
   return out;
 }
 

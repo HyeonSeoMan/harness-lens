@@ -647,12 +647,22 @@ function managedSettingsPath(platform) {
 function splitCommand(command, expandProjectDir = false) {
   const out = [];
   for (const m of command.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"']+)+/g)) {
-    const token = expandProjectDir ? m[0].replace(/"[^"]*"|'[^']*'|[^"']+/g, (part) => part.startsWith("'") ? part : part.replace(/\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR(?=\/|$|")/g, ".")) : m[0];
-    out.push(token.replace(/["']/g, ""));
+    if (!expandProjectDir) {
+      out.push(m[0].replace(/["']/g, ""));
+      continue;
+    }
+    const parts = [...m[0].matchAll(/"[^"]*"|'[^']*'|[^"']+/g)].map(([part]) => ({
+      text: /^["']/.test(part) ? part.slice(1, -1) : part,
+      expandable: !part.startsWith("'")
+    }));
+    const first = parts.find((part) => part.text);
+    const token = parts.map((part) => part.text).join("");
+    const rootPrefix = /^\$(?:\{CLAUDE_PROJECT_DIR\}|CLAUDE_PROJECT_DIR)(?=\/|$)/;
+    out.push((first == null ? void 0 : first.expandable) && rootPrefix.test(first.text) ? token.replace(/^\$(?:\{CLAUDE_PROJECT_DIR\}|CLAUDE_PROJECT_DIR)\//, "./") : token);
   }
   return out;
 }
-function gateCommands(command) {
+function gateCommands(command, withOffsets = false) {
   const parts = [];
   let start = 0;
   let quote = null;
@@ -690,17 +700,20 @@ function gateCommands(command) {
       }
     }
     if (ch === "#" && (i === 0 || /\s/.test(command[i - 1]))) {
-      parts.push(command.slice(start, i));
+      parts.push([start, command.slice(start, i)]);
       start = command.length;
       break;
     }
     if (/[;&|]/.test(ch)) {
-      parts.push(command.slice(start, i));
+      parts.push([start, command.slice(start, i)]);
       start = i + 1;
     }
   }
-  parts.push(command.slice(start));
-  return parts.map((part) => part.trim().replace(/^-\s+/, "").replace(/^(?:(?:if|elif|while|until|then|do|else)\s+|!\s*)+/, "").trim()).filter((part) => part && !/^(?:echo|printf|export|test|\[{1,2})(?:\s|$)|^[\w]+\s*=/.test(part));
+  parts.push([start, command.slice(start)]);
+  return parts.map(([offset, part]) => {
+    const stripped = part.trimStart().replace(/^-\s+/, "").replace(/^(?:(?:if|elif|while|until|then|do|else)\s+|!\s*)+/, "").trimStart();
+    return [offset + part.length - stripped.length, stripped.trimEnd()];
+  }).filter(([, part]) => part && !/^(?:echo|printf|export|test|\[{1,2})(?:\s|$)|^[\w]+\s*=/.test(part)).map(([offset, part]) => withOffsets ? [offset, part] : part);
 }
 function shellDelegates(text) {
   if (/<<|\\\n/.test(text)) return [];
@@ -726,6 +739,14 @@ function shellCommands(text) {
   let start = 0;
   let line = 1;
   let startLine = 1;
+  const append = (chunk) => {
+    let cursor = 0;
+    let commandLine = startLine;
+    for (const [offset, cmd] of gateCommands(chunk, true)) {
+      for (; cursor < offset; cursor++) if (chunk[cursor] === "\n") commandLine++;
+      out.push([commandLine, cmd]);
+    }
+  };
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (!comment && ch === "\\" && quote !== "'") {
@@ -742,11 +763,11 @@ function shellCommands(text) {
     line++;
     comment = false;
     if (quote) continue;
-    for (const cmd of gateCommands(text.slice(start, i))) out.push([startLine, cmd]);
+    append(text.slice(start, i));
     start = i + 1;
     startLine = line;
   }
-  if (!quote) for (const cmd of gateCommands(text.slice(start))) out.push([startLine, cmd]);
+  if (!quote) append(text.slice(start));
   return out;
 }
 function hookScriptPath(command) {
