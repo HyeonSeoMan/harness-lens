@@ -162,9 +162,8 @@ export function runSemanticChecks(doc) {
         if (m.state === 'measured' && m.current < m.requirement.required) maturity.push(`${a.axis} 상태와 진행도 불일치`);
         if (m.state === 'predicted' && m.current >= m.requirement.required && !m.blockedReason) maturity.push(`${a.axis} 상태와 진행도 불일치`);
       }
-      if (a.measured && a.measured.predictedLevel !== null
-        && a.measured.deltaFromPredicted !== a.measured.band - a.measured.predictedLevel) {
-        maturity.push(`${a.axis} deltaFromPredicted 계산 불일치`);
+      if (a.measured && a.measured.predictedLevel !== a.level) {
+        maturity.push(`${a.axis} 현재 구성의 구조 수준 불일치`);
       }
     }
     record('V-RANGE', range);

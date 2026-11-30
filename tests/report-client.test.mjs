@@ -109,7 +109,7 @@ test('B10 레이더: 구조 수준 점선 다각형은 실측 대역을 지나�
   // 구조 수준 빈 원은 실측 축을 포함해 수준이 있는 모든 축에 있다.
   assert.equal(findAll(svg, byClass('pt-pred')).length, a.engine.axes.filter((x) => x.level !== null).length);
   assert.equal(findAll(svg, byClass('pt-was')).length, 0);
-  // 실측 축의 구조 수준(직전 예측)은 흐리게 겹친다.
+  // 실측 축의 구조 수준(같은 현재 구성)은 흐리게 겹친다.
   assert.equal(findAll(svg, byClass('faded')).length, measured.length);
   // 좌표: 구조 점선 변의 끝점은 구조 수준 점이고, 구조 수준과 실측 대역이 다른 축에서 실측 대역 점을 지나지 않는다.
   const n = a.engine.axes.length;
@@ -136,7 +136,7 @@ test('B10 레이더: 이웃한 두 축이 모두 실측이면 그 사이만 실�
   const ax = Object.fromEntries(a.engine.axes.map((x) => [x.axis, x]));
   const es = ax.execution_stability;
   ax.throughput.maturity = { ...es.maturity };
-  ax.throughput.measured = { ...es.measured, band: 1, predictedLevel: 0, deltaFromPredicted: 1 };
+  ax.throughput.measured = { ...es.measured, band: 1, predictedLevel: 0 };
   const svg = findAll(render(a), (n) => n.tag === 'svg' && byClass('main')(n))[0];
   assert.equal(findAll(svg, (n) => n.tag === 'line' && n.attrs.class === 'cur').length, 1);
 });
@@ -322,4 +322,15 @@ test('N11 한계 문장 속 구성 요소 ID는 종류·이름 라벨로 보이�
   assert.ok(ref.textContent.startsWith(comp.name) || ref.textContent.includes(' ' + comp.name + ' '));
   assert.equal(findAll(ref, (n) => n.tag === 'code')[0].textContent, comp.id);
   assert.match(allText(root), /없는 c_000000000000은 그대로/);
+});
+
+test("실측 범례는 같은 현재 구성의 구조 수준이며 레거시 차이 필드를 표시하지 않는다", () => {
+  const a = example();
+  a.meta.engineInfo.version = "0.8.3";
+  for (const axis of a.engine.axes) if (axis.measured) axis.measured.deltaFromPredicted = 3;
+  const text = allText(render(a));
+  assert.match(text, /같은 현재 구성에서 계산한 값/);
+  assert.doesNotMatch(text, /직전 예측|deltaFromPredicted/);
+  for (const axis of a.engine.axes) if (axis.measured) delete axis.measured.deltaFromPredicted;
+  assert.equal(allText(render(a)), text, "레거시 차이 필드의 유무가 표시를 바꾸지 않음");
 });
