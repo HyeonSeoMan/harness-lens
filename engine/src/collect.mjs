@@ -36,9 +36,14 @@ function managedSettingsPath(platform) {
 }
 
 // 명령 문자열을 공백 기준으로 나눈다(따옴표 한 겹만 처리).
-function splitCommand(command) {
+function splitCommand(command, expandProjectDir = false) {
   const out = [];
-  for (const m of command.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"']+)+/g)) out.push(m[0].replace(/["']/g, ''));
+  for (const m of command.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"']+)+/g)) {
+    // 작은따옴표 안의 변수는 리터럴이다. 인용을 지우기 전에 확장 가능 영역만 치환한다.
+    const token = expandProjectDir ? m[0].replace(/"[^"]*"|'[^']*'|[^"']+/g, (part) =>
+      part.startsWith("'") ? part : part.replace(/\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR(?=\/|$|")/g, '.')) : m[0];
+    out.push(token.replace(/["']/g, ''));
+  }
   return out;
 }
 
@@ -76,13 +81,12 @@ function gateCommands(command) {
 export function shellDelegates(text) {
   if (/<<|\\\n/.test(text)) return [];
   const out = [];
-  for (const line of text.split('\n')) for (const cmd of gateCommands(line)) {
-    const tokens = splitCommand(cmd);
+  for (const [, cmd] of shellCommands(text)) {
+    const tokens = splitCommand(cmd, true);
     let i = tokens[0] === 'exec' ? 1 : 0;
     const interpreter = ['sh', 'bash', 'zsh'].includes(tokens[i]);
     if (interpreter) i++;
-    const raw = tokens[i] ?? '';
-    const rel = raw.replace(/^\$(?:CLAUDE_PROJECT_DIR|\{CLAUDE_PROJECT_DIR\})\//, './');
+    const rel = tokens[i] ?? '';
     if (!/^(?:\.\/)?[\w.][\w./-]*\.sh$/.test(rel) || rel.split('/').includes('..') || (!interpreter && !rel.includes('/'))) continue;
     const target = rel.startsWith('./') ? rel : `./${rel}`;
     if (!out.includes(target)) out.push(target);
@@ -93,7 +97,32 @@ export function shellDelegates(text) {
 
 function shellCommands(text) {
   if (/<<|\\\n/.test(text)) return [];
-  return text.split('\n').flatMap((line, i) => gateCommands(line).map((cmd) => [i + 1, cmd]));
+  const out = [];
+  let quote = null;
+  let comment = false;
+  let start = 0;
+  let line = 1;
+  let startLine = 1;
+  // 파일 전체에서 인용 상태를 유지한다. 여러 줄 표시 문자열 안의 명령은 데이터다.
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (!comment && ch === '\\' && quote !== "'") { i++; continue; }
+    if (!comment) {
+      if (quote) { if (ch === quote) quote = null; }
+      else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '#' && (i === 0 || /\s/.test(text[i - 1]))) comment = true;
+    }
+    if (ch !== '\n') continue;
+    line++;
+    comment = false;
+    if (quote) continue;
+    for (const cmd of gateCommands(text.slice(start, i))) out.push([startLine, cmd]);
+    start = i + 1;
+    startLine = line;
+  }
+  // 닫히지 않은 인용 영역은 추정하지 않는다.
+  if (!quote) for (const cmd of gateCommands(text.slice(start))) out.push([startLine, cmd]);
+  return out;
 }
 
 // Hook 명령에서 스크립트 경로를 찾는다. 인라인 명령이면 null(루브릭 §1.7 Hook 스크립트 해석).

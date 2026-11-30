@@ -365,7 +365,7 @@ finalize = validate → snapshot → render
 
 - 공통: `type`, `uuid`, `sessionId`, `isSidechain`, `agentId`, `timestamp`, `cwd`, `version`, `origin.kind`
 - `assistant`: `message.id`, `requestId`, `message.model`, `isApiErrorMessage`, `message.usage`의 `input_tokens`, `cache_creation_input_tokens`, `cache_creation.ephemeral_5m_input_tokens`, `cache_creation.ephemeral_1h_input_tokens`, `cache_read_input_tokens`, `output_tokens`, `message.content[].type`, `tool_use`의 `name`·`id`
-- `user`: `message.content[]`의 `tool_result.is_error`·`tool_use_id`, 사람 입력 여부(`origin.kind`)
+- `user`: `message.content[]`의 `tool_result.is_error`·`tool_use_id`, 사람 입력 여부(`origin.kind`). `tool_result.content`는 `is_error == true`이고 문자열일 때만 알려진 접두사를 판독해 오류 원인 참고 카운터로 분류한다(evaluation-rubric.md §1.9). 원문은 보존하지 않으며 배열·미확인 접두사는 `unknown`으로 남긴다
 - `system`: `subtype`, `durationMs`(turn_duration), `compactMetadata.preTokens`·`postTokens`·`trigger`, `retryAttempt`
 - `attachment`: `attachment.type`, `attachment.hookEvent`, `attachment.exitCode`
 - 봇 자동 귀속(§8.3 규칙 4)에서만 `tool_use.input`의 문자열 값에 프로젝트 루트 경로가 들어 있는지 부분 문자열로 확인한다. 결과는 불리언 하나만 남기고 값을 저장하지 않는다.

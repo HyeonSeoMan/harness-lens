@@ -28,6 +28,19 @@ test('sh 위임 후보는 실행 명령 위치의 명시적 상대 경로만 찾
   assert.deepEqual(shellDelegates('sh scripts/verify.sh\nbash verify.sh\nscripts/test.sh\nverify.sh'), ['./scripts/verify.sh', './verify.sh', './scripts/test.sh']);
 });
 
+test('여러 줄 인용과 작은따옴표 변수는 가짜 sh 위임을 만들지 않는다', () => {
+  for (const quote of ['"', "'"]) {
+    assert.deepEqual(shellDelegates(`echo ${quote}status:\nsh ./fake.sh\n${quote}\nsh ./real.sh`), ['./real.sh']);
+    assert.deepEqual(shellDelegates(`printf ${quote}status:\nsh ./fake.sh`), []);
+  }
+  assert.deepEqual(shellDelegates('# unmatched "\nsh ./real.sh # unmatched \'\n'), ['./real.sh']);
+  for (const variable of ['$CLAUDE_PROJECT_DIR', '${CLAUDE_PROJECT_DIR}']) {
+    assert.deepEqual(shellDelegates(`sh '${variable}/verify.sh'\nsh '${variable}'/verify.sh`), []);
+    assert.deepEqual(shellDelegates(`sh "${variable}/verify.sh"\nsh ${variable}/verify.sh`), ['./verify.sh']);
+  }
+  assert.deepEqual(shellDelegates("sh './verify.sh'"), ['./verify.sh']);
+});
+
 test('루브릭 0.5 → 0.6은 모든 축 비교를 제한하고 집계 정의 2는 유지한다', () => {
   const old = readJson(path.join(repoRoot, 'examples/analysis.example.json'));
   old.rubricVersion = '0.5';
@@ -50,6 +63,47 @@ function project(t, script) {
   const run = () => collect({ projectRoot: root, scope: 'project', configDir: path.join(base, 'empty'), skillDir: path.dirname(path.dirname(bundle)) });
   return { base, root, write, run };
 }
+
+test('여러 줄 표시 문자열·작은따옴표 변수는 호출하지 않은 파일의 VG 근거를 수집하지 않는다', (t) => {
+  const p = project(t, '');
+  p.write('verify.sh', 'npm test\nexit 2');
+  for (const script of [
+    'echo "status:\nsh ./verify.sh\n"',
+    "printf 'status:\nsh ./verify.sh\n'",
+    "sh '$CLAUDE_PROJECT_DIR/verify.sh'",
+    "sh '${CLAUDE_PROJECT_DIR}/verify.sh'",
+  ]) {
+    p.write('hook.sh', script);
+    const a = p.run();
+    const h = a.components.find((c) => c.kind === 'hook');
+    assert.equal(h.attributes.blockingMarker, false, script);
+    assert.equal(h.attributes.verifyCommand, false, script);
+    assert.ok(!h.paths.includes('verify.sh'), script);
+    assert.ok(!a.sources.some((s) => s.path === 'verify.sh'), script);
+    assert.ok(!a.evidence.some((e) => e.componentId === h.id && e.ruleIds.includes('VG-L3-01')), script);
+  }
+});
+
+test('위임 자식 본문의 여러 줄 표시 문자열은 Hook·Git Hook 검증 근거가 아니다', (t) => {
+  const p = project(t, 'sh ./verify.sh');
+  p.write('.git/config', '[core]\n hooksPath = .githooks\n');
+  chmodSync(p.write('.githooks/pre-commit', '#!/bin/sh\nsh ./verify.sh'), 0o755);
+  for (const quote of ['"', "'"]) {
+    p.write('verify.sh', `echo ${quote}status:\nnpm test\nexit 2\n${quote}`);
+    const a = p.run();
+    const h = a.components.find((c) => c.kind === 'hook');
+    const g = a.components.find((c) => c.kind === 'git_hook');
+    assert.ok(h.paths.includes('verify.sh'));
+    assert.equal(h.attributes.blockingMarker, false);
+    assert.equal(h.attributes.verifyCommand, false);
+    assert.ok(!a.evidence.some((e) => [h.id, g.id].includes(e.componentId) && e.ruleIds.some((r) => r.startsWith('VG-'))));
+    // 인용이 닫힌 뒤 실제 명령은 인식하고 원본 파일 줄 번호를 보존한다.
+    p.write('verify.sh', `echo ${quote}status:\nnot a command\n${quote}\nnpm test\nexit 2`);
+    const b = p.run();
+    assert.equal(b.components.find((c) => c.kind === 'hook').attributes.blockingMarker, true);
+    assert.ok(b.evidence.some((e) => e.componentId === g.id && e.path === 'verify.sh' && e.line === 4 && e.ruleIds.includes('VG-L2-04')));
+  }
+});
 
 test('Hook과 Git Hook은 sh 1단계 본문·경로·해시·근거 줄을 수집하며 실행하지 않는다', (t) => {
   const p = project(t, 'sh ./verify.sh');

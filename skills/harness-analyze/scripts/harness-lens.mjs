@@ -644,9 +644,12 @@ function managedSettingsPath(platform) {
   if (platform === "win32") return "C:\\Program Files\\ClaudeCode\\managed-settings.json";
   return "/etc/claude-code/managed-settings.json";
 }
-function splitCommand(command) {
+function splitCommand(command, expandProjectDir = false) {
   const out = [];
-  for (const m of command.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"']+)+/g)) out.push(m[0].replace(/["']/g, ""));
+  for (const m of command.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"']+)+/g)) {
+    const token = expandProjectDir ? m[0].replace(/"[^"]*"|'[^']*'|[^"']+/g, (part) => part.startsWith("'") ? part : part.replace(/\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR(?=\/|$|")/g, ".")) : m[0];
+    out.push(token.replace(/["']/g, ""));
+  }
   return out;
 }
 function gateCommands(command) {
@@ -702,13 +705,12 @@ function gateCommands(command) {
 function shellDelegates(text) {
   if (/<<|\\\n/.test(text)) return [];
   const out = [];
-  for (const line of text.split("\n")) for (const cmd of gateCommands(line)) {
-    const tokens = splitCommand(cmd);
+  for (const [, cmd] of shellCommands(text)) {
+    const tokens = splitCommand(cmd, true);
     let i = tokens[0] === "exec" ? 1 : 0;
     const interpreter = ["sh", "bash", "zsh"].includes(tokens[i]);
     if (interpreter) i++;
-    const raw = tokens[i] ?? "";
-    const rel = raw.replace(/^\$(?:CLAUDE_PROJECT_DIR|\{CLAUDE_PROJECT_DIR\})\//, "./");
+    const rel = tokens[i] ?? "";
     if (!/^(?:\.\/)?[\w.][\w./-]*\.sh$/.test(rel) || rel.split("/").includes("..") || !interpreter && !rel.includes("/")) continue;
     const target = rel.startsWith("./") ? rel : `./${rel}`;
     if (!out.includes(target)) out.push(target);
@@ -718,7 +720,34 @@ function shellDelegates(text) {
 }
 function shellCommands(text) {
   if (/<<|\\\n/.test(text)) return [];
-  return text.split("\n").flatMap((line, i) => gateCommands(line).map((cmd) => [i + 1, cmd]));
+  const out = [];
+  let quote = null;
+  let comment = false;
+  let start = 0;
+  let line = 1;
+  let startLine = 1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (!comment && ch === "\\" && quote !== "'") {
+      i++;
+      continue;
+    }
+    if (!comment) {
+      if (quote) {
+        if (ch === quote) quote = null;
+      } else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === "#" && (i === 0 || /\s/.test(text[i - 1]))) comment = true;
+    }
+    if (ch !== "\n") continue;
+    line++;
+    comment = false;
+    if (quote) continue;
+    for (const cmd of gateCommands(text.slice(start, i))) out.push([startLine, cmd]);
+    start = i + 1;
+    startLine = line;
+  }
+  if (!quote) for (const cmd of gateCommands(text.slice(start))) out.push([startLine, cmd]);
+  return out;
 }
 function hookScriptPath(command) {
   const tokens = splitCommand(command).filter((t) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t));
