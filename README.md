@@ -182,11 +182,11 @@ node $E purpose-finalize --project <프로젝트> --confirm --json   # 사용자
 
 시나리오: 권한 규칙·Bash 차단 Hook·릴리스 점검 Skill이 있던 구성에 **종료 전 검증 Stop Hook**을 더한 뒤 재분석했다. 리포트는 검증 게이트·실행 안정성의 구조 수준이 3→4(0~5)로 오른 대신, 같은 기간 합성 세션의 턴 시간 중앙값이 약 40초→90초로 늘어 처리 속도 실측 대역이 2→1(0~3)로 내려간 트레이드오프를 보여준다(상관관계, 시연용 설계 값).
 
-| 라이트 (1200px) | 다크 (1200px) | 휴대폰 폭 (390px, 위쪽 1/3) |
+| 개요·레이더 | what-if: 리뷰 서브에이전트·sandbox 켜기 | 목적 프로필: 합성 설정 |
 |---|---|---|
-| [![재분석 리포트, 라이트 모드](./docs/images/sample-report-light.webp)](./docs/images/sample-report-light.webp) | [![재분석 리포트, 다크 모드](./docs/images/sample-report-dark.webp)](./docs/images/sample-report-dark.webp) | [![재분석 리포트, 390px 폭 1/3](./docs/images/sample-report-mobile-1.webp)](./docs/images/sample-report-mobile-1.webp) |
+| [![재분석 개요와 구조 프로필 레이더, 라이트 모드](./docs/images/sample-report-light.webp)](./docs/images/sample-report-light.webp) | [![체크박스 2개를 켠 what-if 패널, 예측(구조 수준, 실측 아님)](./docs/images/sample-report-whatif.webp)](./docs/images/sample-report-whatif.webp) | [![합성 목적 프로필에 기존 결과를 비춘 패널, 적합도 점수 없음](./docs/images/sample-report-purpose.webp)](./docs/images/sample-report-purpose.webp) |
 
-이미지는 전체 페이지라 길다. 눌러서 원본 크기로 본다. 휴대폰 폭은 길어서 세 장으로 나눴다: [1/3](./docs/images/sample-report-mobile-1.webp) · [2/3](./docs/images/sample-report-mobile-2.webp) · [3/3](./docs/images/sample-report-mobile-3.webp). 다시 만드는 방법은 [샘플 프로젝트 README](./examples/sample-project/README.md)에 있다.
+모두 라이트 모드, 1200px 브라우저 폭에서 해당 영역만 캡처했다. 눌러서 원본 크기로 본다. 목적 프로필은 신뢰성·안전을 중시하고 속도는 감수하는 **합성 설정**이며, 화면의 확정 기록도 시연용이다(실제 사용자 입력·승인 아님). what-if의 체크박스 두 개는 캡처할 때만 켰으며 실제 프로젝트 구성은 바꾸지 않았다. 다시 만드는 방법은 [샘플 프로젝트 README](./examples/sample-project/README.md)에 있다.
 
 ## 근거 성숙도: 예측과 실측
 

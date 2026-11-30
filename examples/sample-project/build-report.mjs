@@ -157,6 +157,18 @@ analyze('2026-10-31T09:00:00Z', 'first');
 
 placeProject(2);
 writeSessions(2, new Date('2026-11-02T01:00:00Z'), 24, 22);
+// README 시연용 합성 프로필이다. 실제 사용자의 승인·목적 기록이 아니다.
+const purpose = engine(['purpose-prepare', '--project', project, '--out', out, '--json']);
+const draft = JSON.parse(readFileSync(purpose.templatePath, 'utf8'));
+draft.items = [
+  { id: 'speed', stance: 'accepted_tradeoff', basis: 'user', review: 'added', evidence: [] },
+  { id: 'reliability', stance: 'prioritized', basis: 'user', review: 'added', evidence: [] },
+  { id: 'safety', stance: 'prioritized', basis: 'user', review: 'added', evidence: [] },
+];
+draft.notes = [{ text: '합성 프로필: 신뢰성·안전을 중시하고 속도는 감수하는 시연 설정. 실제 사용자 입력·승인이 아님.', basis: 'user', evidence: [] }];
+draft.notices = ['no_purpose_documents'];
+writeFileSync(purpose.draftPath, JSON.stringify(draft, null, 2) + '\n');
+engine(['purpose-finalize', '--project', project, '--out', out, '--confirm', '--now', '2026-11-27T08:00:00Z', '--json']);
 analyze('2026-11-27T09:00:00Z', 'second');
 
 process.stdout.write(`${path.join(out, 'report.html')}\n`);
