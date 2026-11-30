@@ -54,7 +54,7 @@ function weightedUnits(model, bucket) {
 var unitsToWeighted = (units) => units / REF_INPUT;
 
 // src/constants.mjs
-var ENGINE_VERSION = "0.6.0";
+var ENGINE_VERSION = "0.6.1";
 var VALIDATOR_VERSION = "0.4.2";
 var SCHEMA_VERSION = "0.1";
 var RUBRIC_VERSION = "0.7";
@@ -513,7 +513,7 @@ var BUILTIN_PROFILE = [
     feature: "Plan 서브에이전트",
     docUrl: `${DOCS}/sub-agents#built-in-subagents`,
     fact: "내장 Plan 서브에이전트: plan 모드에서 계획 전 읽기 전용 조사",
-    exclude: (s) => s.agentDenied.has("*") || s.agentDenied.has("plan") || s.userAgentNames.has("plan")
+    exclude: (s) => s.envTrue.has("CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS") || s.agentDenied.has("*") || s.agentDenied.has("plan") || s.userAgentNames.has("plan")
   },
   {
     ruleId: "VG-L1-90",
@@ -582,7 +582,7 @@ var BUILTIN_PROFILE = [
     mechanism: "harness_enforced",
     feature: "기본 권한 승인 구분",
     docUrl: `${DOCS}/permissions#permission-system`,
-    fact: "내장 기본 권한: 읽기는 자동, Bash·파일 수정·웹은 승인 요청",
+    fact: "내장 기본 권한: 작업 디렉터리 읽기는 자동, Bash·파일 수정·웹은 승인 요청(내장 예외 목록 제외)",
     exclude: (s) => s.permissionDefaultsChanged
   },
   {
@@ -1278,7 +1278,7 @@ var Collector = class {
     const s = this.signals;
     const live = [...this.evidence.values()].filter((e) => !e.void);
     s.hooksWithoutTimeout = this.hookRecords.some((h) => !h.ev.void && !h.timeout && !h.async);
-    s.permissionDefaultsChanged = live.some((e) => e._tags.family === "defaultMode" && ["auto", "dontAsk", "bypassPermissions"].includes(e._tags.defaultMode) || e._tags.bareBash) || [...this.sources.values()].some((src) => /settings(?:\.local)?\.json$/.test(src.path) && (src.status === "unreadable" || src.reason === "invalid_json"));
+    s.permissionDefaultsChanged = live.some((e) => e._tags.family === "defaultMode" && ["acceptEdits", "auto", "dontAsk", "bypassPermissions"].includes(e._tags.defaultMode) || e._tags.bareBash) || [...this.sources.values()].some((src) => /settings(?:\.local)?\.json$/.test(src.path) && (src.status === "unreadable" || src.reason === "invalid_json"));
     let added = 0;
     for (const b of BUILTIN_PROFILE) {
       if (b.exclude(s)) continue;
@@ -5642,6 +5642,35 @@ function factRanks(evidence, axes) {
   }
   return rank;
 }
+var ROW_COLUMNS = [
+  ["engine.inventory.components", (x) => x.engine.inventory, "components", ["id", "kind", "origin", "paths", "name", "attributes"]],
+  ["engine.evidence", (x) => x.engine, "evidence", ["id", "componentId", "primaryAxis", "mechanism", "ruleIds", "fact", "keyPath", "path", "line", "secondaryAxes", "void", "levelCap"]],
+  ["engine.axes", (x) => x.engine, "axes", ["axis", "level", "levelStatus", "source", "range", "maturity", "measured"]],
+  ["engine.tensionCandidates", (x) => x.engine, "tensionCandidates", ["tensionId", "kind", "axes", "evidenceIds"]],
+  ["engine.sessions.axisMetrics", (x) => x.engine.sessions, "axisMetrics", ["axis", "metricId", "value", "unit", "sampleSize", "sinceConfig"]],
+  ["engine.limitations", (x) => x.engine, "limitations", ["code", "message"]]
+];
+function foldRows(compact) {
+  const rows = {};
+  for (const [name, parentOf, key, preferred] of ROW_COLUMNS) {
+    const parent = parentOf(compact);
+    const list = parent == null ? void 0 : parent[key];
+    if (!(list == null ? void 0 : list.length)) continue;
+    const present = new Set(list.flatMap((o) => Object.keys(o)));
+    const columns = [...preferred.filter((k) => present.has(k)), ...[...present].filter((k) => !preferred.includes(k)).sort(compareCodeUnits)];
+    parent[key] = list.map((o) => {
+      const row = columns.map((k) => k in o ? o[k] : null);
+      while (row.length && row[row.length - 1] === null) row.pop();
+      return row;
+    });
+    rows[name] = columns;
+  }
+  if (Object.keys(rows).length) {
+    compact.compaction.rows = rows;
+    compact.compaction.omitted.push("object_rows");
+  }
+  return compact;
+}
 function compactInventory(draft, kbKeys) {
   var _a;
   const e = draft.engine;
@@ -5734,10 +5763,12 @@ function compactInventory(draft, kbKeys) {
   if (estimateTokens(text) <= target) return text;
   text = serializeCompact(lossless(build(null)));
   if (estimateTokens(text) <= target) return text;
+  text = serializeCompact(foldRows(lossless(build(null))));
+  if (estimateTokens(text) <= target) return text;
   const counts = /* @__PURE__ */ new Map();
   for (const ev of e.evidence) counts.set(ev.primaryAxis ?? "", (counts.get(ev.primaryAxis ?? "") ?? 0) + 1);
   for (let n = Math.max(1, ...counts.values()) - 1; n >= 1; n--) {
-    text = serializeCompact(lossless(build(n)));
+    text = serializeCompact(foldRows(lossless(build(n))));
     if (estimateTokens(text) <= target) return text;
   }
   const lean = lossless(build(1));
@@ -5749,6 +5780,7 @@ function compactInventory(draft, kbKeys) {
     lean.engine.builtinRows = lean.engine.builtinRows.map((r) => r.slice(0, 3));
     lean.compaction.omitted.push("builtin_row_facts");
   }
+  foldRows(lean);
   text = serializeCompact(lean);
   const cap = BUDGETS.llm_input_inventory_tokens.target;
   if (estimateTokens(text) <= cap) return text;

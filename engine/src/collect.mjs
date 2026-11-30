@@ -521,7 +521,7 @@ export class Collector {
     const s = this.signals;
     const live = [...this.evidence.values()].filter((e) => !e.void);
     s.hooksWithoutTimeout = this.hookRecords.some((h) => !h.ev.void && !h.timeout && !h.async);
-    s.permissionDefaultsChanged = live.some((e) => (e._tags.family === 'defaultMode' && ['auto', 'dontAsk', 'bypassPermissions'].includes(e._tags.defaultMode)) || e._tags.bareBash)
+    s.permissionDefaultsChanged = live.some((e) => (e._tags.family === 'defaultMode' && ['acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'].includes(e._tags.defaultMode)) || e._tags.bareBash)
       || [...this.sources.values()].some((src) => /settings(?:\.local)?\.json$/.test(src.path) && (src.status === 'unreadable' || src.reason === 'invalid_json'));
     let added = 0;
     for (const b of BUILTIN_PROFILE) {

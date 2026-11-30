@@ -104,6 +104,19 @@ test('bypassPermissions·인자 없는 Bash allow는 기본 권한 경계 내장
   assert.ok(builtinRules(p.run().col).includes('SB-L1-90'));
 });
 
+test('공식 문서 재확인: acceptEdits는 파일 수정을 자동 승인해 권한 내장 근거를 빼고, Explore·Plan 해제 변수는 내장 Plan을 뺀다', (t) => {
+  const p = setup(t);
+  p.write('.claude/settings.json', JSON.stringify({ permissions: { defaultMode: 'acceptEdits' } }));
+  const rules = builtinRules(p.run().col);
+  assert.ok(!rules.includes('AU-L1-90') && !rules.includes('SB-L1-90'), rules.join());
+  assert.ok(rules.includes('SC-L1-90'));
+  p.write('.claude/settings.json', JSON.stringify({ env: { CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS: '1' } }));
+  const rules2 = builtinRules(p.run().col);
+  assert.ok(!rules2.includes('SC-L1-90'));
+  assert.ok(rules2.includes('AU-L1-90') && rules2.includes('SB-L1-90'));
+  assert.equal(p.run().axes.spec_clarity.level, 0, '내장 Plan이 빠지면 사용자 근거 없는 명세 축은 0이다');
+});
+
 // 합성 근거로 결합 규칙만 확인한다(근거 개수가 아니라 서로 다른 보완 사실의 결합).
 const ev = (id, axis, rule, tags = {}) => ({ id, componentId: tags.componentId ?? `c_${id}`, primaryAxis: axis, ruleIds: [rule], void: null, levelCap: tags.cap ?? null, _tags: { origin: 'project_shared', ...tags } });
 // computeAxes는 결합 규칙 ID를 근거에 기록하므로 호출마다 근거를 복제한다.
