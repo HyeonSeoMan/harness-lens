@@ -54,7 +54,7 @@ function weightedUnits(model, bucket) {
 var unitsToWeighted = (units) => units / REF_INPUT;
 
 // src/constants.mjs
-var ENGINE_VERSION = "0.8.3";
+var ENGINE_VERSION = "0.8.4";
 var VALIDATOR_VERSION = "0.5.0";
 var SCHEMA_VERSION = "0.1";
 var RUBRIC_VERSION = "0.7.3";
@@ -2436,7 +2436,7 @@ function reportClient() {
     }).map(reasonText);
     return (a.maturity.state === "measured" ? "실측 대역 범위 " : "가능 범위 ") + a.range.min + "–" + a.range.max + (reasons.length ? " (" + reasons.join(", ") + ")" : "");
   }
-  function deltaText(me) {
+  function measuredContextText(me) {
     if (me.predictedLevel === null) return "";
     return " · 구조 수준 " + me.predictedLevel + " / 실측 대역 " + me.band + "(다른 척도라 차이를 계산하지 않음)";
   }
@@ -2640,7 +2640,7 @@ function reportClient() {
     return g;
   }
   var legend = el("ul", { class: "legend" }, [
-    el("li", null, [legendIcon("pred"), "구조 수준(구성 기반 예측, 모든 축): 점선, 빈 원. 실측 축에서는 직전 예측이라 흐리게"]),
+    el("li", null, [legendIcon("pred"), "구조 수준(구성 기반 예측, 모든 축): 점선, 빈 원. 실측 축에서는 같은 현재 구성에서 계산한 값이라 흐리게"]),
     measuredCount ? el("li", null, [legendIcon("meas"), "실측 대역(세션 지표, 구조 수준과 다른 척도): 채운 점. 이웃 축도 실측일 때만 실선으로 잇습니다"]) : null,
     showPrev ? el("li", null, [legendIcon("prev"), "이전 스냅샷 " + cmp.previousSnapshotId + " 구조 수준: 점 무늬 선, 네모"]) : null,
     el("li", null, [legendIcon("band"), "가능 범위: 예측 축은 수집 범위 밖·미확인 출처가 바꿀 수 있는 구조 수준, 실측 축은 실측 대역이 있을 수 있는 구간(표본이 쌓일수록 좁아짐)"]),
@@ -2655,7 +2655,7 @@ function reportClient() {
       var me = a.measured;
       mt = "실측 대역 " + me.band + " (" + me.bandRuleId + ", 휴리스틱) · " + me.metrics.map(function(x) {
         return (METRIC[x.metricId] || x.metricId) + " " + metricValue(x);
-      }).join(", ") + " · 표본 " + unitName + num(me.sampleSize) + "회" + deltaText(me);
+      }).join(", ") + " · 표본 " + unitName + num(me.sampleSize) + "회" + measuredContextText(me);
     } else if (m.current === null) mt = "실측까지: " + unitName + m.requirement.required + "회 · " + (BLOCKED[m.blockedReason] || m.blockedReason);
     else mt = "실측 표본: " + unitName + num(m.current) + " / " + num(m.requirement.required) + "회 · " + Math.round(m.progress * 100) + "% (기준은 휴리스틱) · " + (BLOCKED[m.blockedReason] || m.blockedReason);
     var d = prevLevel[a.axis];
@@ -5354,7 +5354,6 @@ function computeMaturity(axes, sessions, info = {}) {
       heuristic: true,
       metrics: used.map((x) => ({ metricId: x.metricId, value: x.value, unit: x.unit })),
       predictedLevel: a.level,
-      deltaFromPredicted: a.level === null ? null : band - a.level,
       sampleSize: current
     };
     const narrow = current >= 2 * m.required;
@@ -6065,8 +6064,8 @@ function runSemanticChecks(doc) {
         if (m.state === "measured" && m.current < m.requirement.required) maturity.push(`${a.axis} 상태와 진행도 불일치`);
         if (m.state === "predicted" && m.current >= m.requirement.required && !m.blockedReason) maturity.push(`${a.axis} 상태와 진행도 불일치`);
       }
-      if (a.measured && a.measured.predictedLevel !== null && a.measured.deltaFromPredicted !== a.measured.band - a.measured.predictedLevel) {
-        maturity.push(`${a.axis} deltaFromPredicted 계산 불일치`);
+      if (a.measured && a.measured.predictedLevel !== a.level) {
+        maturity.push(`${a.axis} 현재 구성의 구조 수준 불일치`);
       }
     }
     record("V-RANGE", range);

@@ -189,7 +189,6 @@ export function computeMaturity(axes, sessions, info = {}) {
       heuristic: true,
       metrics: used.map((x) => ({ metricId: x.metricId, value: x.value, unit: x.unit })),
       predictedLevel: a.level,
-      deltaFromPredicted: a.level === null ? null : band - a.level,
       sampleSize: current,
     };
     // 실측 범위: 표본이 요구량의 2배 미만이면 band ± 1(§1.8).

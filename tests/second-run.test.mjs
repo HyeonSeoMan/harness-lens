@@ -269,3 +269,27 @@ test('N8: 도구 없는 19세션은 사용량에 남고 작업 표본은 9세션
   }
   assert.equal(axes.find((x) => x.axis === 'context_efficiency').maturity.current, 28, '컨텍스트 세션 표본은 유지');
 });
+
+test("CLI diff: 레거시 차이 필드가 있는 스냅샷과 0.8.4 문서를 구조 수준끼리 비교하고 원본을 보존한다", (t) => {
+  const p = makeProject("harness-before");
+  t.after(p.cleanup);
+  const prev = example(), cur = example();
+  prev.meta.engineInfo.version = "0.8.3";
+  cur.meta.engineInfo.version = "0.8.4";
+  prev.meta.snapshotId = "20261127T090000Z-aaaaaaaa";
+  cur.meta.snapshotId = "20261128T090000Z-bbbbbbbb";
+  for (const a of prev.engine.axes) if (a.measured) a.measured.deltaFromPredicted = 3;
+  const originals = [prev, cur].map((doc) => {
+    const file = path.join(p.out, "snapshots", doc.meta.snapshotId, "analysis.json");
+    mkdirSync(path.dirname(file), { recursive: true });
+    const bytes = JSON.stringify(doc);
+    writeFileSync(file, bytes);
+    return [file, bytes];
+  });
+  const result = engine(["diff", "--project", p.project, "--out", p.out, "--from", prev.meta.snapshotId, "--to", cur.meta.snapshotId, "--json"]);
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(result.json.comparison, diffAnalyses(prev, cur));
+  assert.ok(result.json.comparison.axisDeltas.every((a) => a.comparable && a.previousLevel === a.currentLevel));
+  assert.doesNotMatch(result.stdout, /deltaFromPredicted/);
+  for (const [file, bytes] of originals) assert.equal(readFileSync(file, "utf8"), bytes);
+});
