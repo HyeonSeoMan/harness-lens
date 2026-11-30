@@ -1,6 +1,6 @@
 # permissions.deny 규칙
 
-- 키: `permissions-deny` · what-if 항목: `permissions-deny` · 루브릭 0.7.2: SB-L3-53
+- 키: `permissions-deny` · what-if 항목: `permissions-deny` · 루브릭 0.7.4: SB-L3-53
 - 근거 수준: 공식 문서(official) · 확인일: 2026-11-30 · 발표일: 문서에 표시 없음
 
 ## 개념

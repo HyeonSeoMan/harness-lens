@@ -72,8 +72,11 @@ try {
     if (s.whatif) {
       const { result } = await send('Runtime.evaluate', {
         expression: `(() => {
-          const boxes = [document.querySelector('#wi-1'), document.querySelector('#wi-3')].filter(Boolean);
-          if (boxes.length !== 2) throw new Error('what-if 체크박스가 없습니다');
+          const boxes = [['review-subagent', '리뷰'], ['sandbox', 'sandbox']].map(([id, label]) => {
+            const box = document.querySelector('input[data-technique-id="' + id + '"]');
+            if (!box || !box.closest('label').textContent.toLowerCase().includes(label)) throw new Error('what-if 항목 불일치: ' + id);
+            return box;
+          });
           boxes.forEach(box => box.click());
           if (!document.querySelector('#whatif').textContent.includes('예측(구조 수준, 실측 아님)')) throw new Error('예측 고지 없음');
           return boxes.every(box => box.checked);

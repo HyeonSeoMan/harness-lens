@@ -27,7 +27,7 @@ test('Ruby·Go·확장자 없는 스크립트를 읽고 실제 표지만 인정�
     ['ruby gate.rb', 'gate.rb', '', 'exit(2)', '# exit 2 stop_hook_active test spec'],
     ['go run gate.go', 'gate.go', 'package main\n', 'os.Exit(2)', '// os.Exit(2) stop_hook_active test spec'],
     ['./gate', 'gate', '#!/bin/sh\n', 'exit 2', '# exit 2 stop_hook_active test spec'],
-    ['node gate', 'gate', '#!/usr/bin/env -S node --no-warnings\n', 'process.exit(2)', '// process.exit(2) stop_hook_active test spec'],
+    ['node ./gate', 'gate', '#!/usr/bin/env -S node --no-warnings\n', 'process.exit(2)', '// process.exit(2) stop_hook_active test spec'],
     ['./gate', 'gate', '#!/usr/bin/python3\n', 'sys.exit(2)', '# sys.exit(2) stop_hook_active test spec'],
     ['./gate', 'gate', '#!/usr/bin/env ruby\n', 'exit 2', '# exit 2 stop_hook_active test spec'],
   ]) {
@@ -82,4 +82,63 @@ test('인라인 평가를 스크립트 경로로 오인하지 않는다', () => 
   assert.equal(hookScriptPath('go vet ./...'), null);
   assert.equal(hookScriptPath('go run gate.go'), 'gate.go');
   assert.equal(hookScriptPath('sh gate.sh -c'), 'gate.sh');
+});
+
+for (const text of [
+  'bash -c "npm test || exit 2"',
+  "sh -c '[ -f x ] || exit 2'",
+  'bash -lc "npm test || exit 2"',
+  'test -f x || (echo no; exit 2)',
+  '(exit 2)',
+  '[ -f x ] || { echo no >&2; exit 2; }',
+  'case $x in a) exit 2;; esac',
+  'case $x in a) echo no;; b) exit 2;; esac',
+  'f(){ exit 2; }; f',
+  'function f() { exit 2; }; f',
+]) test(`복합 셸 종료 표지 복원: ${text}`, () => {
+  for (const [command, files] of [[text, {}], ['./gate.sh', { 'gate.sh': text }]]) {
+    assert.equal(scan(command, files).attributes.blockingMarker, true, command);
+  }
+});
+
+test('재분해한 셸 인자의 표시 문자열과 heredoc 본문은 해석하지 않는다', () => {
+  for (const text of [
+    `bash -c "some-command 'exit 2'"`,
+    `sh -lc 'echo "exit 2"'`,
+    'echo "(exit 2)"',
+    'some-command "a) exit 2"',
+    'cat <<EOF\nexit 2\nEOF',
+    'bash <<EOF\nexit 2\nEOF',
+  ]) assert.equal(scan(text).attributes.blockingMarker, false, text);
+});
+
+test('인터프리터 옵션 값과 비경로 토큰은 Hook 스크립트가 아니다', () => {
+  for (const command of [
+    'bash -lc "npm test || exit 2"', 'sh -ec "exit 2"',
+    'python -m mypkg.gate', 'python3 -Im mypkg.gate',
+    'python gate', 'node gate', 'bash gate',
+  ]) {
+    assert.equal(hookScriptPath(command), null, command);
+    assert.equal(scan(command).attributes.scriptExists, null, command);
+    assert.equal(scan(command).evidence.some((e) => e.levelCap?.ruleId === 'COM-02'), false, command);
+  }
+  for (const command of [
+    'node -r ./x.js gate.mjs', 'node --require ./x.js gate.mjs',
+    'node --require=./x.js gate.mjs', 'node -r./x.js gate.mjs',
+    'node --import ./x.js gate.mjs',
+  ]) {
+    assert.equal(hookScriptPath(command), 'gate.mjs', command);
+    const a = scan(command, { 'x.js': 'process.exit(2)', 'gate.mjs': 'console.log("ok")' }).attributes;
+    assert.equal(a.scriptExists, true, command);
+    assert.equal(a.blockingMarker, false, command);
+  }
+  assert.equal(hookScriptPath('python3 -W ignore -X dev ./gate.py'), './gate.py');
+  assert.equal(hookScriptPath('sh -- ./gate'), './gate');
+});
+
+test('Ruby 문자·정규식 리터럴의 # 뒤 실제 종료 호출은 현재 렉서의 미탐 한계다', () => {
+  for (const text of ['hint = ?#; exit 2', 'ARGV[0] =~ /#/; exit 2']) {
+    // Ruby 전체 문법을 파싱하지 않으므로 # 이후가 주석으로 지워진다(루브릭 §1.7).
+    assert.equal(scan('ruby gate.rb', { 'gate.rb': text }).attributes.blockingMarker, false, text);
+  }
 });

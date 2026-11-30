@@ -3,7 +3,7 @@
 - 대상: MVP 1 결정론적 엔진 `skills/harness-analyze/scripts/harness-lens.mjs`(소스 `engine/`)
 - 관련: PRD v0.3 §5, FR-02~FR-11, §6.1, §9, §11, §11.1, §14.1 / `docs/research/01~03`
 - 데이터 계약: `skills/harness-analyze/schemas/analysis.schema.json` (schemaVersion `0.1`)
-- 수준 규칙: `skills/harness-analyze/references/evaluation-rubric.md` (rubricVersion `0.7.3`, 구조 수준 0~5). `rubricVersion`은 `주.부` 또는 `주.부.패치` 문자열이며(0.7.1부터 패치 자리 사용), 비교·가드는 문자열 전체가 같은지만 본다
+- 수준 규칙: `skills/harness-analyze/references/evaluation-rubric.md` (rubricVersion `0.7.4`, 구조 수준 0~5). `rubricVersion`은 `주.부` 또는 `주.부.패치` 문자열이며(0.7.1부터 패치 자리 사용), 비교·가드는 문자열 전체가 같은지만 본다
 - LLM 절차: `skills/harness-analyze/references/analysis-protocol.md`
 
 ## 1. 원칙
@@ -246,6 +246,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 - 0.6 → 0.7은 척도 자체가 0~3에서 0~5로 바뀌고 내장 근거가 더해지므로 같은 구성이어도 거의 모든 축 수치가 달라진다. 모든 축이 `rubric_version_changed`로 비교 불가다.
 - 0.7 → 0.7.1(엔진 0.7.1)도 패치 자리만 다르지만 다른 버전이다. `comparability: limited`, 모든 축 `comparable: false`, `reason: "rubric_version_changed"`다. 0.7.1은 JS·TS·Python Hook 스크립트의 주석·문자열 리터럴 속 종료 호출 표지와 스크립트 주석 속 `stop_hook_active`를 근거에서 뺀다(루브릭 §1.7, §4.1). 대부분 구성은 수치가 같고, 그런 주석·문자열이 있던 구성만 SB·VG·SC·CE(PreToolUse 차단 귀속)·ES가 낮아질 수 있다. 이 차이는 구성 변경이 아니며 수집 대상·`contentHash` 입력은 같아 `collectorVersions`(hook 3)는 그대로이고 구성 변경 목록에는 나오지 않는다.
 - 엔진 0.7.0으로 `prepare`한 run은 0.7.1로 `finalize`하지 못한다(V-VERSION, 종료 코드 31). `prepare`부터 다시 실행한다.
+- 엔진 0.8.4·루브릭 0.7.4는 셸 인라인·복합 명령의 차단 표지 회귀와 인터프리터 옵션 값·비경로 토큰의 스크립트 오인을 정정한다. 0.7.3과 모든 축은 `rubric_version_changed`이며 수집기 hook은 5다. 이전 엔진으로 prepare한 run은 0.8.4로 finalize하지 못한다(V-VERSION).
 - 엔진 0.8.3은 목적 전송 동의·원문 인용 검증·거절 라벨을 정정한다. 루브릭은 0.7.3으로 유지하며 축 비교 가능성은 바뀌지 않는다. 0.8.2로 prepare한 run은 0.8.3으로 finalize하지 못한다(V-VERSION).
 - 엔진 0.8.0(목적 프로필, §4.11)은 루브릭·스키마 버전이 같아 0.7.1 스냅샷과의 비교를 제한하지 않는다. `meta.purposeRef`는 선택 필드라 이전 스냅샷도 그대로 읽는다. 0.7.1로 `prepare`한 run은 0.8.0으로 `finalize`하지 못한다(V-VERSION).
 - 0.7.2 → 0.7.3(엔진 0.8.2)는 Hook 언어·셸 종료 표지·주석 근거 판정 정정으로 모든 축 `rubric_version_changed`다. Ruby·Go·확장자 없는 shebang 파일을 읽으므로 수집기 hook은 4다. 대상 파일은 실행하지 않으며 주석이나 인자 문자열만 있던 구성의 하락은 구성 악화가 아니다.
@@ -316,7 +317,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
   {
     "ok": true,
     "catalogVersion": "0.1",
-    "rubricVersion": "0.7.3",
+    "rubricVersion": "0.7.4",
     "applied": { "add": ["stop-verify-hook"], "remove": ["c_aee46b686f6d"] },
     "combined": {
       "axes": [{ "axis": "verification_gate_strength", "current": { "level": 4, "levelStatus": "assessed", "ruleId": "VG-L4-52" }, "virtual": { "level": 4, "levelStatus": "assessed", "ruleId": "VG-L4-51", "capRuleIds": [], "combination": false }, "changed": true }],
@@ -334,7 +335,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 
 #### 4.10.1 기술 카탈로그
 
-`engine/src/technique-catalog.mjs`(`catalogVersion` 0.1, `rubricVersion` 0.7.3. 0.7.1·0.7.2·0.7.3은 판정 정정이라 기술 목록·가상 근거는 같고 `catalogVersion`도 유지). 메인테이너가 공식 문서(code.claude.com/docs) 근거로만 관리하고 루브릭 버전과 함께 버전을 올린다. 카탈로그의 `rubricVersion`이 엔진과 다르거나, 규칙 ID가 루브릭에 없거나, 결합·내장 규칙을 쓰거나, 공개 태그 밖의 태그를 쓰면 테스트가 실패한다.
+`engine/src/technique-catalog.mjs`(`catalogVersion` 0.1, `rubricVersion` 0.7.4. 0.7.1·0.7.2·0.7.3·0.7.4는 판정 정정이라 기술 목록·가상 근거는 같고 `catalogVersion`도 유지). 메인테이너가 공식 문서(code.claude.com/docs) 근거로만 관리하고 루브릭 버전과 함께 버전을 올린다. 카탈로그의 `rubricVersion`이 엔진과 다르거나, 규칙 ID가 루브릭에 없거나, 결합·내장 규칙을 쓰거나, 공개 태그 밖의 태그를 쓰면 테스트가 실패한다.
 
 | ID | 체크박스 | 가상 근거(수준) | 함께 맞을 수 있는 트리거·결합 |
 |---|---|---|---|
@@ -400,6 +401,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 - 입력: `purpose/draft.json`(LLM이 쓴 초안, 이 절차의 유일한 LLM 쓰기 대상), 선택 `--confirm`, `--now`.
 - 처리: 형식 검증(P-*). `--confirm`이 없으면 검증만 하고 아무것도 쓰지 않는다. `--confirm`이면 근거마다 `rangeHash`를 계산하고 `status: "confirmed"`, `confirmedAt`(=`--now`), `confirmation: "chat_approval_recorded_by_agent"`를 붙여 항목을 고정 순서로 `purpose/profile.json`에 쓴다. 기존 `profile.json`은 지우지 않고 `purpose/history/<이전 confirmedAt 압축형>-<해시 앞 8자>.json`으로 옮긴다. 쓰기 중에는 결과 디렉터리 잠금을 잡는다.
 - 엔진은 채팅 승인이 실제로 있었는지 검증할 수 없다. 리포트는 확정 방식을 "채팅 승인(에이전트 기록)"으로 밝히고, 사용자가 파일을 직접 고친 경우와 구분하지 않는다.
+- 추정 항목의 사용자 명시 채택은 프로토콜로만 강제하며, 엔진은 `inferred` + `accepted`가 실제 사용자 명시 채택인지 구분할 수 없다.
 - `rangeHash`: 그 줄 범위만 정규화(CRLF → LF, BOM 제거, 줄 끝 공백·탭 제거)해 줄바꿈으로 이은 sha256(`sha256:<hex>`). 내용은 출력·저장하지 않는다.
 - 검사
 

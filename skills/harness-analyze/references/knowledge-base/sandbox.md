@@ -1,6 +1,6 @@
 # sandbox 켜기
 
-- 키: `sandbox` · what-if 항목: `sandbox` · 루브릭 0.7.2: SB-L4-51
+- 키: `sandbox` · what-if 항목: `sandbox` · 루브릭 0.7.4: SB-L4-51
 - 근거 수준: 공식 문서(official) · 확인일: 2026-11-30 · 발표일: 문서에 표시 없음
 
 ## 개념

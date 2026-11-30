@@ -21,8 +21,12 @@ test('정적 HTML에 8축 표·요약과 별도 구조 수준·실측 대역·�
   assert.match(table, /구조 수준을 평가한 축 8개, 판단 불가 축 0개/);
   assert.match(table, /<th scope="col">구조 수준 \(0~5\)<\/th><th scope="col">실측 대역 \(0~3\)<\/th>/);
   assert.equal(rows(html).length, 8);
-  a.engine.axes.forEach((axis, i) => assert.deepEqual(rows(html)[i].slice(1), [String(axis.level),
-    axis.maturity.state === 'measured' ? String(axis.measured.band) : '실측 없음', String(axis.source.evidenceIds.length)]));
+  a.engine.axes.forEach((axis, i) => {
+    assert.equal(rows(html)[i][1], String(axis.level));
+    assert.equal(rows(html)[i][3], String(axis.source.evidenceIds.length));
+    if (axis.maturity.state === 'measured') assert.equal(rows(html)[i][2], String(axis.measured.band));
+    else assert.match(rows(html)[i][2], /^실측 없음/);
+  });
   assert.doesNotMatch(table, /목적 상태 표지/);
   assert.match(table, /종합 점수나 순위가 아닙니다/);
 });
@@ -74,4 +78,19 @@ test('목적 표지의 HTML 특수문자를 이스케이프한다', () => {
   const table = summary(renderReport(a, { purpose: p }));
   assert.match(table, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.doesNotMatch(table, /<img/);
+});
+
+test('정적 실측 열과 목적 상태 표지에 실측 불가 사유를 표시하고 이스케이프한다', () => {
+  const a = example();
+  const throughput = a.engine.axes.find((axis) => axis.axis === 'throughput');
+  throughput.maturity = { state: 'predicted', blockedReason: 'insufficient_samples' };
+  const p = purpose(a);
+  const table = rows(renderReport(a, { purpose: p }));
+  assert.equal(table[3][2], '실측 없음: 표본 부족');
+  assert.match(table[3][4], /실측 없음: 표본 부족/);
+  assert.match(summary(renderReport(a)), /CI·PR 실행 결과 필요/);
+  throughput.maturity.blockedReason = '<script>bad</script>';
+  const escaped = summary(renderReport(a, { purpose: purpose(a) }));
+  assert.match(escaped, /실측 없음: &lt;script&gt;bad&lt;\/script&gt;/);
+  assert.doesNotMatch(escaped, /<script>/);
 });

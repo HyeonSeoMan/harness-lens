@@ -656,6 +656,7 @@ export function reportClient() {
     var boxes = [];
     function checkbox(i, labelChildren, extra) {
       var box = el('input', { type: 'checkbox', id: 'wi-' + i });
+      if (wi.items[i][0] === 'add') box.setAttribute('data-technique-id', wi.items[i][1]);
       box.addEventListener('change', function () { checked[i] = !!box.checked; update(); });
       boxes.push(box);
       return el('li', null, [el('label', { for: 'wi-' + i }, [box, ' '].concat(labelChildren)), extra || null]);

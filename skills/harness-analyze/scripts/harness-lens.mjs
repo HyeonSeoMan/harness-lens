@@ -54,15 +54,15 @@ function weightedUnits(model, bucket) {
 var unitsToWeighted = (units) => units / REF_INPUT;
 
 // src/constants.mjs
-var ENGINE_VERSION = "0.8.3";
+var ENGINE_VERSION = "0.8.4";
 var VALIDATOR_VERSION = "0.5.0";
 var SCHEMA_VERSION = "0.1";
-var RUBRIC_VERSION = "0.7.3";
+var RUBRIC_VERSION = "0.7.4";
 var SESSION_PARSER_VERSION = "6";
 var COLLECTOR_VERSIONS = {
   instructions: "1",
   settings: "1",
-  hook: "4",
+  hook: "5",
   skill: "1",
   agent: "1",
   mcp_server: "1",
@@ -933,26 +933,49 @@ function shellWithoutComments(text) {
   }
   return out;
 }
-function shellBlockMarker(text) {
-  return shellCommands(text).some(([, cmd]) => /^(?:exec\s+)?exit\s+2(?:\s|$)/.test(cmd)) || hasCodeBlockMarker({ code: shellWithoutComments(text), syntax: "" });
+function shellBlockMarker(text, depth = 0) {
+  return shellCommands(text).some(([, command]) => {
+    var _a;
+    let cmd = command;
+    let previous;
+    do {
+      previous = cmd;
+      cmd = cmd.replace(/^case\s+.+?\s+in\s+/, "").replace(/^(?:function\s+)?[\w-]+\s*\(\s*\)\s*/, "").replace(/^[^\s()]+\)\s*/, "").replace(/^[({]\s*/, "").replace(/^(?:(?:then|do|else)\s+|!\s*)+/, "");
+    } while (cmd !== previous);
+    if (/^(?:exec\s+)?exit\s+2(?:\s|[)}]|$)/.test(cmd)) return true;
+    const tokens = splitCommand(cmd, true);
+    let i = tokens[0] === "exec" ? 1 : 0;
+    if (!/^(?:bash|sh|zsh)$/.test(path2.basename(tokens[i++] ?? ""))) return false;
+    while ((_a = tokens[i]) == null ? void 0 : _a.startsWith("-")) {
+      const flag = tokens[i++];
+      if (/^-[a-z]*c[a-z]*$|^--command$/.test(flag)) {
+        return depth < 8 && shellBlockMarker(tokens[i] ?? "", depth + 1);
+      }
+    }
+    return false;
+  }) || hasCodeBlockMarker({ code: shellWithoutComments(text), syntax: "" });
 }
 function hookScriptPath(command) {
   const tokens = splitCommand(command).filter((t) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t));
   let i = 0;
   const interpreter = tokens[0] && INTERPRETERS.has(path2.basename(tokens[0]));
   const shell = /^(?:bash|sh|zsh)$/.test(path2.basename(tokens[0] ?? ""));
+  const name = path2.basename(tokens[0] ?? "");
   if (path2.basename(tokens[0] ?? "") === "go" && tokens[1] !== "run") return null;
   if (interpreter) {
     i = path2.basename(tokens[0]) === "go" ? 2 : 1;
     while (tokens[i] && tokens[i].startsWith("-")) {
-      if ((shell ? /^(?:-c|--command)$/ : /^(?:-[ce]|--eval)$/).test(tokens[i])) return null;
-      i++;
+      const flag = tokens[i++];
+      if (flag === "--") break;
+      if ((shell ? /^-[a-z]*c[a-z]*$|^--command(?:=|$)/ : /^(?:-[ce]|--eval)(?:=|$)/).test(flag)) return null;
+      if (/^python3?$/.test(name) && /^-[bBdEiIOPqRsSuvVx]*m/.test(flag)) return null;
+      if (name === "node" && /^(?:-r|--require|--import|--loader)$/.test(flag) || /^python3?$/.test(name) && /^(?:-W|-X)$/.test(flag) || shell && /^(?:-o|\+o|--rcfile|--init-file)$/.test(flag)) i++;
     }
   }
   const raw = tokens[i];
   if (!raw) return null;
   const sub = raw.replace(/\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR/g, ".").replace(/\$\{CLAUDE_PLUGIN_ROOT\}|\$CLAUDE_PLUGIN_ROOT/g, ".");
-  if (!interpreter && !sub.includes("/") && !/\.(sh|bash|zsh|js|mjs|cjs|ts|py|rb|go)$/.test(sub)) return null;
+  if (!sub.includes("/") && !/\.(sh|bash|zsh|js|mjs|cjs|ts|py|rb|go)$/.test(sub)) return null;
   return sub;
 }
 var MAX_HOOK_IMPORTS = 16;
@@ -3071,6 +3094,7 @@ function reportClient() {
       return "끄기: " + (c ? (KIND[c.kind] || c.kind) + " " + c.name : it[1]);
     }, checkbox = function(i, labelChildren, extra) {
       var box = el("input", { type: "checkbox", id: "wi-" + i });
+      if (wi.items[i][0] === "add") box.setAttribute("data-technique-id", wi.items[i][1]);
       box.addEventListener("change", function() {
         checked[i] = !!box.checked;
         update();
@@ -5452,7 +5476,7 @@ var CE = "cost_efficiency";
 var SB = "safety_boundary";
 var TECHNIQUE_CATALOG = {
   catalogVersion: "0.1",
-  rubricVersion: "0.7.3",
+  rubricVersion: "0.7.4",
   checkedAt: "2026-11-30",
   techniques: [
     {
@@ -5798,6 +5822,21 @@ var AXIS_NAME = {
   safety_boundary: "안전 경계"
 };
 var PURPOSE_NAME = { speed: "속도", reliability: "신뢰성", spec_fidelity: "요구사항 충실도", cost: "비용", autonomy: "자율성", safety: "안전" };
+var BLOCKED_REASON = {
+  needs_ci_pr_results: "CI·PR 실행 결과 필요(설정 수집과 별개)",
+  needs_ci_pr_data: "CI·PR 데이터 필요(아직 수집하지 않음)",
+  session_format_unconfirmed: "세션 기록 형식 미확인",
+  band_metric_undefined: "대역 지표 미정(캐시 적중률은 참고 지표)",
+  sessions_disabled: "세션 집계 꺼짐",
+  no_session_logs: "세션 기록 없음",
+  session_format_unsupported: "세션 기록 형식 미지원",
+  session_aggregation_failed: "세션 집계 오류",
+  insufficient_samples: "표본 부족",
+  metric_unavailable: "대역 지표 없음",
+  no_attributed_sessions: "귀속된 세션 없음",
+  session_lines_skipped: "해석 못 한 줄이 많음"
+};
+var unmeasuredStatus = (reason) => reason ? `실측 없음: ${BLOCKED_REASON[reason] || reason}` : "실측 없음";
 function staticPurposeStatus(purpose, axis) {
   if (purpose.missing) return "목적 프로필 없음";
   if (!purpose.markers.available) return "연결표·루브릭 버전이 달라 다시 확인 필요";
@@ -5808,7 +5847,7 @@ function staticPurposeStatus(purpose, axis) {
       if (m.kind === "strong_config_on_tradeoff") return `감수 가능 축에 강제 구성 있음(수준 ${m.level})`;
       if (m.kind === "tension_matched") return `긴장 트리거 ${m.tensionId} 맞음`;
       if (m.kind === "synergy_matched") return `시너지 트리거 ${m.tensionId} 맞음`;
-      return m.state === "measured" ? `실측 대역 ${m.band}` : "실측 없음";
+      return m.state === "measured" ? `실측 대역 ${m.band}` : unmeasuredStatus(m.blockedReason);
     });
     return `${PURPOSE_NAME[it.id]}(${it.stance === "prioritized" ? "중시" : "감수 가능"}): ${markers.join(" · ")}`;
   }));
@@ -5817,7 +5856,7 @@ function staticPurposeStatus(purpose, axis) {
 function staticAxisSummary(analysis, purpose) {
   const axes = analysis.engine.axes;
   const assessed = axes.filter((a) => a.levelStatus === "assessed" && a.level !== null).length;
-  const rows = axes.map((a) => `<tr><th scope="row">${escapeHtml(AXIS_NAME[a.axis])}</th><td>${a.levelStatus === "assessed" && a.level !== null ? escapeHtml(a.level) : "판단 불가"}</td><td>${a.maturity.state === "measured" && a.measured ? escapeHtml(a.measured.band) : "실측 없음"}</td><td>${a.source.evidenceIds.length}</td>${purpose ? `<td>${escapeHtml(staticPurposeStatus(purpose, a.axis))}</td>` : ""}</tr>`).join("\n");
+  const rows = axes.map((a) => `<tr><th scope="row">${escapeHtml(AXIS_NAME[a.axis])}</th><td>${a.levelStatus === "assessed" && a.level !== null ? escapeHtml(a.level) : "판단 불가"}</td><td>${a.maturity.state === "measured" && a.measured ? escapeHtml(a.measured.band) : escapeHtml(unmeasuredStatus(a.maturity.blockedReason))}</td><td>${a.source.evidenceIds.length}</td>${purpose ? `<td>${escapeHtml(staticPurposeStatus(purpose, a.axis))}</td>` : ""}</tr>`).join("\n");
   return `<section id="static-axis-summary" aria-labelledby="static-axis-title">
 <h1 id="static-axis-title">축별 정적 요약</h1>
 <p>구조 수준을 평가한 축 ${assessed}개, 판단 불가 축 ${axes.length - assessed}개입니다. 구조 수준(0~5)과 실측 대역(0~3)은 다른 척도이며, 종합 점수나 순위가 아닙니다.</p>

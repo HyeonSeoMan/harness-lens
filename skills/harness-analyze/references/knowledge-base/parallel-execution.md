@@ -1,6 +1,6 @@
 # Subagent 병렬 실행
 
-- 키: `parallel-execution` · what-if 항목: 없음 · 루브릭 0.7.2: TP-L3-51, TP-L3-52, TP-L4-70, TP-L5-70
+- 키: `parallel-execution` · what-if 항목: 없음 · 루브릭 0.7.4: TP-L3-51, TP-L3-52, TP-L4-70, TP-L5-70
 - 근거 수준: 공식 문서(official) · 확인일: 2026-11-30 · 발표일: 문서에 표시 없음
 
 ## 개념
