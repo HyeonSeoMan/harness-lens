@@ -137,6 +137,14 @@ export function reportClient() {
   function fold(title, count, unit) { return el('summary', null, title + ' (' + count + unit + ')'); }
   var compById = {};
   eng.inventory.components.forEach(function (c) { compById[c.id] = c; });
+  // 해석 문장 속 구성 요소 ID(c_ + 12자리 해시)는 종류·이름 라벨로 보이고, 원래 ID는 title과 뒤의 code로 남겨 복사할 수 있게 한다.
+  function withComponentNames(text) {
+    return text.split(/\b(c_[0-9a-f]{12})\b/).map(function (part, i) {
+      var c = i % 2 ? compById[part] : null;
+      if (!c) return part;
+      return el('span', { class: 'cref', title: part }, [(KIND[c.kind] || c.kind) + ' ' + c.name + ' ', el('code', { class: 'cid' }, part)]);
+    });
+  }
   function isBuiltin(e) { var c = compById[e.componentId]; return !!c && c.origin === 'builtin'; }
   // 수준을 정한 규칙의 근거가 모두 내장이면 그 축은 사용자 구성 없이 내장 기능만으로 정해졌다.
   function builtinOnly(a) {
@@ -608,7 +616,7 @@ export function reportClient() {
   // ---------- 한계 ----------
   var lSec = section('한계와 미확인 영역', 'limitations');
   var lims = eng.limitations.map(function (l) { return l.message; }).concat(interp.limitations);
-  lSec.appendChild(el('ul', { class: 'tight' }, lims.map(function (l) { return el('li', null, l); })));
+  lSec.appendChild(el('ul', { class: 'tight' }, lims.map(function (l) { return el('li', null, withComponentNames(l)); })));
   var notRead = eng.inventory.sources.filter(function (x) { return x.status !== 'read' && x.status !== 'absent'; });
   if (notRead.length) {
     lSec.appendChild(el('h3', null, '읽지 않았거나 읽지 못한 출처'));

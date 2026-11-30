@@ -2358,6 +2358,13 @@ function reportClient() {
   eng.inventory.components.forEach(function(c) {
     compById[c.id] = c;
   });
+  function withComponentNames(text) {
+    return text.split(/\b(c_[0-9a-f]{12})\b/).map(function(part, i) {
+      var c = i % 2 ? compById[part] : null;
+      if (!c) return part;
+      return el("span", { class: "cref", title: part }, [(KIND[c.kind] || c.kind) + " " + c.name + " ", el("code", { class: "cid" }, part)]);
+    });
+  }
   function isBuiltin(e) {
     var c = compById[e.componentId];
     return !!c && c.origin === "builtin";
@@ -2950,7 +2957,7 @@ function reportClient() {
     return l.message;
   }).concat(interp.limitations);
   lSec.appendChild(el("ul", { class: "tight" }, lims.map(function(l) {
-    return el("li", null, l);
+    return el("li", null, withComponentNames(l));
   })));
   var notRead = eng.inventory.sources.filter(function(x) {
     return x.status !== "read" && x.status !== "absent";
@@ -3056,6 +3063,7 @@ th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 th { color: var(--muted); font-weight: 600; }
 .tablewrap { overflow-x: auto; }
 code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--code-bg); padding: 1px 4px; border-radius: 3px; word-break: break-all; }
+.cref .cid { font-size: 11px; color: var(--muted); }
 .tag { display: inline-block; font-size: 12px; padding: 0 6px; border: 1px solid var(--line); border-radius: 10px; margin-right: 4px; }
 .tag.builtin { border-style: dashed; color: var(--muted); }
 .chg-added { color: var(--added); font-weight: 700; }
