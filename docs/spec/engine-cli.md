@@ -269,6 +269,78 @@ finalize = validate → snapshot → render
   }
   ```
 
+### 4.10 `whatif` (사용자·CI가 호출, PRD FR-07(c))
+
+- 목적: 가상 구성(기술 묶음 켜기·현재 구성 요소 끄기)에 공개 루브릭을 **정확히 다시 적용**한다. 성능·비용 예측이 아니다(구조 수준 재계산). 실제 효과는 구성을 적용하고 세션이 쌓인 뒤 다시 분석해 스냅샷 비교(§4.7)로 확인한다.
+- 3단 구분(오너 결정, 2026-11-30)
+
+  | 경로 | 하는 일 | 표기 |
+  |---|---|---|
+  | 브라우저 리포트 | `prepare`가 미리 계산한 조합표를 즉시 보인다. 표에 없는 조합은 이 명령을 안내한다 | "예측(구조 수준, 실측 아님)" |
+  | `whatif` | 고른 가상 구성 하나를 지금 프로젝트에 대해 정확히 재계산한다 | 같음 |
+  | 실제 효과 | 적용 후 세션이 쌓이면 재분석하고 이전 스냅샷과 비교한다 | 실측·변경 비교 |
+
+- 입력
+  - `--add <기술 ID>[,<기술 ID>…]`: 기술 카탈로그(아래) 항목을 켠다.
+  - `--remove <componentId>[,…]`: 현재 구성 요소를 끈다. 그 구성 요소의 근거 전체를 뺀다(근거는 축 하나에만 귀속되므로, 루브릭 §1.5·COM-06). 내장(`origin: builtin`), Harness Lens 자신, 근거가 없는 구성 요소는 끌 수 없다.
+  - `--list`: 켤 수 있는 기술 묶음(`present`: 현재 구성에 같은 규칙 근거가 이미 있음)과 끌 수 있는 구성 요소 목록만 낸다.
+  - 공통 옵션 `--project`, `--scope`, `--config-dir`, `--no-builtins`, `--json`.
+- 처리: `collect`(읽기 전용)로 근거를 모은 뒤, 축 계산 전 근거 복사본에서 끈 구성 요소의 근거를 빼고 카탈로그의 가상 근거를 더해 `computeAxes`·`computeTensions`를 다시 돌린다. 세션 기록을 읽지 않고, 결과 디렉터리를 만들거나 아무 파일도 쓰지 않는다.
+- 규칙
+  - 결합 규칙(`*-L5-70`, `TP-L4-70`, `ES-L4-54`)·상한(`CX-CAP-01`, `COM-12`)은 엔진이 계산한다. 결합 규칙이 수준을 정하면 `virtual.combination: true`다.
+  - 끈 구성 요소의 상시 로드 줄 수는 `CX-CAP-01` 계산에서 뺀다.
+  - 유효 설정이 `disableAllHooks`면 가상 Hook 근거도 COM-03으로 무력화한다. 내장 근거 제외 조건·설정 병합(COM-09)·Hook 무력화는 현재 구성 기준으로 유지한다(`notes.current_signals_kept`).
+  - 읽지 못한 출처가 있거나(COM-01) 현재 `levelStatus: unknown`인 축은 가상 수준도 `null`·`unknown`이다. 0으로 채우지 않는다.
+  - 실측 대역은 현재 구성 기준으로 고정이며 가상 구성으로 바꾸지 않는다.
+- stdout: `combined`(조합 전체의 결과), `singles`(항목이 둘 이상일 때 항목별 단독 결과, 같은 형식), `notes`. 축은 `current → virtual`(수준·규칙 ID)과 `changed`, 트리거는 `added`·`resolved`·`unchanged`, `removedOnly`는 끈 구성 요소에만 있던 근거(남은 근거·가상 근거가 같은 규칙을 주지 않는 것, 규칙 없는 근거 포함), `notApplicable`은 적용 대상이 없는 기술(예: Subagent가 없을 때 maxTurns)이다. 합계·평균·면적·순위는 만들지 않는다.
+
+  ```json
+  {
+    "ok": true,
+    "catalogVersion": "0.1",
+    "rubricVersion": "0.7",
+    "applied": { "add": ["stop-verify-hook"], "remove": ["c_aee46b686f6d"] },
+    "combined": {
+      "axes": [{ "axis": "verification_gate_strength", "current": { "level": 4, "levelStatus": "assessed", "ruleId": "VG-L4-52" }, "virtual": { "level": 4, "levelStatus": "assessed", "ruleId": "VG-L4-51", "capRuleIds": [], "combination": false }, "changed": true }],
+      "tensions": { "added": [], "resolved": [], "unchanged": ["T1", "S2"] },
+      "removedOnly": [],
+      "notApplicable": []
+    },
+    "singles": [{ "item": { "add": "stop-verify-hook" }, "axes": [], "tensions": {}, "removedOnly": [], "notApplicable": [] }],
+    "notes": [{ "code": "structural_prediction", "message": "예측(구조 수준, 실측 아님): …" }, { "code": "combination_not_sum", "message": "단독 합 ≠ 조합: …" }]
+  }
+  ```
+
+- `notes` 코드: `structural_prediction`, `combination_not_sum`(단독 합 ≠ 조합), `additive_bias`(구조 수준은 추가 방향으로 오르기 쉽다, 제거의 가치는 해소된 트리거·관리 부담으로 드러난다), `measured_bands_fixed`, `verify_after_apply`, `current_signals_kept`.
+- 종료 코드: 알 수 없는 기술 ID·끌 수 없는 componentId·`--add`/`--remove` 없음은 2.
+
+#### 4.10.1 기술 카탈로그
+
+`engine/src/technique-catalog.mjs`(`catalogVersion` 0.1, `rubricVersion` 0.7). 메인테이너가 공식 문서(code.claude.com/docs) 근거로만 관리하고 루브릭 버전과 함께 버전을 올린다. 카탈로그의 `rubricVersion`이 엔진과 다르거나, 규칙 ID가 루브릭에 없거나, 결합·내장 규칙을 쓰거나, 공개 태그 밖의 태그를 쓰면 테스트가 실패한다.
+
+| ID | 체크박스 | 가상 근거(수준) | 함께 맞을 수 있는 트리거·결합 |
+|---|---|---|---|
+| `stop-verify-hook` | 완료 차단 검증 Hook(재진입 방지 포함) | VG-L4-51(4) + ES-L4-52(4) | T1, S2, VG-L5-70(VG-L4-52와), ES-L5-70(ES-L4-51과) |
+| `review-subagent` | 리뷰 서브에이전트(maxTurns 없음) | VG-L3-51(3) | T2, T5 |
+| `permissions-deny` | permissions.deny 규칙 | SB-L3-53(3) | S3(allow 등 자율 근거가 있을 때), T3 해소 |
+| `sandbox` | sandbox 켜기 | SB-L4-51(4) | SB-L5-70(관리형 SB-L4-53과) |
+| `agents-max-turns` | 모든 Subagent에 maxTurns | 각 Subagent에 ES-L3-51(3). 2개 이상 모두면 ES-L4-54(4) | T5 해소, TP-L5-70 조건 |
+| `model-routing` | 작업별 모델 라우팅 | CE-L3-51(3) | CE-L5-70(CE-L4-52와) |
+
+- 귀속 확인: 같은 Stop Hook이 ES-L4-52 근거도 되는가? 된다. 루브릭 §1.4·§1.5에서 검증·차단 사실(VG-L4-51)과 스크립트의 재진입 방지 사실(ES-L4-52)은 서로 다른 근거 단위이고, 수집기도 같은 `componentId`에 family `hook`·`reentry` 근거를 따로 만든다. 근거 하나가 두 축에 쓰이지 않으므로 COM-06 위반이 아니다. 카탈로그 항목은 두 근거를 함께 준다.
+- 공개 태그(카탈로그가 쓸 수 있는 근거 태그): `agent`, `block`, `blockingStop`, `deny`, `event`, `hook`, `maxTurns`, `noMaxTurns`, `reentry`, `reviewerHaiku`, `role`, `scalarKey`, `verify`. 출력 JSON에는 태그를 싣지 않는다.
+- 항목마다 `assumptions`(가정이 다르면 결과가 다름)와 `sources`(URL·확인일·등급 `official`)를 둔다.
+
+#### 4.10.2 리포트 사전 계산 상한
+
+리포트(브라우저)는 재계산하지 않고 `prepare`가 만든 조합표를 조회만 한다. 항목 = 기술 묶음 6개 + 끌 수 있는 구성 요소 k개.
+
+- 단독 결과: 모든 항목(6 + k개)을 넣는다.
+- 다항목 조합: 상한 **128개**(`WHATIF_COMBINATION_LIMIT`). ① 기술 묶음끼리의 모든 조합(2개 이상, 57개)을 먼저 넣고, ② 남는 자리(71개)에 구성 요소가 하나 이상 낀 2개 조합을 항목 순서대로 채운다. 3개 이상이면서 구성 요소가 낀 조합은 넣지 않는다.
+- 표에 없는 조합은 리포트가 `whatif --add … --remove …` 명령을 안내한다. `coverage`에 상한·포함 수·구성 요소 2개 조합의 포함/전체 수를 남긴다.
+- 같은 결과는 한 번만 저장하고(결과 색인), 축 결과는 `[수준, 규칙 ID, 미확인, 결합, 상한 규칙]` 행으로 접는다. 조합표에는 `rubricVersion`·`catalogVersion`을 적고, 리포트의 루브릭 버전이나 현재 카탈로그 버전과 다르면 표시하지 않는다(`whatIfTableMismatch`).
+- 예산(PRD §11.1): LLM 토큰을 쓰지 않는다(압축 인벤토리에 넣지 않음). 구성 요소 40개 기준 계산 2초 미만, 조합표 64KB 미만을 테스트로 확인한다.
+
 ## 5. `.harness-lens/` 구조
 
 ```text
@@ -285,6 +357,7 @@ finalize = validate → snapshot → render
 │   ├── sessions.staging/       # 새 누적 상태. snapshot 성공 시 sessions/로 옮긴다
 │   ├── draft.json              # meta + engine
 │   ├── inventory.compact.json  # LLM 입력
+│   ├── whatif.json             # what-if 조합표(§4.10.2). LLM 입력이 아니다
 │   ├── interpretation.template.json
 │   ├── interpretation.json     # LLM 작성(유일한 LLM 쓰기 대상)
 │   ├── analysis.json           # validate 산출(valid|invalid)
@@ -294,6 +367,7 @@ finalize = validate → snapshot → render
 │   ├── index.json              # [{snapshotId, analyzedAt, configurationHash, schemaVersion, rubricVersion, scope}]
 │   └── <snapshotId>/
 │       ├── analysis.json       # 검증 통과본. 이후 바꾸지 않는다
+│       ├── whatif.json         # run의 what-if 조합표 사본(있을 때). 리포트가 읽는다
 │       └── report.html
 └── sessions/                   # 세션 집계 누적 저장(원문 없음). snapshot 성공 때만 교체한다
     ├── cursor.json             # 파서 버전, R 해시, 파일 경로 해시별 {세대, inode, size, mtimeMs, offset, 지문, 카운터}

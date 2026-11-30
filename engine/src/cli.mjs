@@ -24,10 +24,12 @@ import {
 import { compactUtc, compareCodeUnits, isoSeconds, sha256tag, stableStringify, truncate } from './util.mjs';
 import { draftHash, validateRun } from './validate.mjs';
 import { BUILTIN_CHECKED_AT } from './builtins.mjs';
+import { TECHNIQUE_CATALOG } from './technique-catalog.mjs';
+import { precomputeWhatIf, runWhatIf, whatIfBase, whatIfOptions } from './whatif.mjs';
 
-const FLAGS = new Set(['json', 'strict-budget', 'quiet', 'no-sessions', 'no-builtins', 'full-rescan', 'open', 'no-open']);
-const VALUED = new Set(['project', 'out', 'scope', 'config-dir', 'now', 'run', 'model', 'agent', 'from', 'to', 'snapshot']);
-const COMMANDS = ['check-runtime', 'collect', 'aggregate-sessions', 'prepare', 'validate', 'snapshot', 'diff', 'render', 'finalize'];
+const FLAGS = new Set(['json', 'strict-budget', 'quiet', 'no-sessions', 'no-builtins', 'full-rescan', 'open', 'no-open', 'list']);
+const VALUED = new Set(['project', 'out', 'scope', 'config-dir', 'now', 'run', 'model', 'agent', 'from', 'to', 'snapshot', 'add', 'remove']);
+const COMMANDS = ['check-runtime', 'collect', 'aggregate-sessions', 'prepare', 'validate', 'snapshot', 'diff', 'render', 'finalize', 'whatif'];
 const NODE_MESSAGE = 'Harness Lens 엔진에는 Node.js 20 이상이 필요합니다. https://nodejs.org 에서 설치한 뒤 다시 요청하세요.';
 
 export function parseArgs(argv) {
@@ -185,6 +187,8 @@ function configSinceMs(ctx, col) {
 function runCollect(ctx) {
   return ctx.time('collect', () => {
     const col = collect({ projectRoot: ctx.projectRoot, scope: ctx.scope, configDir: ctx.configDir, skillDir: skillDir(), builtins: !ctx.opts['no-builtins'] });
+    // what-if 재계산의 입력. computeAxes가 근거에 결합 규칙 ID를 덧붙이기 전에 복사한다.
+    const whatIf = whatIfBase(col, { scope: ctx.scope });
     const axes = computeAxes(col, { scope: ctx.scope });
     const tensionCandidates = computeTensions(col, axes);
     const kbKeys = knowledgeBaseKeys(col);
@@ -203,7 +207,7 @@ function runCollect(ctx) {
     };
     const strip = (list) => list.map(({ _tags, _key, ...rest }) => rest);
     const inventory = { components: strip(col.components), sources: col.sources, alwaysLoaded: col.alwaysLoaded, redactions: col.redactions };
-    return { col, axes, tensionCandidates, kbKeys, runId, meta, inventory, evidence: strip(col.evidence) };
+    return { col, axes, tensionCandidates, kbKeys, runId, meta, inventory, evidence: strip(col.evidence), whatIf };
   });
 }
 
@@ -506,6 +510,9 @@ function cmdPrepare(ctx) {
       draft.engine.limitations.push({ code: 'engine_output_redacted', message: `출력 직전 재검사에서 비밀정보 패턴 ${rescanned.hits.length}건을 추가로 제거했습니다.` });
       rescanWarnings.push(...rescanned.hits);
     }
+    // what-if 조합표(engine-cli.md §4.10.2). 압축 인벤토리·분석 JSON에 넣지 않는다(LLM 토큰 없음). snapshot이 스냅샷 폴더로 옮긴다.
+    // 계산 시간은 prepare 시간(reanalysis_engine_ms)에 포함되도록 selfCost를 정하기 전에 만든다. R7 재검사도 거친다.
+    const whatIfTable = rescanAndRedact(precomputeWhatIf(c.whatIf)).value;
     // 압축 인벤토리 크기는 selfCost에 들어가지 않으므로 한 번 재면 고정된다.
     finishSelfCost(null);
     const compact = compactInventory(draft, c.kbKeys);
@@ -523,6 +530,7 @@ function cmdPrepare(ctx) {
       knowledgeBaseKeys: c.kbKeys,
     });
     writeJson(path.join(dir, 'sessions.json'), sessions);
+    writeJson(path.join(dir, 'whatif.json'), whatIfTable);
     writeJson(path.join(dir, 'draft.json'), draft);
     atomicWrite(path.join(dir, 'inventory.compact.json'), compact);
     writeJson(path.join(dir, 'interpretation.template.json'), interpretationTemplate(axes, draft.engine.comparison));
@@ -595,7 +603,9 @@ function cmdSnapshot(ctx) {
   const analysis = readJson(file);
   if (analysis.validation?.status !== 'valid') throw new EngineError(EXIT.INVALID, '검증을 통과하지 못한 결과는 스냅샷으로 저장하지 않습니다.');
   const { value: safe } = rescanAndRedact(analysis);
-  ctx.time('snapshot', () => commitSnapshot(ctx.out, safe));
+  const whatIfFile = path.join(runDir(ctx.out, ctx.opts.run), 'whatif.json');
+  const extra = existsSync(whatIfFile) ? { 'whatif.json': readJson(whatIfFile) } : {};
+  ctx.time('snapshot', () => commitSnapshot(ctx.out, safe, extra));
   // FR-09: 세션 커서·누적 집계는 스냅샷 저장이 성공한 뒤에만 전진한다.
   try { promoteState(ctx.out, sessionsStagingDir(runDir(ctx.out, ctx.opts.run))); } catch { ctx.log('경고: 세션 누적 집계를 확정하지 못했습니다. 다음 분석에서 같은 구간을 다시 읽습니다.'); }
   const runFile = path.join(runDir(ctx.out, ctx.opts.run), 'run.json');
@@ -706,6 +716,25 @@ function cmdAggregateSessions(ctx) {
   return { result: { ok: true, status: s.status, reason: s.reason, sessions: s } };
 }
 
+// ---------- whatif ----------
+// 가상 구성(기술 묶음 켜기·현재 구성 요소 끄기)에 루브릭을 다시 적용한다. 분석 대상과 결과 디렉터리에 아무것도 쓰지 않는다.
+const listArg = (v) => (v ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : []);
+function cmdWhatIf(ctx) {
+  const c = runCollect(ctx);
+  const options = whatIfOptions(c.whatIf);
+  if (ctx.opts.list) return { result: { ok: true, catalogVersion: TECHNIQUE_CATALOG.catalogVersion, rubricVersion: TECHNIQUE_CATALOG.rubricVersion, ...options } };
+  const add = listArg(ctx.opts.add);
+  const remove = listArg(ctx.opts.remove);
+  if (!add.length && !remove.length) throw new EngineError(EXIT.USAGE, 'whatif에는 --add <기술 ID> 또는 --remove <componentId>가 필요합니다. 목록은 --list로 봅니다.');
+  const known = new Set(options.techniques.map((t) => t.id));
+  const badAdd = add.filter((id) => !known.has(id));
+  if (badAdd.length) throw new EngineError(EXIT.USAGE, `알 수 없는 기술 ID: ${badAdd.join(', ')}. 사용 가능: ${[...known].join(', ')}`);
+  const removable = new Set(options.components.map((x) => x.componentId));
+  const badRemove = remove.filter((id) => !removable.has(id));
+  if (badRemove.length) throw new EngineError(EXIT.USAGE, `끌 수 없는 componentId: ${badRemove.join(', ')}. 내장·Harness Lens 자신·근거 없는 구성 요소는 끌 수 없습니다. 목록은 --list로 봅니다.`);
+  return { result: { ok: true, ...runWhatIf(c.whatIf, { add, remove }) } };
+}
+
 const HANDLERS = {
   'check-runtime': (ctx) => {
     const r = checkRuntime(ctx);
@@ -720,6 +749,7 @@ const HANDLERS = {
   diff: cmdDiff,
   render: cmdRender,
   finalize: cmdFinalize,
+  whatif: cmdWhatIf,
 };
 
 export function main(argv) {
@@ -731,7 +761,7 @@ export function main(argv) {
     ctx = new Ctx(opts);
     const { result, exit = 0 } = HANDLERS[command](ctx);
     if (json) process.stdout.write(`${JSON.stringify(result)}\n`);
-    else if (command === 'diff' || command === 'check-runtime' || command === 'collect' || command === 'aggregate-sessions') process.stdout.write(stableStringify(result));
+    else if (command === 'diff' || command === 'check-runtime' || command === 'collect' || command === 'aggregate-sessions' || command === 'whatif') process.stdout.write(stableStringify(result));
     if (!json && exit === EXIT.INVALID) {
       for (const c of result.checks ?? []) process.stderr.write(`${c.checkId}: ${c.status} ${c.message ?? ''}\n`);
     }

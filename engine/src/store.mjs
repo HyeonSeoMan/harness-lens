@@ -85,7 +85,8 @@ export function loadSnapshot(out, id) {
 }
 
 // 스테이징 디렉터리에 쓴 뒤 통째로 rename한다. 같은 ID가 있으면 덮지 않는다.
-export function commitSnapshot(out, analysis) {
+// extra: 스냅샷 폴더에 함께 넣을 부속 JSON(예: what-if 조합표 whatif.json). 분석 JSON과 같은 rename으로 확정된다.
+export function commitSnapshot(out, analysis, extra = {}) {
   const id = analysis.meta.snapshotId;
   const finalDir = snapshotDir(out, id);
   if (existsSync(finalDir)) throw new EngineError(40, `스냅샷 ${id}이 이미 있습니다.`);
@@ -94,6 +95,7 @@ export function commitSnapshot(out, analysis) {
     rmSync(staging, { recursive: true, force: true });
     mkdirSync(staging, { recursive: true });
     writeFileSync(path.join(staging, 'analysis.json'), stableStringify(analysis));
+    for (const [name, value] of Object.entries(extra)) writeFileSync(path.join(staging, name), stableStringify(value));
     renameSync(staging, finalDir);
     const index = readIndex(out).filter((e) => e.snapshotId !== id);
     index.push({

@@ -1,6 +1,6 @@
 // 엔진 전역 상수. 버전과 축 정의는 스키마·루브릭 문서와 함께 바꾼다.
 
-export const ENGINE_VERSION = '0.6.1';
+export const ENGINE_VERSION = '0.7.0';
 export const VALIDATOR_VERSION = '0.4.2';
 export const SCHEMA_VERSION = '0.1';
 export const RUBRIC_VERSION = '0.7';
