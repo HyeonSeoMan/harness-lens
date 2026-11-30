@@ -54,7 +54,7 @@ function weightedUnits(model, bucket) {
 var unitsToWeighted = (units) => units / REF_INPUT;
 
 // src/constants.mjs
-var ENGINE_VERSION = "0.8.2";
+var ENGINE_VERSION = "0.8.3";
 var VALIDATOR_VERSION = "0.5.0";
 var SCHEMA_VERSION = "0.1";
 var RUBRIC_VERSION = "0.7.3";
@@ -3023,7 +3023,8 @@ function reportClient() {
           pSec.appendChild(el("p", { class: "purpose-item muted" }, pair[1] + " · 언급 없음"));
           return;
         }
-        var head = [el("b", null, pair[1]), " · ", el("span", { class: "tag" }, STANCE[it.stance]), el("span", { class: "tag" }, BASIS[it.basis])];
+        var basisLabel = it.basis === "inferred" && it.review === "rejected" ? "LLM 추정, 사용자 거절" : BASIS[it.basis];
+        var head = [el("b", null, pair[1]), " · ", el("span", { class: "tag" }, STANCE[it.stance]), el("span", { class: "tag" }, basisLabel)];
         it.evidence.forEach(function(e) {
           head.push(code(evRef(e)));
           head.push(" ");
@@ -6354,6 +6355,16 @@ function purposeTemplate() {
     notices: []
   };
 }
+function purposeTransmissionAcknowledged(out) {
+  try {
+    const doc = JSON.parse(readFileSync6(path8.join(out, "purpose", "profile.json"), "utf8"));
+    if (createValidator(loadPurposeSchema())(doc).length) return false;
+    const evs = [...doc.items.flatMap((it) => it.evidence), ...doc.notes.flatMap((n) => n.evidence)];
+    return doc.status === "confirmed" && !!doc.confirmedAt && doc.confirmation === PURPOSE_CONFIRMATION && evs.every((ev) => ev.rangeHash !== void 0) && doc.transmissionNotice === "acknowledged";
+  } catch {
+    return false;
+  }
+}
 function readLines(projectRoot, rel) {
   const r = readTextInside(projectRoot, rel, TEXT_LIMIT_BYTES);
   if (r.status !== "ok" || r.text === void 0) return { status: r.status === "ok" ? "unreadable" : r.status, reason: r.reason };
@@ -6438,7 +6449,7 @@ function checkPurposeDoc(doc, { projectRoot, mode, schema = loadPurposeSchema() 
   {
     const p = [];
     const verbatim = [];
-    const each = (where, ev) => {
+    const each = (where, ev, fields = []) => {
       const tag = `${where} ${ev.path}:${ev.lines[0]}-${ev.lines[1]}`;
       if (!sourcePaths.has(ev.path)) {
         p.push(`${tag}: sources에 없는 경로다`);
@@ -6456,10 +6467,12 @@ function checkPurposeDoc(doc, { projectRoot, mode, schema = loadPurposeSchema() 
         p.push(`${tag}: 파일은 ${lines.length}줄이다`);
         return;
       }
-      if (quotesRange(ev.summary, lines.slice(start - 1, end))) verbatim.push(`${tag}: summary가 원문 줄을 그대로 옮겼다. 한 줄 요약으로 다시 쓴다`);
+      for (const [field, value] of [["summary", ev.summary], ...fields]) {
+        if (value && quotesRange(value, lines.slice(start - 1, end))) verbatim.push(`${tag}: ${field}가 원문 줄을 그대로 옮겼다. 한 줄 요약으로 다시 쓴다`);
+      }
     };
-    doc.items.forEach((it) => it.evidence.forEach((ev) => each(it.id, ev)));
-    doc.notes.forEach((n, i) => n.evidence.forEach((ev) => each(`notes[${i}]`, ev)));
+    doc.items.forEach((it) => it.evidence.forEach((ev) => each(it.id, ev, [["reason", it.reason]])));
+    doc.notes.forEach((n, i) => n.evidence.forEach((ev) => each(`notes[${i}]`, ev, [["text", n.text]])));
     record("P-EVIDENCE", p);
     record("P-NO-QUOTE", verbatim);
   }
@@ -7393,8 +7406,8 @@ function cmdPurposePrepare(ctx) {
       items: PURPOSE_ITEMS,
       stances: STANCES,
       bases: BASES,
-      // 첫 실행(확정 프로필 없음)이면 문서를 읽기 전에 채팅으로 고지하고 동의를 받는다(프로토콜 §4).
-      transmissionNotice: { required: !profileExists, message: TRANSMISSION_NOTICE },
+      // 사용자 입력 전용 확정본이나 깨진 파일의 존재는 문서 전송 동의를 뜻하지 않는다.
+      transmissionNotice: { required: !purposeTransmissionAcknowledged(out), message: TRANSMISSION_NOTICE },
       templatePath,
       draftPath: path9.join(dir, "draft.json"),
       profilePath,

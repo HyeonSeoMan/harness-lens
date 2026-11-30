@@ -200,8 +200,8 @@ finding `direction`은 `potential_positive`·`potential_negative`·`mixed`·`neu
    ```
 
 2. `candidates`(파일명만, 내용은 아직 아무도 읽지 않았다)를 사용자에게 보이고 **최대 3개**를 고르게 한다. 후보에 없는 프로젝트 안 파일을 사용자가 직접 지정해도 된다. 고를 문서가 없으면 문서를 읽지 않고 `notices`에 `no_purpose_documents`를 넣은 뒤, 사용자가 원하면 `user` 근거로만 항목을 받는다. 문서가 없다는 사실을 하네스의 결함처럼 말하지 않는다.
-3. `transmissionNotice.required`가 `true`(첫 실행)면 문서를 열기 **전에** `transmissionNotice.message`를 채팅으로 그대로 알리고 동의를 받는다. 동의하지 않으면 문서를 읽지 않는다(4.2-2의 문서 없음 경로). 동의했거나 고지가 필요 없으면 초안의 `transmissionNotice`를 `acknowledged`로 둔다.
-4. 고른 문서만 읽는다. 다른 파일을 탐색하지 않는다. `templatePath`의 골격을 채워 `draftPath`(`purpose/draft.json`)에 쓴다. `status`는 `draft`, `sources`는 고른 경로(`selectedBy: "user"`), `items`는 고정 순서로, 각 항목의 `review`는 처음에 `accepted`로 둔다.
+3. `transmissionNotice.required`가 `true`(저장된 전송 동의 없음)면 문서를 열기 **전에** `transmissionNotice.message`를 채팅으로 그대로 알리고 동의를 받는다. 동의하지 않으면 문서를 읽지 않는다(4.2-2의 문서 없음 경로). 동의했거나 고지가 필요 없으면 초안의 `transmissionNotice`를 `acknowledged`로 둔다.
+4. 고른 문서만 읽는다. 다른 파일을 탐색하지 않는다. `templatePath`의 골격을 채워 `draftPath`(`purpose/draft.json`)에 쓴다. `status`는 `draft`, `sources`는 고른 경로(`selectedBy: "user"`), `items`는 고정 순서로, `document`·`user` 항목의 `review`는 처음에 `accepted`로 둔다. `inferred` 항목마다 사용자에게 채택·수정·거절을 물은 뒤, 명시적으로 채택하면 `accepted`, 수정해 채택하면 `edited`로 쓴다. 답이 없거나 거절하면 `rejected`로 쓴다. 초안 전체 확정만으로 미응답 추정을 채택하지 않는다.
 5. `purpose-finalize --project "<프로젝트 루트>" --json`(확정 없이 검증만)을 실행한다. 종료 코드 30이면 `checks`의 `fail` 항목만 고쳐 다시 실행한다(최대 2번).
 6. 초안을 채팅에 보인다. 항목마다 `이름 · 입장 · 근거 종류 · 경로:시작-끝 · 한 줄 요약`이고, `inferred`는 "문서에 직접 문장 없음" 묶음으로 따로 보인다. 사용자가 항목을 채택·수정(`edited`)·추가(`added`, 근거 `user`)·거절(`rejected`)하면 초안에 반영하고 5를 다시 한다.
 7. 사용자가 **명시적으로 확정**하면 다음을 실행한다. 승인 없이 `--confirm`을 붙이지 않는다.
