@@ -109,7 +109,7 @@ test('prepare가 해석 골격과 압축 인벤토리를 만든다', (t) => {
   assert.equal(tpl.changeTradeoffs, null);
   const compact = readJson(prep.json.compactInventoryPath);
   assert.ok(compact.engine.inventory.sources.every((s) => s.status !== 'absent'));
-  assert.deepEqual(compact.knowledgeBaseKeys, ['hooks', 'mcp', 'model-routing', 'skills', 'subagents']);
+  assert.deepEqual(compact.knowledgeBaseKeys, ['hooks', 'mcp', 'model-routing', 'permissions-deny', 'skills', 'subagents']);
 });
 
 test('check-runtime과 사용법 오류 종료 코드', () => {

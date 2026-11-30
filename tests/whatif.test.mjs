@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import path from 'node:path';
 import { collect } from '../engine/src/collect.mjs';
 import { RUBRIC_VERSION } from '../engine/src/constants.mjs';
-import { computeAxes, computeTensions } from '../engine/src/rubric.mjs';
+import { computeAxes, computeTensions, knowledgeBaseKeys } from '../engine/src/rubric.mjs';
 import { PUBLIC_TAGS, TECHNIQUE_CATALOG } from '../engine/src/technique-catalog.mjs';
 import { WHATIF_COMBINATION_LIMIT, isCombinationRule, precomputeWhatIf, runWhatIf, simulate, whatIfBase, whatIfOptions, whatIfTableMismatch } from '../engine/src/whatif.mjs';
 import { analyze, bundle, engine, exampleInterpretation, fixture, makeProject, readJson, repoRoot, tempDir } from './helpers.mjs';
@@ -48,6 +48,22 @@ test('카탈로그: 루브릭 버전이 엔진과 같고, 단일 근거 규칙�
     }
     assert.ok(t.sources.length && t.sources.every((s) => s.grade === 'official' && s.url.startsWith('https://code.claude.com/docs/en/') && s.checkedAt === TECHNIQUE_CATALOG.checkedAt));
     assert.ok(t.assumptions.length);
+  }
+});
+
+test('수집한 deny·sandbox 설정은 분석 KB와 what-if KB에 같은 키로 연결된다', (t) => {
+  const p = setup(t, {
+    '.claude/settings.json': JSON.stringify({ permissions: { deny: ['Bash(rm *)'] }, sandbox: { enabled: true } }),
+  });
+  const { col, wb } = baseOf(p.project, { configDir: p.configDir });
+  const keys = knowledgeBaseKeys(col);
+  const options = whatIfOptions(wb).techniques;
+  for (const id of ['permissions-deny', 'sandbox']) {
+    const option = options.find((x) => x.id === id);
+    assert.equal(option.present, true);
+    const technique = TECHNIQUE_CATALOG.techniques.find((x) => x.id === id);
+    assert.equal(technique.kbKey, id);
+    assert.ok(keys.includes(technique.kbKey));
   }
 });
 
