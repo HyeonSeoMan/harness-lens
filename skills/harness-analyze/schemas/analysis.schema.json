@@ -609,11 +609,11 @@
             "skippedRatio": { "$ref": "#/$defs/ratio" },
             "sessionsAttributed": { "$ref": "#/$defs/count" },
             "sessionsUnattributed": {
-              "description": "귀속이 실제로 불확실한 메인 세션 수(cwd 없음, 매핑·언급 없는 봇). 합계에 넣지 않는다.",
+              "description": "귀속이 불확실한 메인 세션 수. 엔진 0.8.6부터 귀속되지 않은 세션은 읽지 않고 sessionsExcluded에 세므로 항상 0이다(이전 스냅샷 호환용).",
               "$ref": "#/$defs/count"
             },
             "sessionsExcluded": {
-              "description": "이 프로젝트와 무관한 것이 확실해 집계에서 뺀 메인 세션 수(다른 프로젝트 cwd, 다른 저장소에 매핑된 봇). 토큰은 어디에도 넣지 않는다.",
+              "description": "이 프로젝트에 귀속되지 않아 본문을 읽지 않고 건너뛴 메인 세션 기록 수(다른 프로젝트 cwd, cwd 없음, 다른 저장소에 매핑되거나 매핑·언급 없는 봇). 개수만 남기고 경로·이름·토큰은 어디에도 넣지 않는다.",
               "$ref": "#/$defs/count"
             },
             "incremental": { "type": "boolean" },
@@ -967,6 +967,12 @@
         "changeTradeoffs": {
           "description": "FR-07b. engine.comparison이 없으면 null.",
           "anyOf": [{ "type": "null" }, { "type": "array", "items": { "$ref": "#/$defs/changeTradeoff" } }]
+        },
+        "knowledgeBaseRead": {
+          "description": "이번 해석에서 실제로 읽은 지식 베이스 키(압축 인벤토리 knowledgeBaseKeys 중). 읽지 않은 키는 limitations에 키와 사유를 적는다(V-KB-READ). 엔진 0.8.6 이전 해석에는 없다.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z-]{0,40}$" }
         },
         "limitations": { "type": "array", "items": { "$ref": "#/$defs/text" } }
       }

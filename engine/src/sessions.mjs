@@ -586,6 +586,33 @@ export function mentionsRoot(value, roots, depth = 0) {
   return false;
 }
 
+// cwd → 귀속 분류. 귀속된 분류만 attribution-cache.json에 남기고(keepAttribution), 나머지는 이번 실행 메모리에만 둔다.
+function classifyCwd(state, env, cwd) {
+  const key = h16(cwd);
+  const cached = state.attribution[key] ?? env.clsCache?.get(key);
+  if (cached) return { key, cls: cached };
+  const { roots, cfg, mainRoot } = env;
+  const p = toPosix(cwd);
+  const pr = toPosix(realOrSelf(cwd));
+  let cls = { kind: 'none' };
+  if (roots.some((r) => isUnder(p, r) || isUnder(pr, r))) cls = { kind: 'direct' };
+  else if (isUnder(p, cfg.botsDir)) {
+    const bot = p.slice(cfg.botsDir.length + 1).split('/')[0];
+    cls = bot ? { kind: 'bot', bot: h16(bot) } : { kind: 'none' };
+  } else {
+    const g = existsSync(cwd) ? mainRepoOf(cwd) : { found: false };
+    if (g.found) {
+      if (g.worktree && g.main && roots.includes(toPosix(realOrSelf(g.main)))) cls = { kind: 'worktree' };
+      else if (g.worktree && g.main && roots.includes(g.main)) cls = { kind: 'worktree' };
+    } else if (!existsSync(cwd) && isUnder(p, cfg.workspacesDir)) {
+      const repoName = p.slice(cfg.workspacesDir.length + 1).split('/')[0];
+      if (repoName && repoName === path.posix.basename(mainRoot)) cls = { kind: 'inferred' };
+    }
+  }
+  (env.clsCache ??= new Map()).set(key, cls);
+  return { key, cls };
+}
+
 class Parser {
   constructor(state, env) {
     this.state = state;
@@ -616,29 +643,7 @@ class Parser {
   }
 
   classify(cwd) {
-    const key = h16(cwd);
-    const cached = this.state.attribution[key];
-    if (cached) return { key, cls: cached };
-    const { roots, cfg, mainRoot } = this.env;
-    const p = toPosix(cwd);
-    const pr = toPosix(realOrSelf(cwd));
-    let cls = { kind: 'none' };
-    if (roots.some((r) => isUnder(p, r) || isUnder(pr, r))) cls = { kind: 'direct' };
-    else if (isUnder(p, cfg.botsDir)) {
-      const bot = p.slice(cfg.botsDir.length + 1).split('/')[0];
-      cls = bot ? { kind: 'bot', bot: h16(bot) } : { kind: 'none' };
-    } else {
-      const g = existsSync(cwd) ? mainRepoOf(cwd) : { found: false };
-      if (g.found) {
-        if (g.worktree && g.main && roots.includes(toPosix(realOrSelf(g.main)))) cls = { kind: 'worktree' };
-        else if (g.worktree && g.main && roots.includes(g.main)) cls = { kind: 'worktree' };
-      } else if (!existsSync(cwd) && isUnder(p, cfg.workspacesDir)) {
-        const repoName = p.slice(cfg.workspacesDir.length + 1).split('/')[0];
-        if (repoName && repoName === path.posix.basename(mainRoot)) cls = { kind: 'inferred' };
-      }
-    }
-    this.state.attribution[key] = cls;
-    return { key, cls };
+    return classifyCwd(this.state, this.env, cwd);
   }
 
   line(text, fs, fileHash) {
@@ -844,7 +849,111 @@ function prefixIntact(abs, fs, size) {
   try { return fingerprint(fd, fs.offset) === fs.fp; } finally { closeSync(fd); }
 }
 
-// 상태에 새 바이트를 반영한다. 반환: { files, unreadable, rescanned }
+// ---------- 귀속 먼저 판정(본문 파싱 전) ----------
+// 프로젝트 범위 분석은 이 프로젝트에 귀속된 세션만 읽는다(PRD §6.1). 귀속되지 않은 기록은 본문을 파싱하지 않고
+// 상태·인벤토리·리포트 어디에도 남기지 않는다. 판정에는 첫 cwd(줄 하나)와, 매핑 없는 봇이면 R 경로 언급 여부만 쓴다.
+const PEEK_CHUNK = 64 * 1024;
+const CWD_TAG = Buffer.from('"cwd"');
+
+// 집계 대상 타입 줄에서 처음 나오는 절대 경로 cwd. 줄 전체를 문자열로 바꾸지 않고 "cwd"가 든 줄만 파싱한다.
+export function peekCwd(abs, size) {
+  const fd = openSync(abs, 'r');
+  try {
+    const buf = Buffer.allocUnsafe(PEEK_CHUNK);
+    let pos = 0;
+    let carry = [];
+    let carryLen = 0;
+    let skipping = false;
+    const check = (line) => {
+      if (line.indexOf(CWD_TAG) === -1) return null;
+      let o;
+      try { o = JSON.parse(line.toString('utf8')); } catch { return null; }
+      return o && AGGREGATED.has(o.type) && typeof o.cwd === 'string' && o.cwd && path.isAbsolute(o.cwd) ? o.cwd : null;
+    };
+    while (pos < size) {
+      const n = readSync(fd, buf, 0, Math.min(PEEK_CHUNK, size - pos), pos);
+      if (n <= 0) break;
+      let start = 0;
+      for (;;) {
+        const idx = buf.indexOf(10, start);
+        if (idx === -1 || idx >= n) break;
+        if (!skipping) {
+          const part = buf.subarray(start, idx);
+          const cwd = check(carryLen ? Buffer.concat([...carry, part]) : part);
+          if (cwd) return cwd;
+        }
+        skipping = false; carry = []; carryLen = 0;
+        start = idx + 1;
+      }
+      if (start < n && !skipping) {
+        carryLen += n - start;
+        if (carryLen > MAX_LINE_BYTES) { skipping = true; carry = []; carryLen = 0; } else carry.push(Buffer.from(buf.subarray(start, n)));
+      }
+      pos += n;
+    }
+    return null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// 매핑 없는 봇 기록이 R 경로를 tool_use 입력에 언급하는가. POSIX 경로는 원본 바이트에서 먼저 찾아 없으면 파싱하지 않는다.
+function fileMentionsRoot(abs, size, roots) {
+  if (!roots.some(isWindowsRoot)) {
+    const needles = roots.map((r) => Buffer.from(r));
+    const keep = Math.max(...needles.map((b) => b.length)) - 1;
+    const fd = openSync(abs, 'r');
+    let hit = false;
+    try {
+      const buf = Buffer.allocUnsafe(CHUNK + keep);
+      let pos = 0;
+      let tail = 0;
+      while (pos < size && !hit) {
+        const n = readSync(fd, buf, tail, Math.min(CHUNK, size - pos), pos);
+        if (n <= 0) break;
+        const view = buf.subarray(0, tail + n);
+        hit = needles.some((b) => view.indexOf(b) !== -1);
+        tail = Math.min(keep, view.length);
+        view.copy(buf, 0, view.length - tail);
+        pos += n;
+      }
+    } finally {
+      closeSync(fd);
+    }
+    if (!hit) return false;
+  }
+  let found = false;
+  const probe = {
+    line(text) {
+      if (found || !text.includes('"tool_use"')) return;
+      let o;
+      try { o = JSON.parse(text); } catch { return; }
+      const content = o?.type === 'assistant' ? o.message?.content : null;
+      if (Array.isArray(content)) found = content.some((b) => b && b.type === 'tool_use' && mentionsRoot(b.input, roots));
+    },
+  };
+  readFrom(abs, newFileState('main'), size, probe, '');
+  return found;
+}
+
+// 이 파일을 읽어 누적할지. 서브에이전트는 부모 메인 기록이 귀속됐으면 따른다(§8.3).
+function attributedFile(f, st, state, env) {
+  if (f.kind === 'subagent') {
+    const parent = state.files[h16(toPosix(`${path.dirname(path.dirname(f.abs))}.jsonl`))];
+    if (parent) return { keep: true, cls: null };
+  }
+  const cwd = peekCwd(f.abs, st.size);
+  if (!cwd) return { keep: false, noCwd: true };
+  const { key, cls } = classifyCwd(state, env, cwd);
+  let keep = cls.kind === 'direct' || cls.kind === 'worktree' || cls.kind === 'inferred';
+  if (cls.kind === 'bot') {
+    const mapped = env.cfg.botMap[cls.bot];
+    keep = mapped !== undefined ? env.roots.includes(mapped) : fileMentionsRoot(f.abs, st.size, env.roots);
+  }
+  return { keep, key, cls };
+}
+
+// 상태에 새 바이트를 반영한다. 반환: { projectsDir, present(읽어 둔 귀속 기록 수), unreadable, skipped(건너뛴 미귀속 메인 기록 수), noCwd(그중 cwd가 없어 판정 못 한 수) }
 // 같은 경로의 앞부분이 바뀌었으면(회전·truncate·재작성) 새 세대로 처음부터 읽고, 이전 세대는 `<경로 해시>~g<세션 해시>`로 합쳐
 // 남겨 그 세션의 귀속·카운터를 보존한다. 응답과 이벤트는 전역으로 한 번만 세므로 같은 내용을 다시 읽어도 늘지 않는다.
 export function scanTranscripts({ configDir, state, env, fullRescan, log }) {
@@ -853,6 +962,8 @@ export function scanTranscripts({ configDir, state, env, fullRescan, log }) {
   const parser = new Parser(state, env);
   const seen = new Set();
   let unreadable = 0;
+  let skipped = 0;
+  let noCwd = 0;
   let done = 0;
   const firstRun = !Object.keys(state.files).length;
   for (const f of list) {
@@ -864,8 +975,17 @@ export function scanTranscripts({ configDir, state, env, fullRescan, log }) {
     if (prev && st.ino === prev.inode && st.size === prev.size && st.mtimeMs === prev.mtimeMs) { prev.present = true; continue; }
     let fs;
     let retire = false;
-    if (!prev) fs = newFileState(f.kind);
-    else {
+    if (!prev) {
+      let a;
+      try { a = attributedFile(f, st, state, env); } catch { unreadable++; continue; }
+      if (!a.keep) {
+        // 귀속되지 않은 기록: 본문을 읽지 않고 개수만 센다(메인 기록만, 경로·이름은 남기지 않는다).
+        if (f.kind === 'main') { skipped++; if (a.noCwd) noCwd++; }
+        continue;
+      }
+      fs = newFileState(f.kind);
+      if (a.cls) { fs.cwdHash = a.key; fs.cls = a.cls; if (a.cls.kind === 'bot' && !env.cfg.botMap[a.cls.bot]) fs.botMention = true; }
+    } else {
       try { retire = !prefixIntact(f.abs, prev, st.size); } catch { unreadable++; continue; }
       if (retire) { fs = newFileState(f.kind); fs.gen = prev.gen + 1; } else fs = JSON.parse(JSON.stringify(prev));
     }
@@ -908,12 +1028,14 @@ export function scanTranscripts({ configDir, state, env, fullRescan, log }) {
     }
     fs.inode = st.ino; fs.size = st.size; fs.mtimeMs = st.mtimeMs; fs.present = true;
     state.files[fh] = fs;
+    if (fs.cwdHash && fs.cls) state.attribution[fs.cwdHash] = fs.cls;
     done++;
     if (firstRun && log && done % 200 === 0) log(`Harness Lens: 세션 기록 ${done}/${list.length}개 파일 읽음…`);
   }
   // 원본이 정리된 파일도 누적 카운터는 남긴다(FR-10).
   for (const [fh, fs] of Object.entries(state.files)) if (!seen.has(fh)) fs.present = false;
-  return { projectsDir: true, present: list.length - unreadable, unreadable };
+  const present = Object.entries(state.files).filter(([k, x]) => !k.includes('~g') && x.present).length;
+  return { projectsDir: true, present, unreadable, skipped, noCwd };
 }
 
 export { stateDir, RESPONSE_RETENTION_DAYS, DAY_MS };

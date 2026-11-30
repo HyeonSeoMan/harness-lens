@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { analyze, engine, exampleInterpretation, makeProject, readJson, readTree } from './helpers.mjs';
+import { analyze, engine, exampleInterpretation, makeProject, readJson, readTree, repoRoot } from './helpers.mjs';
 import {
   MARKER_KINDS, PURPOSE_ITEMS, PURPOSE_MAP, PURPOSE_MAP_VERSION, adoption, purposeCompactRows, purposeMarkers,
 } from '../engine/src/purpose.mjs';
@@ -344,7 +344,7 @@ test('inferred는 사용자가 채택(accepted·edited)한 것만 대입하고, 
 });
 
 test('스냅샷 비교: 목적 프로필이 바뀌면 사실만 알리고 축 비교 가능성은 바꾸지 않는다', () => {
-  const doc = readJson(path.join(path.dirname(exampleInterpretation('x')), '..', 'analysis.example.json'));
+  const doc = readJson(path.join(repoRoot, 'examples', 'analysis.example.json'));
   const ref = (h, at) => ({ profileHash: `sha256:${h.repeat(64)}`, confirmedAt: at, purposeMapVersion: '0.1', changedEvidence: [] });
   const prev = { ...doc, meta: { ...doc.meta, purposeRef: ref('a', '2026-11-01T00:00:00Z') } };
   const cur = { ...doc, meta: { ...doc.meta, snapshotId: '20261202T000000Z-00000000', purposeRef: ref('b', '2026-12-01T00:00:00Z') } };
@@ -358,7 +358,7 @@ test('스냅샷 비교: 목적 프로필이 바뀌면 사실만 알리고 축 �
 });
 
 test('V-PURPOSE-NO-SCORE: 해석에 목적 적합도·충족 개수를 쓰면 검증에 실패한다', () => {
-  const doc = readJson(path.join(path.dirname(exampleInterpretation('x')), '..', 'analysis.example.json'));
+  const doc = readJson(path.join(repoRoot, 'examples', 'analysis.example.json'));
   const pass = runSemanticChecks(doc).find((c) => c.checkId === 'V-PURPOSE-NO-SCORE');
   assert.equal(pass.status, 'pass');
   for (const s of ['이 하네스의 목적 적합도는 높다', '목적에 73% 맞는다', '중시 항목 6개 중 4개가 문제없다']) {

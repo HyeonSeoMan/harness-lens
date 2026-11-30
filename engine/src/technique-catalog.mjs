@@ -18,7 +18,7 @@ export const PUBLIC_TAGS = ['agent', 'block', 'blockingStop', 'deny', 'event', '
 
 export const TECHNIQUE_CATALOG = {
   catalogVersion: '0.1',
-  rubricVersion: '0.7.4',
+  rubricVersion: '0.7.5',
   checkedAt: '2026-11-30',
   techniques: [
     {

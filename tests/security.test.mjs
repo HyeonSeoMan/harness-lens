@@ -21,6 +21,7 @@ function minimalInterpretation(prepJson) {
   tpl.axisNotes = tpl.axisNotes.map((n) => ({ ...n, rationale: '엔진 규칙 결과', counterexamples: ['정적 분석 한계'] }));
   tpl.currentTradeoffs.investForgo.summary = '최소 해석';
   tpl.currentTradeoffs.emptyAreas = tpl.currentTradeoffs.emptyAreas.map((e) => ({ ...e, meaning: '근거 없음', howToConfirm: '설정 확인' }));
+  tpl.knowledgeBaseRead = readJson(prepJson.compactInventoryPath).knowledgeBaseKeys ?? [];
   return tpl;
 }
 

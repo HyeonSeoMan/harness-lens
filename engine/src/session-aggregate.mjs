@@ -1,7 +1,7 @@
 // aggregate-sessions 단계(engine-cli.md §4.3). 확정된 누적 상태(.harness-lens/sessions/)에 새 바이트만 더해
 // run 디렉터리의 스테이징에 쓴다. 확정(sessions/ 교체)은 snapshot 성공 뒤에만 한다(FR-09).
 import path from 'node:path';
-import { analysisWindowTokens, pruneResponses, summarize } from './session-metrics.mjs';
+import { analysisWindowTokens, dropUnattributed, pruneResponses, summarize } from './session-metrics.mjs';
 import { h16, loadState, readSessionConfig, resolveMainRoot, scanTranscripts, stateDir, writeState } from './sessions.mjs';
 
 const COUNTS0 = { filesScanned: 0, linesRead: 0, linesSkipped: 0, skippedRatio: 0, sessionsAttributed: 0, sessionsUnattributed: 0, sessionsExcluded: 0, incremental: false, configSince: null };
@@ -27,6 +27,7 @@ export function aggregateSessions({ disabled = false, configDir, projectRoot, ou
     const loaded = fullRescan ? { state: loadState('', h16(main)).state, had: false } : loadState(stateDir(out), h16(main));
     const { state } = loaded;
     const scan = scanTranscripts({ configDir, state, env, fullRescan, log });
+    scan.skipped = (scan.skipped ?? 0) + dropUnattributed(state, env);
     pruneResponses(state, env, nowMs);
     const { sessions, info } = summarize(state, env, { configSinceMs, incremental: loaded.had && !fullRescan, scan });
     if (loaded.corrupted) info.stateCorrupted = true;

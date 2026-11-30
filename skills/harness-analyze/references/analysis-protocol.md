@@ -3,7 +3,7 @@
 사용자 LLM이 Harness Lens 분석을 수행하는 표준 절차다. `SKILL.md`가 호출되면 이 문서를 처음부터 끝까지 순서대로 따른다.
 
 - 결과 계약: `schemas/analysis.schema.json` (schemaVersion `0.1`)
-- 수준 판정 기준: `references/evaluation-rubric.md` (rubricVersion `0.7.4`)
+- 수준 판정 기준: `references/evaluation-rubric.md` (rubricVersion `0.7.5`)
 
 루브릭 0.7의 구조 수준은 0~5다(0 미구성, 1 기본 지원, 2 명시적 지침, 3 절차 구성, 4 강제 제어, 5 최상위 구성). `origin: builtin` 구성 요소·근거는 공식 문서 기준 Claude Code 기본 제공 기능이며 사용자 구성이 아니다. 실제 호출·활성은 관찰하지 않았으므로 finding에서 "사용자가 구성했다"거나 "실행됐다"고 쓰지 않고, 상한 2라 투자 축 근거로 쓰지 않는다. 실측 대역은 0~3으로 구조 수준과 다른 척도다. 0.6 이하 스냅샷과는 모든 축이 `rubric_version_changed`로 비교 불가이며 수준 차이를 개선·악화로 설명하지 않는다.
 
@@ -80,7 +80,7 @@ LLM은 수준, 범위, 지표, 변경 목록을 만들거나 고치지 않는다
 - `builtin_rows`가 있으면 `engine.builtinRows`의 각 `[componentId, evidenceId, ruleId, fact?]`가 내장(사용자 구성 아님) 구성 요소·근거 한 쌍이다. 근거의 축은 ruleId 접두어로 정해지고 상한은 2(COM-12)다. 이 ID들도 finding의 evidenceIds·componentIds로 참조할 수 있다. `builtin_row_facts`가 있으면 fact는 크기 때문에 빠졌으며 뜻은 루브릭 §1.10의 규칙 ID 표를 따른다. `axis_delta_rows`가 있으면 `comparison.axisDeltaRows`의 각 행이 `[axis, previousLevel, currentLevel, previousState, currentState, comparable, reason]`이다.
 - 압축은 5,400토큰의 여유 목표로 진행하고 실패 상한은 6,000토큰이다. 무손실 생략을 fact 축소보다 먼저 적용한다. `evidence_path_equal_first_component_path`가 있으면 path가 없는 근거의 위치는 componentId로 찾은 구성 요소의 paths[0]이다. `read_sources_in_components`가 있으면 **compaction.readSourceRefs에 있는 항목만** read 출처로 복원한다. 각 `[ci, pi]`는 0부터 시작하는 구성 요소·경로 인덱스이며, `{origin: inventory.components[ci].origin, path: inventory.components[ci].paths[pi], status: "read"}`를 뜻한다. 목록에 없는 구성 요소 경로(예: 가상 `plugin|harness-lens/SKILL.md`)는 복원하거나 읽지 않는다. 다른 경로·origin·실패 출처는 유지되므로 생략을 수집 실패로 해석하지 않는다.
 - `object_rows`가 있으면 `compaction.rows`에 적힌 배열(예: `engine.evidence`, `engine.inventory.components`, `engine.axes`, `engine.sessions.axisMetrics`)의 원소가 객체가 아니라 배열 행이다. 행의 i번째 값은 `compaction.rows["<그 경로>"]`의 i번째 열 이름의 값이고, `null`이거나 행 끝에서 잘린 열은 그 키가 없는 것이다. 근거 ID·규칙·fact·실측 수치는 행 안에 그대로 있으므로 finding은 행의 `id`·`metricId`를 그대로 인용한다. 행 순서는 원래 배열 순서와 같다(`readSourceRefs`의 구성 요소 인덱스 = 행 인덱스).
-- `knowledgeBaseKeys`에 있는 `references/knowledge-base/<key>.md`만 읽는다. 없는 항목은 건너뛴다. 존재하지 않는 구성 요소의 항목은 읽지 않는다.
+- **지식 베이스 읽기(필수 단계)**: 압축 인벤토리를 다 읽은 뒤, 해석을 쓰기 전에 `knowledgeBaseKeys`의 키마다 이 Skill의 `references/knowledge-base/<key>.md`를 읽는다. 목록에 없는 키의 파일은 읽지 않는다(존재하지 않는 구성 요소의 항목). 읽은 키는 해석의 `knowledgeBaseRead`에 적는다. 파일이 없거나 예산 때문에 읽지 못한 키는 `limitations`에 키 이름과 사유를 적는다(예: “지식 베이스 hooks는 파일이 없어 읽지 않았다”). 둘 다 없으면 검증(V-KB-READ)이 실패한다. 지식 베이스 파일은 원본 설정 파일 5개 제한에 포함하지 않는다.
 - `comparison_component_duplicates`가 있으면 변경 항목의 name·paths 생략값은 componentId가 같은 현재 구성 요소에서 복원한다(name이 없으면 paths[0]). 삭제된 구성 요소의 값은 유지된다. `sessions.<키>`가 있으면 해당 참고용 세부 집계가 예산 때문에 생략된 것이다. 부재·0으로 해석하거나 그 세부 값을 추정하지 않는다. 축 지표 `axisMetrics`는 그대로 남는다.
 - 원본 설정 파일은 finding 하나를 쓰는 데 꼭 필요할 때만 연다. 이때 다음을 지킨다.
   - `inventory.sources`에서 `status: "read"`인 경로만 연다. 위 readSourceRefs로 복원한 read 출처도 포함하며, 참조가 없는 구성 요소 경로는 허용 목록에 추가하지 않는다.
@@ -94,7 +94,7 @@ LLM은 수준, 범위, 지표, 변경 목록을 만들거나 고치지 않는다
 
 ### 2.3 해석 작성
 
-`interpretationTemplatePath`의 골격을 읽어 채운 뒤 `interpretationPath`에 `interpretation` 객체 하나만 JSON으로 쓴다(최상위 문서 전체가 아니다). 골격에는 8개 축의 `axisNotes`와 엔진이 정한 `emptyAreas`의 `axis`·`kind`가 미리 들어 있다. 빈 문자열과 빈 배열을 채우고, 미리 채운 `axis`·`kind`는 바꾸지 않는다. 형식 예시는 저장소 `examples/interpretations/`에 있다. 모든 서술은 한국어로, 식별자(축 ID, 규칙 ID, 근거 ID, 키 이름)는 원문대로 쓴다.
+`interpretationTemplatePath`의 골격을 읽어 채운 뒤 `interpretationPath`에 `interpretation` 객체 하나만 JSON으로 쓴다(최상위 문서 전체가 아니다). 골격에는 8개 축의 `axisNotes`와 엔진이 정한 `emptyAreas`의 `axis`·`kind`가 미리 들어 있다. 빈 문자열과 빈 배열을 채우고, 미리 채운 `axis`·`kind`는 바꾸지 않는다. 형식 예시는 이 Skill의 `references/interpretation-examples/`(`harness-before.json`, `harness-after.json`)에 있다. Skill 디렉터리 기준 경로이며 어느 설치 방식에서도 같다. 모든 서술은 한국어로, 식별자(축 ID, 규칙 ID, 근거 ID, 키 이름)는 원문대로 쓴다.
 
 | 필드 | 작성 규칙 |
 |---|---|
@@ -107,7 +107,8 @@ LLM은 수준, 범위, 지표, 변경 목록을 만들거나 고치지 않는다
 | `currentTradeoffs.axisTensions` | `engine.tensionCandidates`에 있는 `tensionId`만 쓴다. 후보가 현재 구성에서 의미가 없다고 판단하면 빼도 된다. 새 긴장을 만들지 않는다 |
 | `currentTradeoffs.emptyAreas` | 엔진 수준이 0이고 실측 상태(`maturity.state: "measured"`)가 아닌 축은 `unconfigured`로, `levelStatus: "unknown"`인 축은 `unknown`으로 **빠짐없이**, 그 외 축은 넣지 않는다. 실측 상태 축은 구조 수준이 0이어도 실측이 있으므로 빈 영역이 아니다(0.3) |
 | `changeTradeoffs` | `engine.comparison`이 `null`이면 `null`이다. 아니면 `componentChanges`의 모든 `changeId`를 하나 이상의 항목에서 다룬다. 한 항목이 여러 변경을 묶으면 `multiChangeCaveat: true`로 두고, 개별 효과를 단정하지 않는다(PRD §7.3) |
-| `limitations` | 엔진 `limitations`에 없는 해석상의 한계와 §2.2의 득실 선별 범위·생략 후보 ID 및 사유를 기록한다 |
+| `knowledgeBaseRead` | §2.2에서 실제로 읽은 지식 베이스 키만(`knowledgeBaseKeys` 중). 읽지 않은 키는 `limitations`에 키와 사유를 쓴다. 목록 밖 키를 쓰면 검증이 실패한다 |
+| `limitations` | 엔진 `limitations`에 없는 해석상의 한계, §2.2의 득실 선별 범위·생략 후보 ID 및 사유, 읽지 않은 지식 베이스 키와 사유를 기록한다 |
 
 finding 상태 규칙:
 

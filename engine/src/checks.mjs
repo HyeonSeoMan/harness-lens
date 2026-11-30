@@ -1,5 +1,5 @@
 // docs/spec/engine-cli.md §9 validate 의미 검사(V-*). 스키마로 표현할 수 없는 교차 참조·일관성 규칙을 확인한다.
-import { emptyAreaKind } from './rubric.mjs';
+import { emptyAreaKind, knowledgeBaseKeys } from './rubric.mjs';
 
 const AXES = [
   'spec_clarity', 'verification_gate_strength', 'execution_stability', 'throughput',
@@ -182,6 +182,18 @@ export function runSemanticChecks(doc) {
       if (tokens.total.weighted > 0 ? Math.abs(share - 1) > 0.005 : share !== 0) problems.push(`위치별 비중 합 ${share}`);
     }
     record('V-TOKEN-SUM', problems);
+  }
+
+  // V-KB-READ: 지식 베이스 목록(knowledgeBaseKeys, 엔진 근거에서 다시 계산)의 키마다 읽었다고 적거나(knowledgeBaseRead),
+  // 읽지 않은 사유를 limitations에 키와 함께 적는다. 목록에 없는 키를 읽었다고 적지 않는다(프로토콜 §2.2).
+  {
+    const keys = knowledgeBaseKeys({ components: engine.inventory.components, evidence: engine.evidence });
+    const read = new Set(llm.knowledgeBaseRead ?? []);
+    const problems = [...read].filter((k) => !keys.includes(k)).map((k) => `knowledgeBaseKeys에 없는 지식 베이스 ${k}`);
+    for (const k of keys) {
+      if (!read.has(k) && !llm.limitations.some((l) => l.includes(k))) problems.push(`지식 베이스 ${k}를 읽지 않았고 limitations에도 사유가 없음`);
+    }
+    record('V-KB-READ', problems);
   }
 
   // V-PURPOSE-NO-SCORE: 해석에 목적 적합도·충족 개수·목적 기준 순위를 쓰지 않는다(engine-cli.md §4.11.5, 프로토콜 §4).

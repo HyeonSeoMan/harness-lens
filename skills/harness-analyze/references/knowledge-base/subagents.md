@@ -1,6 +1,6 @@
 # Subagent 실행 한도 (maxTurns)
 
-- 키: `subagents` · what-if 항목: `agents-max-turns` · 루브릭 0.7.4: ES-L3-51, ES-L4-54
+- 키: `subagents` · what-if 항목: `agents-max-turns` · 루브릭 0.7.5: ES-L3-51, ES-L4-54
 - 근거 수준: 공식 문서(official) · 확인일: 2026-11-30 · 발표일: 문서에 표시 없음
 - 범위: 이 문서는 Subagent 기술 중 `maxTurns`만 다룬다. 리뷰 역할은 [independent-review](independent-review.md), 모델 지정은 [model-routing](model-routing.md).
 

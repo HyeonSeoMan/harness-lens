@@ -201,6 +201,7 @@
     "emptyAreas": []
   },
   "changeTradeoffs": null,
+  "knowledgeBaseRead": ["hooks", "mcp", "model-routing", "permissions-deny", "skills", "subagents"],
   "limitations": [
     "Hook 스크립트는 실행하지 않고 내용만 읽었다. 실제 차단 동작은 확인하지 않았다."
   ]

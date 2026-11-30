@@ -69,7 +69,7 @@ test('0.7.2 보완 조건의 근거가 모두 상한 1이면 결합 규칙도 �
 });
 
 test('0.7.1 → 0.7.2는 패치 차이여도 모든 축 비교 불가다', () => {
-  assert.equal(RUBRIC_VERSION, '0.7.4');
+  assert.equal(RUBRIC_VERSION, '0.7.5');
   const cur = readJson(path.join(repoRoot, 'examples/analysis.example.json'));
   const old = structuredClone(cur);
   old.rubricVersion = '0.7.1';

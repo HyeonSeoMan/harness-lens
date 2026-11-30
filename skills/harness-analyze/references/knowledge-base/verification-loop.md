@@ -1,6 +1,6 @@
 # 완료 차단 검증 Hook (검증 루프)
 
-- 키: `verification-loop` · what-if 항목: `stop-verify-hook` · 루브릭 0.7.4: VG-L4-51, ES-L4-52
+- 키: `verification-loop` · what-if 항목: `stop-verify-hook` · 루브릭 0.7.5: VG-L4-51, ES-L4-52
 - 근거 수준: 공식 문서(official) · 확인일: 2026-11-30 · 발표일: 문서에 표시 없음
 
 ## 개념

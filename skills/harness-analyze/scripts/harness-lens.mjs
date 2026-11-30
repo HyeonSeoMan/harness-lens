@@ -54,11 +54,11 @@ function weightedUnits(model, bucket) {
 var unitsToWeighted = (units) => units / REF_INPUT;
 
 // src/constants.mjs
-var ENGINE_VERSION = "0.8.5";
-var VALIDATOR_VERSION = "0.5.0";
+var ENGINE_VERSION = "0.8.6";
+var VALIDATOR_VERSION = "0.5.1";
 var SCHEMA_VERSION = "0.1";
-var RUBRIC_VERSION = "0.7.4";
-var SESSION_PARSER_VERSION = "6";
+var RUBRIC_VERSION = "0.7.5";
+var SESSION_PARSER_VERSION = "7";
 var COLLECTOR_VERSIONS = {
   instructions: "1",
   settings: "1",
@@ -2734,7 +2734,7 @@ function reportClient() {
     })[0];
     var axisSessions = sessAxis ? sessAxis.maturity.current : null;
     var winLines = [
-      "① 스캔한 세션 기록 범위(무관·미귀속 포함): " + (win ? win.from + " ~ " + win.to + " (" + tokSpan + ")" : "—"),
+      "① 귀속된 세션 기록 범위: " + (win ? win.from + " ~ " + win.to + " (" + tokSpan + ")" : "—"),
       cov.configSince ? "② 축별 실측 지표(집계 창 ‘현재 구성 이후’): " + cov.configSince + " 이후" + (axisSpanMs === null ? "" : " (분석 시각까지 " + spanText(axisSpanMs) + (axisSessions === null ? "" : ", " + AXIS[sessAxis.axis] + " 지표 표본 " + num(axisSessions) + "개 — 프로젝트·워커 세션 단위, 표본 수는 지표별로 다름") + ")") : "② 축별 실측 지표: 구성 기준 시각 제한 없이 귀속된 프로젝트·워커 표본을 씁니다."
     ];
     var shortWin = axisSpanMs !== null && axisSpanMs < 7 * 864e5;
@@ -2743,16 +2743,16 @@ function reportClient() {
       el("ul", { class: "tight" }, winLines.map(function(t) {
         return el("li", null, t);
       })),
-      el("span", null, "①은 토큰 집계 기간이 아닙니다. 토큰 합계는 귀속분만, 미귀속은 별도 행으로 표시하며 컨텍스트 관측 기간은 아래 분포·추이에 따릅니다. 축 지표도 구성 시각과 지표별 표본에 따라 달라 직접 비교할 수 없습니다." + (shortWin ? " 축 실측 창이 짧아 실측 대역이 흔들릴 수 있습니다." : ""))
+      el("span", null, "①은 토큰 집계 기간이 아닙니다. 토큰 합계는 귀속분만 세며(귀속되지 않은 세션은 읽지 않습니다) 컨텍스트 관측 기간은 아래 분포·추이에 따릅니다. 축 지표도 구성 시각과 지표별 표본에 따라 달라 직접 비교할 수 없습니다." + (shortWin ? " 축 실측 창이 짧아 실측 대역이 흔들릴 수 있습니다." : ""))
     ]));
     sSec2.appendChild(el("div", { class: "meta panel" }, [
-      ["스캔한 세션 기록 범위(①, 무관·미귀속 포함)", win ? win.from + " ~ " + win.to + " · " + tokSpan : "—"],
+      ["귀속된 세션 기록 범위(①)", win ? win.from + " ~ " + win.to + " · " + tokSpan : "—"],
       ["축 실측 창(②)", cov.configSince ? cov.configSince + " 이후" + (axisSpanMs === null ? "" : " · 분석 시각까지 " + spanText(axisSpanMs)) : "구성 시각 제한 없이 귀속된 프로젝트·워커 표본"],
       ["원본 기록 범위", sess.window && sess.window.rawLogsFrom ? sess.window.rawLogsFrom + " 이후(오래된 기록은 Claude Code가 정리)" : "원본 기록 없음(누적값만)"],
       ["Claude Code 버전", sess.clientVersions ? sess.clientVersions.min + " ~ " + sess.clientVersions.max : "미확인"],
       ["읽은 기록", "파일 " + num(cov.filesScanned) + "개 · 줄 " + num(cov.linesRead) + " (건너뜀 " + num(cov.linesSkipped) + ")" + (cov.incremental ? " · 증분" : " · 전체")],
       ["응답 집계", "assistant 줄 " + num(sess.dedup.assistantLines) + " · 제외: 합성 " + sess.dedup.excludedSynthetic + " · API 오류 " + sess.dedup.excludedApiError + " · 중복 제거 후 고유 응답 " + num(sess.dedup.uniqueResponses)],
-      ["귀속", "귀속 세션 " + num(cov.sessionsAttributed) + " · 미귀속(불확실) " + num(cov.sessionsUnattributed) + (cov.sessionsExcluded ? " · 무관한 프로젝트 제외 " + num(cov.sessionsExcluded) : "") + " (① 창 기준)"]
+      ["귀속", "귀속 세션 " + num(cov.sessionsAttributed) + (cov.sessionsUnattributed ? " · 미귀속(불확실) " + num(cov.sessionsUnattributed) : "") + (cov.sessionsExcluded ? " · 귀속 안 된 세션 " + num(cov.sessionsExcluded) + "개 건너뜀(읽지 않음)" : "") + " (① 창 기준)"]
     ].map(function(kv) {
       return el("div", null, [el("b", null, kv[0]), kv[1]]);
     })));
@@ -2788,11 +2788,8 @@ function reportClient() {
           return METHOD[k] + " " + l.attribution[k];
         }).join(", ");
         return bucketRow(LOC[l.location], l.tokens).concat([pct(l.weightedShare), num(l.sessions), meth || "—"]);
-      }).concat([
-        bucketRow(el("b", null, "합계(귀속분)"), tk.total).concat(["100%", num(cov.sessionsAttributed), ""]),
-        bucketRow(el("span", { class: "muted" }, "미귀속(불확실, 합계 제외)"), tk.unattributed.tokens).concat(["—", num(tk.unattributed.sessions), "봇 " + tk.unattributed.botSessions])
-      ])));
-      if (cov.sessionsExcluded) sSec2.appendChild(el("p", { class: "muted" }, "이 프로젝트와 무관한 세션 " + num(cov.sessionsExcluded) + "개(다른 프로젝트 경로, 다른 저장소에 매핑된 봇)는 위 표 어디에도 넣지 않았습니다."));
+      }).concat([bucketRow(el("b", null, "합계(귀속분)"), tk.total).concat(["100%", num(cov.sessionsAttributed), ""])]).concat(tk.unattributed.sessions ? [bucketRow(el("span", { class: "muted" }, "미귀속(불확실, 합계 제외)"), tk.unattributed.tokens).concat(["—", num(tk.unattributed.sessions), "봇 " + tk.unattributed.botSessions])] : [])));
+      if (cov.sessionsExcluded) sSec2.appendChild(el("p", { class: "muted" }, "이 프로젝트에 귀속되지 않은 세션 " + num(cov.sessionsExcluded) + "개는 본문을 읽지 않고 건너뛰었으며 위 표 어디에도 넣지 않았습니다."));
       if (tk.byModel.length) {
         sSec2.appendChild(el("details", null, [fold("모델별", tk.byModel.length, "개 모델"), table(TOKH, tk.byModel.map(function(m) {
           return bucketRow(m.model, m.tokens);
@@ -2803,7 +2800,7 @@ function reportClient() {
     if (cpt) {
       var dist = cpt.distribution;
       sSec2.appendChild(el("h3", null, "턴별 컨텍스트 크기 (최근 " + dist.retentionDays + "일 원시 기록)"));
-      sSec2.appendChild(el("p", { class: "muted" }, "일별 컨텍스트 추이는 이 프로젝트에 귀속된 프로젝트·워커 메인 스레드 요청의 기록이 시작된 날부터 관측일만 표시합니다. 봇·서브에이전트·미귀속·무관한 프로젝트 기록은 제외하므로 전체 스캔 범위보다 짧을 수 있습니다."));
+      sSec2.appendChild(el("p", { class: "muted" }, "일별 컨텍스트 추이는 이 프로젝트에 귀속된 프로젝트·워커 메인 스레드 요청의 기록이 시작된 날부터 관측일만 표시합니다. 봇·서브에이전트 기록은 제외하므로 ① 범위보다 짧을 수 있습니다."));
       if (cpt.p50 === null) sSec2.appendChild(el("p", { class: "notice" }, "최근 " + dist.retentionDays + "일 안의 원시 요청이 없어 분포(중앙값·p90·최대)는 미확인입니다. 아래 일별 추이는 접어 둔 누적 요약입니다. 컨텍스트 압축 " + cpt.compactions + "회."));
       else sSec2.appendChild(el("p", null, "메인 스레드 요청 " + num(cpt.requests) + "개(" + dist.from + " ~ " + dist.to + ", 최근 " + dist.retentionDays + "일 원시 기록)의 입력 크기(새 입력+캐시 쓰기+캐시 읽기): 중앙값 " + num(cpt.p50) + " · p90 " + num(cpt.p90) + "(이 창 기준) · 최대 " + num(cpt.max) + " 토큰. 세션 첫 요청 중앙값 " + num(cpt.firstRequestP50) + " · 컨텍스트 압축 " + cpt.compactions + "회."));
       if (cpt.series.some(function(p) {
@@ -4387,6 +4384,32 @@ function mentionsRoot(value, roots, depth = 0) {
   if (typeof value === "object") return Object.values(value).some((v) => mentionsRoot(v, roots, depth + 1));
   return false;
 }
+function classifyCwd(state, env, cwd) {
+  var _a;
+  const key = h16(cwd);
+  const cached = state.attribution[key] ?? ((_a = env.clsCache) == null ? void 0 : _a.get(key));
+  if (cached) return { key, cls: cached };
+  const { roots, cfg, mainRoot } = env;
+  const p = toPosix2(cwd);
+  const pr = toPosix2(realOrSelf(cwd));
+  let cls = { kind: "none" };
+  if (roots.some((r) => isUnder(p, r) || isUnder(pr, r))) cls = { kind: "direct" };
+  else if (isUnder(p, cfg.botsDir)) {
+    const bot = p.slice(cfg.botsDir.length + 1).split("/")[0];
+    cls = bot ? { kind: "bot", bot: h16(bot) } : { kind: "none" };
+  } else {
+    const g = existsSync3(cwd) ? mainRepoOf(cwd) : { found: false };
+    if (g.found) {
+      if (g.worktree && g.main && roots.includes(toPosix2(realOrSelf(g.main)))) cls = { kind: "worktree" };
+      else if (g.worktree && g.main && roots.includes(g.main)) cls = { kind: "worktree" };
+    } else if (!existsSync3(cwd) && isUnder(p, cfg.workspacesDir)) {
+      const repoName = p.slice(cfg.workspacesDir.length + 1).split("/")[0];
+      if (repoName && repoName === path4.posix.basename(mainRoot)) cls = { kind: "inferred" };
+    }
+  }
+  (env.clsCache ?? (env.clsCache = /* @__PURE__ */ new Map())).set(key, cls);
+  return { key, cls };
+}
 var Parser = class {
   constructor(state, env) {
     this.state = state;
@@ -4416,29 +4439,7 @@ var Parser = class {
     this.pending.clear();
   }
   classify(cwd) {
-    const key = h16(cwd);
-    const cached = this.state.attribution[key];
-    if (cached) return { key, cls: cached };
-    const { roots, cfg, mainRoot } = this.env;
-    const p = toPosix2(cwd);
-    const pr = toPosix2(realOrSelf(cwd));
-    let cls = { kind: "none" };
-    if (roots.some((r) => isUnder(p, r) || isUnder(pr, r))) cls = { kind: "direct" };
-    else if (isUnder(p, cfg.botsDir)) {
-      const bot = p.slice(cfg.botsDir.length + 1).split("/")[0];
-      cls = bot ? { kind: "bot", bot: h16(bot) } : { kind: "none" };
-    } else {
-      const g = existsSync3(cwd) ? mainRepoOf(cwd) : { found: false };
-      if (g.found) {
-        if (g.worktree && g.main && roots.includes(toPosix2(realOrSelf(g.main)))) cls = { kind: "worktree" };
-        else if (g.worktree && g.main && roots.includes(g.main)) cls = { kind: "worktree" };
-      } else if (!existsSync3(cwd) && isUnder(p, cfg.workspacesDir)) {
-        const repoName = p.slice(cfg.workspacesDir.length + 1).split("/")[0];
-        if (repoName && repoName === path4.posix.basename(mainRoot)) cls = { kind: "inferred" };
-      }
-    }
-    this.state.attribution[key] = cls;
-    return { key, cls };
+    return classifyCwd(this.state, this.env, cwd);
   }
   line(text, fs, fileHash) {
     const c = fs.c;
@@ -4668,6 +4669,115 @@ function prefixIntact(abs, fs, size) {
     closeSync2(fd);
   }
 }
+var PEEK_CHUNK = 64 * 1024;
+var CWD_TAG = Buffer.from('"cwd"');
+function peekCwd(abs, size) {
+  const fd = openSync2(abs, "r");
+  try {
+    const buf = Buffer.allocUnsafe(PEEK_CHUNK);
+    let pos = 0;
+    let carry = [];
+    let carryLen = 0;
+    let skipping = false;
+    const check = (line) => {
+      if (line.indexOf(CWD_TAG) === -1) return null;
+      let o;
+      try {
+        o = JSON.parse(line.toString("utf8"));
+      } catch {
+        return null;
+      }
+      return o && AGGREGATED.has(o.type) && typeof o.cwd === "string" && o.cwd && path4.isAbsolute(o.cwd) ? o.cwd : null;
+    };
+    while (pos < size) {
+      const n = readSync(fd, buf, 0, Math.min(PEEK_CHUNK, size - pos), pos);
+      if (n <= 0) break;
+      let start = 0;
+      for (; ; ) {
+        const idx = buf.indexOf(10, start);
+        if (idx === -1 || idx >= n) break;
+        if (!skipping) {
+          const part = buf.subarray(start, idx);
+          const cwd = check(carryLen ? Buffer.concat([...carry, part]) : part);
+          if (cwd) return cwd;
+        }
+        skipping = false;
+        carry = [];
+        carryLen = 0;
+        start = idx + 1;
+      }
+      if (start < n && !skipping) {
+        carryLen += n - start;
+        if (carryLen > MAX_LINE_BYTES) {
+          skipping = true;
+          carry = [];
+          carryLen = 0;
+        } else carry.push(Buffer.from(buf.subarray(start, n)));
+      }
+      pos += n;
+    }
+    return null;
+  } finally {
+    closeSync2(fd);
+  }
+}
+function fileMentionsRoot(abs, size, roots) {
+  if (!roots.some(isWindowsRoot)) {
+    const needles = roots.map((r) => Buffer.from(r));
+    const keep = Math.max(...needles.map((b) => b.length)) - 1;
+    const fd = openSync2(abs, "r");
+    let hit = false;
+    try {
+      const buf = Buffer.allocUnsafe(CHUNK + keep);
+      let pos = 0;
+      let tail = 0;
+      while (pos < size && !hit) {
+        const n = readSync(fd, buf, tail, Math.min(CHUNK, size - pos), pos);
+        if (n <= 0) break;
+        const view = buf.subarray(0, tail + n);
+        hit = needles.some((b) => view.indexOf(b) !== -1);
+        tail = Math.min(keep, view.length);
+        view.copy(buf, 0, view.length - tail);
+        pos += n;
+      }
+    } finally {
+      closeSync2(fd);
+    }
+    if (!hit) return false;
+  }
+  let found = false;
+  const probe = {
+    line(text) {
+      var _a;
+      if (found || !text.includes('"tool_use"')) return;
+      let o;
+      try {
+        o = JSON.parse(text);
+      } catch {
+        return;
+      }
+      const content = (o == null ? void 0 : o.type) === "assistant" ? (_a = o.message) == null ? void 0 : _a.content : null;
+      if (Array.isArray(content)) found = content.some((b) => b && b.type === "tool_use" && mentionsRoot(b.input, roots));
+    }
+  };
+  readFrom(abs, newFileState("main"), size, probe, "");
+  return found;
+}
+function attributedFile(f, st, state, env) {
+  if (f.kind === "subagent") {
+    const parent = state.files[h16(toPosix2(`${path4.dirname(path4.dirname(f.abs))}.jsonl`))];
+    if (parent) return { keep: true, cls: null };
+  }
+  const cwd = peekCwd(f.abs, st.size);
+  if (!cwd) return { keep: false, noCwd: true };
+  const { key, cls } = classifyCwd(state, env, cwd);
+  let keep = cls.kind === "direct" || cls.kind === "worktree" || cls.kind === "inferred";
+  if (cls.kind === "bot") {
+    const mapped = env.cfg.botMap[cls.bot];
+    keep = mapped !== void 0 ? env.roots.includes(mapped) : fileMentionsRoot(f.abs, st.size, env.roots);
+  }
+  return { keep, key, cls };
+}
 function scanTranscripts({ configDir, state, env, fullRescan, log }) {
   var _a, _b;
   const list = listTranscripts(path4.join(configDir, "projects"));
@@ -4675,6 +4785,8 @@ function scanTranscripts({ configDir, state, env, fullRescan, log }) {
   const parser = new Parser(state, env);
   const seen = /* @__PURE__ */ new Set();
   let unreadable = 0;
+  let skipped = 0;
+  let noCwd = 0;
   let done = 0;
   const firstRun = !Object.keys(state.files).length;
   for (const f of list) {
@@ -4694,8 +4806,28 @@ function scanTranscripts({ configDir, state, env, fullRescan, log }) {
     }
     let fs;
     let retire = false;
-    if (!prev) fs = newFileState(f.kind);
-    else {
+    if (!prev) {
+      let a;
+      try {
+        a = attributedFile(f, st, state, env);
+      } catch {
+        unreadable++;
+        continue;
+      }
+      if (!a.keep) {
+        if (f.kind === "main") {
+          skipped++;
+          if (a.noCwd) noCwd++;
+        }
+        continue;
+      }
+      fs = newFileState(f.kind);
+      if (a.cls) {
+        fs.cwdHash = a.key;
+        fs.cls = a.cls;
+        if (a.cls.kind === "bot" && !env.cfg.botMap[a.cls.bot]) fs.botMention = true;
+      }
+    } else {
       try {
         retire = !prefixIntact(f.abs, prev, st.size);
       } catch {
@@ -4747,11 +4879,13 @@ function scanTranscripts({ configDir, state, env, fullRescan, log }) {
     fs.mtimeMs = st.mtimeMs;
     fs.present = true;
     state.files[fh] = fs;
+    if (fs.cwdHash && fs.cls) state.attribution[fs.cwdHash] = fs.cls;
     done++;
     if (firstRun && log && done % 200 === 0) log(`Harness Lens: 세션 기록 ${done}/${list.length}개 파일 읽음…`);
   }
   for (const [fh, fs] of Object.entries(state.files)) if (!seen.has(fh)) fs.present = false;
-  return { projectsDir: true, present: list.length - unreadable, unreadable };
+  const present = Object.entries(state.files).filter(([k, x]) => !k.includes("~g") && x.present).length;
+  return { projectsDir: true, present, unreadable, skipped, noCwd };
 }
 
 // src/session-metrics.mjs
@@ -4816,6 +4950,26 @@ function responseLocation(rs, i, attr) {
   const parentLoc = s ? s.excluded ? EXCLUDED : s.location : attr.subBySession.get(sk) ?? null;
   if (!parentLoc || parentLoc === EXCLUDED) return parentLoc;
   return rs.side(i) ? "subagent" : parentLoc;
+}
+function dropUnattributed(state, env) {
+  const attr = withSubIndex(resolveAttribution(state, env));
+  let dropped = 0;
+  for (const s of attr.sessions.values()) if (!s.location) for (const fh of s.files) {
+    if (!fh.includes("~g")) dropped++;
+    delete state.files[fh];
+  }
+  for (const [fh, s] of attr.subs) if (!s.parentLocation) delete state.files[fh];
+  const rs = state.responses;
+  for (const i of rs.slots()) {
+    const loc = responseLocation(rs, i, attr);
+    if (!loc || loc === EXCLUDED) rs.remove(i);
+  }
+  for (const d of Object.values(state.archive.days)) {
+    for (const key of Object.keys(d.tokens)) if (key.startsWith("unattributed|")) delete d.tokens[key];
+  }
+  const used = new Set(Object.values(state.files).map((f) => f.cwdHash).filter(Boolean));
+  for (const key of Object.keys(state.attribution)) if (!used.has(key)) delete state.attribution[key];
+  return dropped;
 }
 function pruneResponses(state, env, nowMs) {
   var _a, _b, _c;
@@ -4907,13 +5061,13 @@ function summarize(state, env, { configSinceMs: configSinceMs2, incremental, sca
     clientVersions: vmin ? { min: vmin, max: vmax } : null,
     window: null,
     coverage: {
-      filesScanned: scan.present,
+      filesScanned: latest.filter(([, f]) => f.present).length,
       linesRead,
       linesSkipped,
       skippedRatio,
       sessionsAttributed: attributed.length,
       sessionsUnattributed: unattributed.length,
-      sessionsExcluded: excluded.length,
+      sessionsExcluded: excluded.length + (scan.skipped ?? 0),
       incremental,
       configSince: configSinceMs2 === null ? null : new Date(configSinceMs2).toISOString().replace(/\.\d+Z$/, "Z")
     },
@@ -4930,7 +5084,7 @@ function summarize(state, env, { configSinceMs: configSinceMs2, incremental, sca
   };
   const info = { unknownModels: false, estimatedShare: 0, samples: {}, sinceSessions: 0 };
   const unavailable = (reason) => ({ sessions: { ...base, status: "unavailable", reason }, info });
-  if (!files.length) return unavailable("no_session_logs");
+  if (!files.length) return unavailable(!scan.skipped ? "no_session_logs" : scan.noCwd === scan.skipped ? "session_format_unsupported" : "no_attributed_sessions");
   if (base.dedup.uniqueResponses === 0) return unavailable(sum("assistantLines") > 0 || linesRead > 0 ? "session_format_unsupported" : "no_session_logs");
   const byLocModel = new Map(LOCATIONS.map((l) => [l, /* @__PURE__ */ new Map()]));
   const unattrModel = /* @__PURE__ */ new Map();
@@ -5475,7 +5629,7 @@ var CE = "cost_efficiency";
 var SB = "safety_boundary";
 var TECHNIQUE_CATALOG = {
   catalogVersion: "0.1",
-  rubricVersion: "0.7.4",
+  rubricVersion: "0.7.5",
   checkedAt: "2026-11-30",
   techniques: [
     {
@@ -5943,6 +6097,7 @@ function aggregateSessions({ disabled = false, configDir, projectRoot, out, conf
     const loaded = fullRescan ? { state: loadState("", h16(main2)).state, had: false } : loadState(stateDir(out), h16(main2));
     const { state } = loaded;
     const scan = scanTranscripts({ configDir, state, env, fullRescan, log });
+    scan.skipped = (scan.skipped ?? 0) + dropUnattributed(state, env);
     pruneResponses(state, env, nowMs);
     const { sessions, info } = summarize(state, env, { configSinceMs: configSinceMs2, incremental: loaded.had && !fullRescan, scan });
     if (loaded.corrupted) info.stateCorrupted = true;
@@ -6120,6 +6275,15 @@ function runSemanticChecks(doc) {
       if (tokens.total.weighted > 0 ? Math.abs(share - 1) > 5e-3 : share !== 0) problems.push(`위치별 비중 합 ${share}`);
     }
     record("V-TOKEN-SUM", problems);
+  }
+  {
+    const keys = knowledgeBaseKeys({ components: engine.inventory.components, evidence: engine.evidence });
+    const read = new Set(llm.knowledgeBaseRead ?? []);
+    const problems = [...read].filter((k) => !keys.includes(k)).map((k) => `knowledgeBaseKeys에 없는 지식 베이스 ${k}`);
+    for (const k of keys) {
+      if (!read.has(k) && !llm.limitations.some((l) => l.includes(k))) problems.push(`지식 베이스 ${k}를 읽지 않았고 limitations에도 사유가 없음`);
+    }
+    record("V-KB-READ", problems);
   }
   {
     const problems = [];
@@ -6836,7 +7000,7 @@ function engineLimitations(col, ctx, sessions, info, extra = []) {
     if (sessions.tokens) out.push({ code: "weighted_not_a_bill", message: `환산값은 공개 가격표(${sessions.tokens.weighting.pricingTableVersion}) 기준 ${sessions.tokens.weighting.referenceModel} 새 입력 토큰 환산 상대값이며 청구액이 아닙니다.` });
     if (info.unknownModels) out.push({ code: "unknown_model_pricing", message: "가격표에 없는 모델의 토큰은 환산값에서 뺐습니다(토큰 수에는 포함)." });
     if (sessions.coverage.sessionsUnattributed) out.push({ code: "unattributed_sessions", message: `귀속이 불확실한 세션 ${sessions.coverage.sessionsUnattributed}개(봇 ${((_a = sessions.tokens) == null ? void 0 : _a.unattributed.botSessions) ?? 0}개)는 합계에 넣지 않았습니다.` });
-    if (sessions.coverage.sessionsExcluded) out.push({ code: "unrelated_sessions_excluded", message: `이 프로젝트와 무관한 세션 ${sessions.coverage.sessionsExcluded}개(다른 프로젝트 경로, 다른 저장소에 매핑된 봇)는 합계·미귀속 어디에도 넣지 않았습니다.` });
+    if (sessions.coverage.sessionsExcluded) out.push({ code: "unrelated_sessions_excluded", message: `이 프로젝트에 귀속되지 않은 세션 ${sessions.coverage.sessionsExcluded}개는 본문을 읽지 않고 건너뛰었습니다. 그 세션의 메타데이터는 저장·집계하지 않았습니다.` });
     if (info.estimatedShare > 0) out.push({ code: "estimated_attribution_included", message: `합계에 추정 귀속(삭제된 워크트리 추정·봇 자동 귀속) 환산값 ${(info.estimatedShare * 100).toFixed(1)}%가 포함돼 있습니다.` });
     if (info.unreadableFiles) out.push({ code: "session_files_unreadable", message: `세션 기록 파일 ${info.unreadableFiles}개를 읽지 못했습니다.` });
     if (info.stateCorrupted) out.push({ code: "session_state_rebuilt", message: "세션 누적 집계 파일이 손상돼 처음부터 다시 만들었습니다. 원본 기록이 정리된 구간은 빠졌을 수 있습니다." });
@@ -7102,6 +7266,7 @@ function interpretationTemplate(axes, comparison) {
       emptyAreas: axes.filter((a) => emptyAreaKind(a)).map((a) => ({ axis: a.axis, kind: emptyAreaKind(a), meaning: "", howToConfirm: "" }))
     },
     changeTradeoffs: comparison ? [] : null,
+    knowledgeBaseRead: [],
     limitations: []
   };
 }

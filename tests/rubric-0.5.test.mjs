@@ -76,7 +76,7 @@ function prepare(t, { disabled = false, missing = false, warn = false, imported 
 
 test('0.5 같은 Hook의 명세와 보호 사실은 서로 다른 근거로 SC와 SB 수준을 정한다', (t) => {
   const { draft, result } = prepare(t);
-  assert.equal(draft.rubricVersion, '0.7.4');
+  assert.equal(draft.rubricVersion, '0.7.5');
   const axis = (name) => draft.engine.axes.find((a) => a.axis === name);
   assert.equal(axis('spec_clarity').level, 4);
   assert.equal(axis('safety_boundary').level, 3);

@@ -1,11 +1,11 @@
 // 엔진 전역 상수. 버전과 축 정의는 스키마·루브릭 문서와 함께 바꾼다.
 
-export const ENGINE_VERSION = '0.8.5';
-export const VALIDATOR_VERSION = '0.5.0';
+export const ENGINE_VERSION = '0.8.6';
+export const VALIDATOR_VERSION = '0.5.1';
 export const SCHEMA_VERSION = '0.1';
-export const RUBRIC_VERSION = '0.7.4';
+export const RUBRIC_VERSION = '0.7.5';
 // 세션 기록 파서 규칙 버전(engine-cli.md §8). 규칙이 바뀌면 올리고, 누적 상태를 처음부터 다시 만든다.
-export const SESSION_PARSER_VERSION = '6';
+export const SESSION_PARSER_VERSION = '7';
 export { PRICING_TABLE_VERSION } from './pricing.mjs';
 // 구성 요소 종류별 수집 규칙 버전(engine-cli.md §4.7). 수집 대상이나 contentHash 입력이 바뀐 종류만 올린다.
 // 비교는 엔진 버전이 아니라 이 값을 보고 규칙이 바뀐 종류의 후보만 unknown으로 둔다.
