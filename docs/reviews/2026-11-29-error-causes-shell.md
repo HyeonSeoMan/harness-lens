@@ -1,6 +1,6 @@
 # 도구 오류 원인·sh 위임 후속 검증 (2026-11-29)
 
-최신 main `3ef5a0e`에서 시작했다. 근거는 [최종 확인 46행](2026-11-29-stage5-final-check.md#2-1회차-결함-15건의-최종-상태)의 #6/B7(`sessions.mjs:721`, `session-metrics.mjs:339`)과 128·130행의 sh 위임·오류 원인 후보(`collect.mjs:812`, DiceForge `.githooks/pre-commit:6`)다. 변경 구현은 `engine/src/sessions.mjs:549`, `session-metrics.mjs:342`, `collect.mjs:76`, `collect.mjs:517`, `collect.mjs:842`에 있다.
+최신 main `3ef5a0e`에서 시작했다. 근거는 단계 5 최종 확인 기록의 #6/B7(`sessions.mjs:721`, `session-metrics.mjs:339`)과 sh 위임·오류 원인 후보(`collect.mjs:812`, DiceForge `.githooks/pre-commit:6`)다. 변경 구현은 `engine/src/sessions.mjs:549`, `session-metrics.mjs:342`, `collect.mjs:76`, `collect.mjs:517`, `collect.mjs:842`에 있다.
 
 ## 실제 기록 확인과 분류 한계
 
