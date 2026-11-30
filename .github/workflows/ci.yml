@@ -31,7 +31,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # macos-latest(arm64)는 실행기 용량 부족으로 배정 없이 종료될 수 있다.
+        # 같은 macOS 26의 공식 Intel 실행기에서 전체 플랫폼 검사를 유지한다.
+        os: [macos-26-intel, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
