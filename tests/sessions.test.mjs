@@ -243,7 +243,7 @@ test('모르는 형식·읽을 수 없는 파일은 멈추지 않고 사유와 �
   assert.equal(off.status, 'disabled');
 });
 
-test('성숙도: 표본이 요구량에 닿은 축만 실측으로 바뀌고, 범위가 좁아지며 직전 예측과의 차이를 남긴다', (t) => {
+test('성숙도: 표본이 요구량에 닿은 축만 실측으로 바뀌고, 범위가 좁아지며 현재 구성의 구조 수준을 함께 남긴다', (t) => {
   const p = makeProject('harness-before');
   t.after(p.cleanup);
   const logs = makeSessionLogs(p);
@@ -270,7 +270,7 @@ test('성숙도: 표본이 요구량에 닿은 축만 실측으로 바뀌고, �
   for (const a of axes.filter((x) => x.measured)) {
     assert.equal(a.measured.heuristic, true);
     assert.equal(a.measured.predictedLevel, a.level);
-    assert.equal(a.measured.deltaFromPredicted, a.measured.band - a.level);
+    assert.equal(Object.hasOwn(a.measured, "deltaFromPredicted"), false);
     assert.ok(a.range.reasonCodes.includes('measured_band'));
     const req = a.maturity.requirement.required;
     if (a.measured.sampleSize >= 2 * req) assert.equal(a.range.max - a.range.min, 0, `${a.axis} 2배 이상이면 범위가 한 점`);

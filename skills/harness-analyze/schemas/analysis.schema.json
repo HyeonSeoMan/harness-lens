@@ -18,6 +18,44 @@
     "interpretation": { "$ref": "#/$defs/interpretation" },
     "validation": { "$ref": "#/$defs/validation" }
   },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "meta": {
+            "properties": {
+              "engineInfo": {
+                "properties": {
+                  "version": {
+                    "pattern": "^0\\.(?:[0-7]\\.[0-9]+|8\\.[0-3])$"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "engine": {
+            "properties": {
+              "axes": {
+                "items": {
+                  "properties": {
+                    "measured": {
+                      "properties": {
+                        "deltaFromPredicted": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "axisId": {
       "description": "평가 축 ID. 순서는 레이더 축 순서와 같고 고정이다.",
@@ -462,7 +500,7 @@
     "measured": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["band", "bandRuleId", "heuristic", "metrics", "predictedLevel", "deltaFromPredicted", "sampleSize"],
+      "required": ["band", "bandRuleId", "heuristic", "metrics", "predictedLevel", "sampleSize"],
       "properties": {
         "band": {
           "description": "실측 지표를 루브릭 임계값으로 0~3에 대응시킨 값. 구조 수준 0~5와 다른 척도다. 임계값이 휴리스틱이면 heuristic=true.",
@@ -485,10 +523,10 @@
           }
         },
         "predictedLevel": {
-          "description": "실측 전환 직전의 구조적 수준(FR-11 이전 예측과의 차이).",
+          "description": "같은 현재 구성에서 계산한 구조 수준(0~5). 과거 예측이 아니며 실측 대역과 빼서 비교하지 않는다.",
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/level" }]
         },
-        "deltaFromPredicted": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": -5, "maximum": 3 }] },
+        "deltaFromPredicted": { "description": "0.8.3 이하 스냅샷 읽기 전용 레거시 값. 비교·점수에 사용하지 않는다. 0.8.4부터 생성하지 않으며 버전 가드로 거부한다.", "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": -5, "maximum": 3 }] },
         "sampleSize": { "type": "integer", "minimum": 1 }
       }
     },

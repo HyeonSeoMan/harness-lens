@@ -105,3 +105,25 @@ test('스키마 검사기는 모르는 키워드를 만나면 예외를 던진�
   const v = createValidator({ type: 'object', patternProperties: {} });
   assert.throws(() => v({}), /patternProperties/);
 });
+
+test("실측 계약: 0.8.3 이하만 레거시 차이 필드를 읽고 0.8.4 이후에는 거부한다", () => {
+  for (const version of ["0.1.0", "0.7.12", "0.8.0", "0.8.3", "0.8.4", "0.8.10", "0.9.0", "1.0.0"]) {
+    const doc = clone();
+    doc.meta.engineInfo.version = version;
+    assert.deepEqual(validate(doc), [], version + " 필드 없는 문서");
+    const legacy = ["0.1.0", "0.7.12", "0.8.0", "0.8.3"].includes(version);
+    for (const value of [null, 3]) {
+      doc.engine.axes[2].measured.deltaFromPredicted = value;
+      assert.equal(validate(doc).length === 0, legacy, version + " 레거시 필드");
+      if (legacy) assert.deepEqual(failedChecks(doc), [], "레거시 뺄셈을 재계산하지 않음");
+    }
+  }
+});
+
+test("실측의 predictedLevel은 과거 예측이 아닌 같은 현재 구성의 구조 수준이다", () => {
+  const doc = clone();
+  doc.engine.axes[2].measured.predictedLevel = null;
+  assert.ok(failedChecks(doc).includes("V-MATURITY"));
+  doc.engine.axes[2].measured.predictedLevel = doc.engine.axes[2].level;
+  assert.deepEqual(failedChecks(doc), []);
+});
