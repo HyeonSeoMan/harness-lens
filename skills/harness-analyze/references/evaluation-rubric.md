@@ -221,14 +221,14 @@ Claude Code가 기본 제공하는 기능 중 **공식 문서에서 확인한 �
 
 | ID | 축·수준 | 내장 기능 | 공식 문서 근거 | 제외 조건 |
 |---|---|---|---|---|
-| SC-L1-90 | SC 1 | Plan 서브에이전트: plan 모드에서 계획 전에 읽기 전용으로 맥락 조사 | [Subagents › Built-in subagents](https://code.claude.com/docs/en/sub-agents#built-in-subagents) | deny `Agent`·`Task`(인자 없음·`*`) 또는 `Agent(Plan)`, 이름이 `plan`인 사용자 Subagent |
+| SC-L1-90 | SC 1 | Plan 서브에이전트: plan 모드에서 계획 전에 읽기 전용으로 맥락 조사 | [Subagents › Built-in subagents](https://code.claude.com/docs/en/sub-agents#built-in-subagents) | `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS`(v2.1.198 이상, Explore·Plan 제거), deny `Agent`·`Task`(인자 없음·`*`) 또는 `Agent(Plan)`, 이름이 `plan`인 사용자 Subagent |
 | VG-L1-90 | VG 1 | `/code-review` 번들 Skill: 변경분의 정확성 버그 검토 | [Commands › All commands](https://code.claude.com/docs/en/commands#all-commands), [Skills › Bundled skills](https://code.claude.com/docs/en/skills#bundled-skills) | `disableBundledSkills: true`·`CLAUDE_CODE_DISABLE_BUNDLED_SKILLS`, `skillOverrides`의 `on` 외 값, deny `Skill`·`Skill(code-review)`, 같은 이름 사용자 Skill |
-| ES-L1-90 | ES 1 | Hook 기본 제한시간(command·http·mcp_tool 600초, prompt 30초, agent 60초) | [Hooks › Common fields](https://code.claude.com/docs/en/hooks#common-fields) | 무력화되지 않은 Hook 중 명시 `timeout`도 `async`도 없는 핸들러가 없으면 제외(Hook이 없으면 근거가 아니다) |
+| ES-L1-90 | ES 1 | Hook 기본 제한시간(command·http·mcp_tool 600초, prompt 30초, agent 60초. command·http·mcp_tool은 UserPromptSubmit·PreModelSwitch·PostModelSwitch에서 30초, MessageDisplay에서 10초. `async: true` command Hook에는 적용하지 않음) | [Hooks › Common fields](https://code.claude.com/docs/en/hooks#common-fields) | 무력화되지 않은 Hook 중 명시 `timeout`도 `async`도 없는 핸들러가 없으면 제외(Hook이 없으면 근거가 아니다) |
 | ES-L1-91 | ES 1 | 파일 체크포인트: 파일 편집 도구의 변경을 추적해 `/rewind`로 되돌림. Bash만 바꾼 파일은 추적하지 않음 | [Checkpointing › Automatic tracking](https://code.claude.com/docs/en/checkpointing#automatic-tracking) | `CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING`, `fileCheckpointingEnabled: false` |
 | TP-L1-90 | TP 1 | `/batch` 번들 Skill: 큰 변경을 독립 단위로 나눠 worktree별 background 서브에이전트로 병렬 처리 | [Commands › All commands](https://code.claude.com/docs/en/commands#all-commands) | 번들 Skill 해제·override·deny `Skill`·`Skill(batch)`·같은 이름 사용자 Skill, deny `Agent`·`Task`(인자 없음·`*`) |
 | CE-L1-90 | CE 1 | 자동 프롬프트 캐싱 | [Costs › Reduce token usage](https://code.claude.com/docs/en/costs#reduce-token-usage) | `DISABLE_PROMPT_CACHING`과 모델별 `DISABLE_PROMPT_CACHING_*` 중 하나 |
 | CX-L2-90 | CX 2 | 자동 컨텍스트 압축(auto-compaction). 모델 선택과 무관하게 한도 근처에서 동작 | [Costs › Reduce token usage](https://code.claude.com/docs/en/costs#reduce-token-usage) | `DISABLE_AUTO_COMPACT`, `DISABLE_COMPACT`, `autoCompactEnabled: false` |
-| AU-L1-90 | AU 1 | 기본 권한: 작업 디렉터리 안 읽기는 자동 진행, Bash·파일 수정·웹 요청은 승인 요청 | [Permissions › Permission system](https://code.claude.com/docs/en/permissions#permission-system) | 무력화되지 않은 `defaultMode` ∈ {`auto`, `dontAsk`, `bypassPermissions`}, allow의 인자 없는 `Bash`·`Bash(*)`, 읽지 못했거나 JSON이 깨진 설정 파일 |
+| AU-L1-90 | AU 1 | 기본 권한: 작업 디렉터리 안 읽기는 자동 진행, Bash·파일 수정·웹 요청은 승인 요청(내장 읽기 전용 명령·Claude Code 자체 계획·메모리 파일·사전 승인 문서 도메인은 예외) | [Permissions › Permission system](https://code.claude.com/docs/en/permissions#permission-system) | 무력화되지 않은 `defaultMode` ∈ {`acceptEdits`, `auto`, `dontAsk`, `bypassPermissions`}(`acceptEdits`는 파일 수정을 자동 승인), allow의 인자 없는 `Bash`·`Bash(*)`, 읽지 못했거나 JSON이 깨진 설정 파일 |
 | SB-L1-90 | SB 1 | 기본 도구 승인 경계: 읽기 전용 목록 밖 Bash·파일 수정은 승인 전에 실행하지 않음(도구 호출 한정) | 위와 같음 | AU-L1-90과 같다. 두 축은 각각 자동 진행 범위·승인 경계라는 다른 사실이다 |
 
 - 수준 2인 내장은 CX 하나다. 압축은 호출 없이 늘 동작하는 컨텍스트 관리라 "자동 적용되는 내장 컨텍스트 관리"(§1.2의 2)에 해당한다. 나머지는 기본 지원(1)이다.
@@ -428,6 +428,7 @@ Claude Code가 기본 제공하는 기능 중 **공식 문서에서 확인한 �
 
 | 버전 | 변경 |
 |---|---|
+| 0.7 (2026-11-30 정정) | 내장 근거 9개를 공식 문서로 재확인(엔진 0.6.1). 문서와 어긋난 제외 조건 두 가지를 고쳤다: `defaultMode: acceptEdits`는 파일 수정을 자동 승인하므로 AU-L1-90·SB-L1-90을 빼고, `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS`는 내장 Plan을 제거하므로 SC-L1-90을 뺀다. ES-L1-90 설명에 이벤트별 낮은 기본값과 async 예외, AU-L1-90 설명에 내장 예외 목록을 더했다. 규칙 ID·수준·상한 2(COM-12)·CX 2는 바꾸지 않음. 해당 설정이 있는 구성만 그 내장 근거가 빠지며, 그 축에 사용자 근거가 없으면 수준이 1→0이 된다 |
 | 0.7 | 오너 요청: 구조 수준 0~3 → 0~5(§1.2). 기존 규칙의 조건·어휘·귀속은 그대로 두고 수준 1·2·3을 2·3·4로 옮겨 새 ID를 붙였다(아래 대응표). 수준 1은 공식 문서로 확인한 Claude Code 내장 근거(§1.10, `origin: builtin`, COM-12 상한 2, `--no-builtins`), 수준 5는 축별 결합 규칙 `-L5-70`과 TP-L4-70. TP L3 예약 폐기(모든 축 최대 5). S1 트리거를 3 이상으로 옮기고 긴장 후보에서 내장 근거 제외. V-INVEST-FORGO 기준을 투자 3 이상·포기 2 이하로 옮김. 실측 대역(0~3)·임계값·표본·집계 버전 2는 유지하며 구조 수준에 재매핑하지 않는다. COM-02 상한 1·CX-CAP-01 상한 1 유지. 엔진 0.6.0. 0.6 이하와의 모든 축 비교는 `rubric_version_changed`(비교 불가)이며 수준 변화는 구성 개선량이 아니다 |
 | 0.6 | 프로젝트 내부 상대 .sh 위임 1단계 읽기, 주석·echo 제외와 죽은 코드 도달성 한계 명시. Hook 검증·차단 표지와 Git Hook 자식의 절차 근거 수집, 수집기 hook 3·git_hook 2, 엔진 0.5.0. 파서 6으로 실제 확인한 오류 접두사별 참고 건수 추가. ES-M-02의 포괄 오류율·표본·대역은 유지하여 실측 집계는 2 유지. 0.5와의 모든 축 비교는 rubric_version_changed이며 수준 변화는 구성 개선량이 아님 |
 | 0.5 | 오너 결정 ⑤(N10)의 확장: 기존 일반 차단 Hook의 SB-L2-02를 유지하고, SC·VG·CE 귀속 PreToolUse의 별도 SB 보호 사실에만 SB-L2-04 신설. matcher·입력·상수 경로/위험 git·차단 분기 일치 필요. 문자열 속 가짜 호출·내용 검사·경고만으로 상향하지 않으며 정적 판정·죽은 코드 미판별·우회 한계를 fact에 표시. 단일 근거 귀속·상한·무력화와 일반 차단의 관리형 승격·T3 유지. 0.4와 비교 시 `comparability: limited`, 모든 축 `comparable: false`, 사유 `rubric_version_changed`이며 수준 변화는 구성 개선량이 아님 |

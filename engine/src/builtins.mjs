@@ -12,7 +12,7 @@ export const BUILTIN_PROFILE = [
     ruleId: 'SC-L1-90', axis: 'spec_clarity', slug: 'agents/plan', mechanism: 'procedure', feature: 'Plan 서브에이전트',
     docUrl: `${DOCS}/sub-agents#built-in-subagents`,
     fact: '내장 Plan 서브에이전트: plan 모드에서 계획 전 읽기 전용 조사',
-    exclude: (s) => s.agentDenied.has('*') || s.agentDenied.has('plan') || s.userAgentNames.has('plan'),
+    exclude: (s) => s.envTrue.has('CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS') || s.agentDenied.has('*') || s.agentDenied.has('plan') || s.userAgentNames.has('plan'),
   },
   {
     ruleId: 'VG-L1-90', axis: 'verification_gate_strength', slug: 'skills/code-review', mechanism: 'procedure', feature: '/code-review 번들 Skill',
@@ -53,7 +53,7 @@ export const BUILTIN_PROFILE = [
   {
     ruleId: 'AU-L1-90', axis: 'autonomy', slug: 'permissions/default', mechanism: 'harness_enforced', feature: '기본 권한 승인 구분',
     docUrl: `${DOCS}/permissions#permission-system`,
-    fact: '내장 기본 권한: 읽기는 자동, Bash·파일 수정·웹은 승인 요청',
+    fact: '내장 기본 권한: 작업 디렉터리 읽기는 자동, Bash·파일 수정·웹은 승인 요청(내장 예외 목록 제외)',
     exclude: (s) => s.permissionDefaultsChanged,
   },
   {

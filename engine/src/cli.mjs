@@ -247,6 +247,38 @@ function factRanks(evidence, axes) {
   return rank;
 }
 
+// 행 접기(engine-cli.md §12 `rows`): 객체 배열을 compaction.rows[경로]의 열 순서를 따르는 배열 행으로 바꾼다.
+// 열은 실제로 있는 키만 고정 순서로 두고, 행 끝의 빈 값은 잘라 null로 채우지 않는다(없는 값 = null·빈 배열).
+const ROW_COLUMNS = [
+  ['engine.inventory.components', (x) => x.engine.inventory, 'components', ['id', 'kind', 'origin', 'paths', 'name', 'attributes']],
+  ['engine.evidence', (x) => x.engine, 'evidence', ['id', 'componentId', 'primaryAxis', 'mechanism', 'ruleIds', 'fact', 'keyPath', 'path', 'line', 'secondaryAxes', 'void', 'levelCap']],
+  ['engine.axes', (x) => x.engine, 'axes', ['axis', 'level', 'levelStatus', 'source', 'range', 'maturity', 'measured']],
+  ['engine.tensionCandidates', (x) => x.engine, 'tensionCandidates', ['tensionId', 'kind', 'axes', 'evidenceIds']],
+  ['engine.sessions.axisMetrics', (x) => x.engine.sessions, 'axisMetrics', ['axis', 'metricId', 'value', 'unit', 'sampleSize', 'sinceConfig']],
+  ['engine.limitations', (x) => x.engine, 'limitations', ['code', 'message']],
+];
+function foldRows(compact) {
+  const rows = {};
+  for (const [name, parentOf, key, preferred] of ROW_COLUMNS) {
+    const parent = parentOf(compact);
+    const list = parent?.[key];
+    if (!list?.length) continue;
+    const present = new Set(list.flatMap((o) => Object.keys(o)));
+    const columns = [...preferred.filter((k) => present.has(k)), ...[...present].filter((k) => !preferred.includes(k)).sort(compareCodeUnits)];
+    parent[key] = list.map((o) => {
+      const row = columns.map((k) => (k in o ? o[k] : null));
+      while (row.length && row[row.length - 1] === null) row.pop();
+      return row;
+    });
+    rows[name] = columns;
+  }
+  if (Object.keys(rows).length) {
+    compact.compaction.rows = rows;
+    compact.compaction.omitted.push('object_rows');
+  }
+  return compact;
+}
+
 // 압축 인벤토리(engine-cli.md §4.4). 예산(BUDGETS.llm_input_inventory_tokens)을 넘으면 근거 fact를 축별 상위 N개로 줄인다.
 export function compactInventory(draft, kbKeys) {
   const e = draft.engine;
@@ -336,10 +368,13 @@ export function compactInventory(draft, kbKeys) {
   if (estimateTokens(text) <= target) return text;
   text = serializeCompact(lossless(build(null)));
   if (estimateTokens(text) <= target) return text;
+  // 키 반복을 열 이름 한 번으로 바꾸는 행 접기도 무손실이라 fact 축소보다 먼저 한다.
+  text = serializeCompact(foldRows(lossless(build(null))));
+  if (estimateTokens(text) <= target) return text;
   const counts = new Map();
   for (const ev of e.evidence) counts.set(ev.primaryAxis ?? '', (counts.get(ev.primaryAxis ?? '') ?? 0) + 1);
   for (let n = Math.max(1, ...counts.values()) - 1; n >= 1; n--) {
-    text = serializeCompact(lossless(build(n)));
+    text = serializeCompact(foldRows(lossless(build(n))));
     if (estimateTokens(text) <= target) return text;
   }
   // fact 축당 1개로도 목표를 넘으면 비판정 설명을 마지막에 생략한다.
@@ -353,6 +388,7 @@ export function compactInventory(draft, kbKeys) {
     lean.engine.builtinRows = lean.engine.builtinRows.map((r) => r.slice(0, 3));
     lean.compaction.omitted.push('builtin_row_facts');
   }
+  foldRows(lean);
   text = serializeCompact(lean);
   // 세션 참고 집계는 목표가 아니라 상한을 넘을 때만 생략한다. 상한 안이면 여유 목표를 못 맞춰도 그대로 낸다.
   const cap = BUDGETS.llm_input_inventory_tokens.target;

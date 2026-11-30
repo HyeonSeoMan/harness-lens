@@ -8,7 +8,7 @@ Harness Lens는 AI 코딩 에이전트 하네스(Hooks, Skills, MCP, Subagents, 
 
 ## 상태
 
-**alpha (엔진 v0.6.0, 루브릭 0.7, 스키마 0.1).** MVP 1 범위가 동작한다: 정적 구성 분석, 스냅샷 비교, 오프라인 HTML 리포트, Claude Code 세션 기록 실측 집계(FR-10), 근거 성숙도 표시(FR-11). 규격과 리포트는 아직 자주 바뀐다. 공개 저장소는 [HyeonSeoMan/harness-lens](https://github.com/HyeonSeoMan/harness-lens)다.
+**alpha (엔진 v0.6.1, 루브릭 0.7, 스키마 0.1).** MVP 1 범위가 동작한다: 정적 구성 분석, 스냅샷 비교, 오프라인 HTML 리포트, Claude Code 세션 기록 실측 집계(FR-10), 근거 성숙도 표시(FR-11). 규격과 리포트는 아직 자주 바뀐다. 공개 저장소는 [HyeonSeoMan/harness-lens](https://github.com/HyeonSeoMan/harness-lens)다.
 
 ## 무엇을 보여주는가
 

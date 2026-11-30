@@ -8,6 +8,18 @@ import { engine, makeProject, readJson } from './helpers.mjs';
 const NOW = '2026-11-27T09:00:00Z';
 const tokens = (text) => Math.ceil(Buffer.byteLength(text, 'utf8') / 4);
 
+// 공개한 행 접기 복원 규칙(engine-cli.md §12 `object_rows`): compaction.rows[경로]의 열 순서로 행을 객체로 되돌린다.
+// 행에 없거나 null인 열은 키를 만들지 않는다(생략 규칙상 없는 키 = null·빈 배열).
+function expandRows(compact) {
+  for (const [name, columns] of Object.entries(compact.compaction?.rows ?? {})) {
+    const keys = name.split('.');
+    const parent = keys.slice(0, -1).reduce((o, k) => o[k], compact);
+    const last = keys.at(-1);
+    parent[last] = parent[last].map((row) => Object.fromEntries(columns.map((k, i) => [k, row[i]]).filter(([, v]) => v !== undefined && v !== null)));
+  }
+  return compact;
+}
+
 function hasNullOrEmpty(v) {
   if (Array.isArray(v)) return v.some(hasNullOrEmpty);
   if (!v || typeof v !== 'object') return false;
@@ -66,7 +78,7 @@ test('압축 인벤토리: 예산을 넘으면 근거 fact를 축별 상위 N개
   const text = compactInventory(draft, []);
   assert.equal(text, compactInventory(draft, []), '같은 입력이면 같은 결과');
   assert.ok(tokens(text) <= 5400, `${tokens(text)}: 10% 여유 목표`);
-  const c = JSON.parse(text);
+  const c = expandRows(JSON.parse(text));
   const N = c.compaction.factLimitPerAxis;
   assert.ok(N >= 1 && N < 20);
   assert.equal(c.engine.evidence.length, 60, '근거는 빠지지 않고 fact만 생략한다');
@@ -81,7 +93,7 @@ test('압축 인벤토리: 예산을 넘으면 근거 fact를 축별 상위 N개
   }
   assert.equal(c.compaction.omittedFacts, 60 - 3 * N);
   // 자르지 않으면 예산을 넘는 입력이다(자르기가 실제로 필요했다).
-  const full = JSON.parse(text);
+  const full = expandRows(JSON.parse(text));
   const facts = new Map(draft.engine.evidence.map((e) => [e.id, e.fact]));
   full.engine.evidence.forEach((e) => { e.fact = facts.get(e.id); });
   assert.ok(tokens(`${JSON.stringify(full)}\n`) > 6000);
@@ -105,7 +117,7 @@ test('N1: 커진 인벤토리의 중복 경로·read 출처를 복원 가능하�
   draft.engine.sessions.axisMetrics = [{ metricId: 'test_metric', value: 0.4, sampleSize: 24, models: 'm'.repeat(7500) }];
   const original = structuredClone(draft);
   const text = compactInventory(draft, []);
-  const compact = JSON.parse(text);
+  const compact = expandRows(JSON.parse(text));
   assert.ok(compact.compaction.omitted.includes('evidence_path_equal_first_component_path'));
   assert.equal(text, compactInventory(draft, []), '추가 압축도 결정론적');
   assert.ok(compact.compaction.omitted.includes('read_sources_in_components'));
@@ -133,12 +145,12 @@ test('검수 권고: 5,400~6,000토큰 구간은 무손실 중복 제거를 먼�
   comp.name = comp.paths[0];
   draft.engine.evidence.forEach((e) => { e.path = comp.paths[0]; });
   const base = compactInventory(draft, []);
-  assert.equal(JSON.parse(base).compaction.omittedFacts, 0);
+  assert.equal(expandRows(JSON.parse(base)).compaction.omittedFacts, 0);
   draft.meta.padding = 'x'.repeat((5700 - tokens(base)) * 4);
-  const uncompressedSize = tokens(JSON.stringify({ ...JSON.parse(base), meta: draft.meta }));
+  const uncompressedSize = tokens(JSON.stringify({ ...expandRows(JSON.parse(base)), meta: draft.meta }));
   assert.ok(uncompressedSize > 5400 && uncompressedSize < 6000, `${uncompressedSize}`);
   const text = compactInventory(draft, []);
-  const c = JSON.parse(text);
+  const c = expandRows(JSON.parse(text));
   assert.ok(tokens(text) <= 5400, `${tokens(text)}`);
   assert.equal(c.compaction.omittedFacts, 0);
   assert.deepEqual(c.engine.evidence.map((e) => e.fact), draft.engine.evidence.map((e) => e.fact));
@@ -155,7 +167,7 @@ test('실측 요약이 커 fact 최소치로도 넘으면 설명 속성·재구�
   draft.engine.sessions.axisMetrics = [{ metricId: 'example_metric', value: 0.4, sampleSize: 24 }];
   const original = structuredClone(draft);
   const text = compactInventory(draft, []);
-  const compact = JSON.parse(text);
+  const compact = expandRows(JSON.parse(text));
   assert.ok(tokens(text) <= 6000);
   assert.ok(compact.compaction.omitted.includes('descriptive_component_attributes'));
   assert.equal(compact.engine.inventory.components[0].name, undefined);
@@ -175,7 +187,7 @@ test('N1: 비교 중복·세션 참고 집계를 줄인 마지막 단계도 예�
   draft.engine.sessions.contextPerTurn = { description: 'x'.repeat(30000) };
   draft.engine.sessions.axisMetrics = [{ metricId: 'real_metric', value: 0.4, sampleSize: 24 }];
   const text = compactInventory(draft, []);
-  const compact = JSON.parse(text);
+  const compact = expandRows(JSON.parse(text));
   assert.ok(tokens(text) <= 6000);
   assert.ok(compact.compaction.omitted.includes('sessions.tokens'));
   assert.ok(compact.compaction.omitted.includes('sessions.contextPerTurn'));
@@ -194,9 +206,36 @@ test('검수 권고: 마지막 단계가 6,000 상한 안이면 5,400 목표를 
   const base = tokens(compactInventory(draft, []));
   draft.engine.sessions.tokens.note = 'x'.repeat((5700 - base) * 4);
   const text = compactInventory(draft, []);
-  const c = JSON.parse(text);
+  const c = expandRows(JSON.parse(text));
   assert.ok(tokens(text) > 5400 && tokens(text) <= 6000, `${tokens(text)}`);
   assert.ok(c.compaction.omitted.includes('descriptive_component_attributes'));
   assert.ok(!c.compaction.omitted.some((x) => x.startsWith('sessions.')));
   assert.deepEqual(c.engine.sessions.tokens, draft.engine.sessions.tokens);
+});
+
+test('안정화: 무손실 생략으로도 목표를 넘으면 fact를 줄이기 전에 객체 배열을 열 이름 한 번의 행으로 접는다', () => {
+  const { draft } = bigDraft(35, 15);
+  draft.engine.sessions.axisMetrics = [{ axis: 'spec_clarity', metricId: 'm1', value: 0.25, unit: 'ratio', sampleSize: 24, sinceConfig: true }, { axis: 'safety_boundary', metricId: 'm2', value: 0, unit: 'ratio', sampleSize: 3 }];
+  draft.engine.limitations = [{ code: 'example_limit', message: '예시 한계' }];
+  const original = structuredClone(draft);
+  const text = compactInventory(draft, []);
+  assert.equal(text, compactInventory(draft, []), '행 접기도 결정론적');
+  const raw = JSON.parse(text);
+  assert.ok(tokens(text) <= 5400, `${tokens(text)}`);
+  assert.ok(raw.compaction.omitted.includes('object_rows'));
+  assert.equal(raw.compaction.omittedFacts, 0, '행 접기로 목표 안에 들면 fact를 하나도 생략하지 않는다');
+  assert.deepEqual(raw.compaction.rows['engine.evidence'].slice(0, 5), ['id', 'componentId', 'primaryAxis', 'mechanism', 'ruleIds']);
+  assert.ok(raw.engine.evidence.every(Array.isArray));
+  assert.ok(raw.engine.evidence.every((r) => r.at(-1) !== null), '행 끝의 빈 값은 잘라 둔다');
+  const c = expandRows(JSON.parse(text));
+  // 복원하면 근거 ID·규칙·fact·실측 수치가 원본과 같다.
+  assert.deepEqual(c.engine.evidence.map((e) => [e.id, e.componentId, e.primaryAxis, e.mechanism, e.ruleIds, e.fact, e.line]),
+    original.engine.evidence.map((e) => [e.id, e.componentId, e.primaryAxis, e.mechanism, e.ruleIds, e.fact, e.line]));
+  assert.deepEqual(c.engine.sessions.axisMetrics, original.engine.sessions.axisMetrics);
+  assert.deepEqual(c.engine.limitations, original.engine.limitations);
+  assert.deepEqual(c.engine.axes.map((a) => [a.axis, a.level, a.source.ruleId]), original.engine.axes.map((a) => [a.axis, a.level, a.source.ruleId]));
+  // 행으로 접지 않았다면 목표를 넘었다(접기가 실제로 필요했다).
+  delete c.compaction.rows;
+  assert.ok(tokens(`${JSON.stringify(c)}\n`) > 5400);
+  assert.deepEqual(draft, original, '정식 인벤토리·스냅샷은 바꾸지 않는다');
 });

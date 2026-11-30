@@ -139,8 +139,8 @@ finalize = validate → snapshot → render
     - `inventory.sources` 중 `status: "absent"`인 항목
     - `inventory.components[].contentHash`(변경 탐지용이라 해석에 쓰지 않는다)
     - 값이 `null`이거나 빈 배열인 키 전부(생략 규칙). 없는 키는 스키마상 그 필드의 `null` 또는 빈 배열로 읽는다
-    - 대신 `knowledgeBaseKeys`(§4.4.1)와 `compaction`(`omitted`, `factLimitPerAxis`, `omittedFacts`, 실제 생략 출처가 있으면 `readSourceRefs`)을 더한다.
-    - 목표 크기는 6,000토큰 이하다(§12). 5,400토큰 여유 목표를 넘으면 먼저 §12의 무손실 생략을 적용한다. 그래도 넘으면 근거 `fact`를 축(`primaryAxis`, 없으면 미귀속 묶음)별 상위 N개만 남기고 나머지 근거는 `fact` 없이 ID·구성 요소·경로·규칙만 남긴다. 순위는 그 축 수준을 정한 규칙(`axes[].source.ruleId`)의 근거 → 규칙 수준 높은 순 → 근거 ID 순이고, N은 여유 목표 안에 드는 가장 큰 값이다(1로도 넘으면 설명 속성을 생략하고, 최종 6,000토큰 초과만 예산 초과로 보고). `draft.json`·스냅샷에는 모든 `fact`가 그대로 남는다.
+    - 대신 `knowledgeBaseKeys`(§4.4.1)와 `compaction`(`omitted`, `factLimitPerAxis`, `omittedFacts`, 실제 생략 출처가 있으면 `readSourceRefs`, 행으로 접었으면 `rows`)을 더한다.
+    - 목표 크기는 6,000토큰 이하다(§12). 5,400토큰 여유 목표를 넘으면 먼저 §12의 무손실 생략을 적용하고, 그래도 넘으면 객체 배열을 행으로 접는다(`object_rows`, `compaction.rows`에 열 이름). 그래도 넘으면 근거 `fact`를 축(`primaryAxis`, 없으면 미귀속 묶음)별 상위 N개만 남기고 나머지 근거는 `fact` 없이 ID·구성 요소·경로·규칙만 남긴다. 순위는 그 축 수준을 정한 규칙(`axes[].source.ruleId`)의 근거 → 규칙 수준 높은 순 → 근거 ID 순이고, N은 여유 목표 안에 드는 가장 큰 값이다(1로도 넘으면 설명 속성을 생략하고, 최종 6,000토큰 초과만 예산 초과로 보고). `draft.json`·스냅샷에는 모든 `fact`가 그대로 남는다.
   - `interpretation.template.json`: 빈 해석 골격. 미리 채우는 것은 다음 두 가지다.
     - `axisNotes`: 8개 축의 `axis`
     - `emptyAreas`: 엔진이 정한 `axis`·`kind`
@@ -523,6 +523,10 @@ finalize = validate → snapshot → render
 - `comparison_component_duplicates`: 변경 항목 name·paths가 현재 componentId의 구성 요소와 같으면 생략한다. 같은 구성 요소에서 복원하며 name이 없으면 paths[0]이다. 삭제된 구성 요소는 값이 남는다.
 
 - `axis_delta_rows`(0.7): `comparison.axisDeltas`를 `comparison.axisDeltaRows`의 `[axis, previousLevel, currentLevel, previousState, currentState, comparable, reason]` 행으로 접는다. 값은 그대로다.
+
+위 생략으로도 목표를 넘으면 fact를 줄이기 전에 한 번 더 무손실로 접는다. 이 단계 이후(fact 축소·설명 속성 생략·세션 참고 집계 생략 포함)의 결과에는 모두 적용된다.
+
+- `object_rows`: 키가 반복되는 객체 배열 `engine.inventory.components`, `engine.evidence`, `engine.axes`, `engine.tensionCandidates`, `engine.sessions.axisMetrics`, `engine.limitations`를 배열 행으로 바꾸고, 각 배열의 열 이름을 `compaction.rows`에 `{"<점 경로>": [열 이름…]}`으로 한 번만 적는다. 열은 그 배열에 실제로 있는 키만 고정 순서(근거는 `id, componentId, primaryAxis, mechanism, ruleIds, fact, keyPath, path, line, secondaryAxes, void, levelCap`)로 두고 모르는 키는 이름 순으로 뒤에 붙인다. 행의 i번째 값이 i번째 열이며, `null`이거나 행 끝에서 잘린 값은 그 키가 없다는 뜻이다(생략 규칙상 `null` 또는 빈 배열). 중첩 객체(attributes·source·range·maturity·measured 등)와 값은 그대로라 근거 ID·규칙·실측 수치가 바뀌지 않는다. 배열 순서도 그대로라 `readSourceRefs`의 구성 요소 인덱스는 행 인덱스와 같다.
 
 무손실 생략 후에도 목표를 넘으면 fact를 축별 상위 N개로 줄인다. 축당 1개로도 넘을 때만 구성 요소 attributes의 command·description·headings(비판정 설명)를 생략하고 `descriptive_component_attributes`를 기록한다. 같은 단계에서 `builtinRows`의 fact도 빼고 `builtin_row_facts`를 기록한다(내장 행의 뜻은 규칙 ID로 루브릭 §1.10에 고정돼 있다).
 
