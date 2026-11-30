@@ -3,7 +3,7 @@
 - 대상: MVP 1 결정론적 엔진 `skills/harness-analyze/scripts/harness-lens.mjs`(소스 `engine/`)
 - 관련: PRD v0.3 §5, FR-02~FR-11, §6.1, §9, §11, §11.1, §14.1 / `docs/research/01~03`
 - 데이터 계약: `skills/harness-analyze/schemas/analysis.schema.json` (schemaVersion `0.1`)
-- 수준 규칙: `skills/harness-analyze/references/evaluation-rubric.md` (rubricVersion `0.7`, 구조 수준 0~5)
+- 수준 규칙: `skills/harness-analyze/references/evaluation-rubric.md` (rubricVersion `0.7.1`, 구조 수준 0~5). `rubricVersion`은 `주.부` 또는 `주.부.패치` 문자열이며(0.7.1부터 패치 자리 사용), 비교·가드는 문자열 전체가 같은지만 본다
 - LLM 절차: `skills/harness-analyze/references/analysis-protocol.md`
 
 ## 1. 원칙
@@ -234,6 +234,8 @@ finalize = validate → snapshot → render
 - 예측 → 실측 전환은 비교 가능하며 `reason: "maturity_changed"`를 붙인다.
 - 예: 동일 구성의 루브릭 0.4 → 0.5 재평가로 SB가 1 → 2가 되어도 `limited`와 모든 축 `comparable: false`를 유지한다. 수치는 판정 기준 변경 결과이며 구성 개선량으로 해석하지 않는다.
 - 0.6 → 0.7은 척도 자체가 0~3에서 0~5로 바뀌고 내장 근거가 더해지므로 같은 구성이어도 거의 모든 축 수치가 달라진다. 모든 축이 `rubric_version_changed`로 비교 불가다.
+- 0.7 → 0.7.1(엔진 0.7.1)도 패치 자리만 다르지만 다른 버전이다. `comparability: limited`, 모든 축 `comparable: false`, `reason: "rubric_version_changed"`다. 0.7.1은 JS·TS·Python Hook 스크립트의 주석·문자열 리터럴 속 종료 호출 표지와 스크립트 주석 속 `stop_hook_active`를 근거에서 뺀다(루브릭 §1.7, §4.1). 대부분 구성은 수치가 같고, 그런 주석·문자열이 있던 구성만 SB·VG·SC·CE(PreToolUse 차단 귀속)·ES가 낮아질 수 있다. 이 차이는 구성 변경이 아니며 수집 대상·`contentHash` 입력은 같아 `collectorVersions`(hook 3)는 그대로이고 구성 변경 목록에는 나오지 않는다.
+- 엔진 0.7.0으로 `prepare`한 run은 0.7.1로 `finalize`하지 못한다(V-VERSION, 종료 코드 31). `prepare`부터 다시 실행한다.
 - `origin: builtin` 구성 요소는 사용자 구성이 아니라서 `componentChanges`에 넣지 않는다(내장 포함·제외 실행 사이도 변경으로 보지 않는다).
 - 비교는 수준과 구성만 본다. LLM 해석 텍스트는 비교하지 않는다.
 
@@ -249,7 +251,7 @@ finalize = validate → snapshot → render
   - 화면에는 `textContent`로만 넣는다.
   - CSP 메타는 `default-src 'none'; script-src 'sha256-<내장 스크립트>'; style-src 'unsafe-inline'; img-src data:`이다.
   - 외부 리소스·CDN을 쓰지 않는다.
-- what-if(§4.10.2): 스냅샷 폴더에 `whatif.json`이 있으면 `hl-data`의 `whatIf`로 넣는다. 조합표의 `rubricVersion`이 분석과 다르거나 `catalogVersion`이 현재 카탈로그와 다르면 표 대신 `{unavailable, rubricVersion, catalogVersion}`만 넣고 화면은 표시를 거부한다. 없으면 `null`이며 화면은 CLI를 안내한다. 화면은 표를 조회만 하고 다시 계산하지 않는다.
+- what-if(§4.10.2): 스냅샷 폴더에 `whatif.json`이 있으면 `hl-data`의 `whatIf`로 넣는다. 조합표의 `rubricVersion`이 분석과 다르거나 `catalogVersion`이 현재 카탈로그와 다르면 표 대신 `{unavailable, rubricVersion, catalogVersion}`만 넣고 화면은 표시를 거부한다. 없으면 `null`이며 화면은 CLI를 안내한다. 화면은 표를 조회만 하고 다시 계산하지 않는다. 루브릭 0.7 스냅샷은 같은 0.7 조합표를 함께 저장했으므로 0.7.1 엔진으로 다시 렌더링해도 그 표를 그대로 보인다. 새 `whatif` CLI 결과는 `rubricVersion` 0.7.1이다.
 - `--open`: OS 기본 브라우저로 연다(`open`, `xdg-open`, `start`). 실패하면 경로만 출력하고 종료 코드는 0이다.
 
 ### 4.9 `finalize` (LLM이 호출)
@@ -299,7 +301,7 @@ finalize = validate → snapshot → render
   {
     "ok": true,
     "catalogVersion": "0.1",
-    "rubricVersion": "0.7",
+    "rubricVersion": "0.7.1",
     "applied": { "add": ["stop-verify-hook"], "remove": ["c_aee46b686f6d"] },
     "combined": {
       "axes": [{ "axis": "verification_gate_strength", "current": { "level": 4, "levelStatus": "assessed", "ruleId": "VG-L4-52" }, "virtual": { "level": 4, "levelStatus": "assessed", "ruleId": "VG-L4-51", "capRuleIds": [], "combination": false }, "changed": true }],
@@ -317,7 +319,7 @@ finalize = validate → snapshot → render
 
 #### 4.10.1 기술 카탈로그
 
-`engine/src/technique-catalog.mjs`(`catalogVersion` 0.1, `rubricVersion` 0.7). 메인테이너가 공식 문서(code.claude.com/docs) 근거로만 관리하고 루브릭 버전과 함께 버전을 올린다. 카탈로그의 `rubricVersion`이 엔진과 다르거나, 규칙 ID가 루브릭에 없거나, 결합·내장 규칙을 쓰거나, 공개 태그 밖의 태그를 쓰면 테스트가 실패한다.
+`engine/src/technique-catalog.mjs`(`catalogVersion` 0.1, `rubricVersion` 0.7.1. 0.7.1은 판정 정정이라 기술 목록·가상 근거는 같고 `catalogVersion`도 유지). 메인테이너가 공식 문서(code.claude.com/docs) 근거로만 관리하고 루브릭 버전과 함께 버전을 올린다. 카탈로그의 `rubricVersion`이 엔진과 다르거나, 규칙 ID가 루브릭에 없거나, 결합·내장 규칙을 쓰거나, 공개 태그 밖의 태그를 쓰면 테스트가 실패한다.
 
 | ID | 체크박스 | 가상 근거(수준) | 함께 맞을 수 있는 트리거·결합 |
 |---|---|---|---|

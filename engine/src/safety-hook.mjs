@@ -1,11 +1,9 @@
 // SB-L3-54의 정적 보호 대상 확인. 실행하지 않는다.
 import { compareCodeUnits } from './util.mjs';
-import { hasBlockMarker } from './lexicon.mjs';
+import { hasBlockMarker, scriptCode } from './lexicon.mjs';
 
-const TOKENS = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/g;
-const blank = (s) => s.replace(/[^\n]/g, ' ');
-const withoutStrings = (s) => s.replace(TOKENS, blank);
-const withoutComments = (s) => s.replace(TOKENS, (t) => t.startsWith('/') ? blank(t) : t);
+const withoutStrings = (s) => scriptCode(s, 'js').syntax;
+const withoutComments = (s) => scriptCode(s, 'js').code;
 const literal = (s) => /^(?:"(?:\\.|[^"\\])+"|'(?:\\.|[^'\\])+'|`[^`$]+`)$/.test(s.trim());
 const declarations = (code) => [...withoutStrings(code).matchAll(/\b(?:const|let|var)\s+(\w+)\s*=([^;\n]+)/g)]
   .map((m) => ({ name: m[1], syntax: m[2].trim(), value: code.slice(m.index + m[0].indexOf('=') + 1, m.index + m[0].length).trim() }));
