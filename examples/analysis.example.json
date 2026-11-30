@@ -58,7 +58,7 @@
         {
           "id": "c_000000000008", "kind": "harness_lens", "name": "harness-lens", "origin": "plugin",
           "paths": ["harness-lens/SKILL.md"], "contentHash": "sha256:aab9d9b06bf4c7a5340da27548988d3ac66766414619bb2e8880ca3793aa0cb2",
-          "attributes": { "channel": "plugin", "version": "0.8.4" }
+          "attributes": { "channel": "plugin", "version": "0.1.0" }
         }
       ],
       "sources": [
