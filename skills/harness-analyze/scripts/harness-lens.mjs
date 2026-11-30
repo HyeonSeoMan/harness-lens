@@ -7265,6 +7265,48 @@ function cmdFinalize(ctx) {
     unlock();
   }
 }
+var diffObject = (properties, required = Object.keys(properties)) => ({ type: "object", properties, required });
+var diffText = { type: "string", minLength: 1 };
+var diffArray = (items) => ({ type: "array", items });
+var checkDiffInput = createValidator(diffObject({
+  meta: diffObject({
+    snapshotId: diffText,
+    analyzedAt: diffText,
+    scope: diffObject({ preset: diffText }),
+    project: diffObject({ rootPathHash: diffText }),
+    engineInfo: diffObject({
+      sessionParserVersion: { type: ["string", "null"] },
+      collectorVersions: { type: "object", additionalProperties: { type: ["string", "null"] } },
+      metricSetVersion: diffText
+    }, ["sessionParserVersion"]),
+    purposeRef: { ...diffObject({ profileHash: diffText, confirmedAt: diffText }), type: ["object", "null"] }
+  }, ["snapshotId", "analyzedAt", "scope", "project", "engineInfo"]),
+  engine: diffObject({
+    inventory: diffObject({
+      components: diffArray(diffObject({
+        id: diffText,
+        kind: diffText,
+        name: diffText,
+        origin: diffText,
+        paths: diffArray(diffText),
+        contentHash: diffText,
+        attributes: { type: "object" }
+      })),
+      sources: diffArray(diffObject({ path: diffText, status: diffText }))
+    }),
+    axes: diffArray(diffObject({ axis: diffText, level: { type: ["number", "null"] } }))
+  })
+}));
+function validateDiffInput(doc) {
+  for (const field of ["schemaVersion", "rubricVersion"]) {
+    if (typeof (doc == null ? void 0 : doc[field]) !== "string" || !/^\d+\.\d+(?:\.\d+)?$/.test(doc[field])) {
+      throw new EngineError(EXIT.VERSION_MISMATCH, `V-VERSION: 비교 입력의 ${field}가 없거나 버전 형식이 올바르지 않습니다.`);
+    }
+  }
+  const errors = checkDiffInput(doc);
+  if (errors.length) throw new EngineError(EXIT.INVALID, `V-SCHEMA: 비교 입력의 필수 필드·형식이 올바르지 않습니다: ${errors.slice(0, 3).join("; ")}`);
+  return doc;
+}
 function resolveTo(ctx) {
   const to = ctx.opts.to;
   if (to && !to.startsWith("run:")) return loadSnapshot(ctx.out, to);
@@ -7279,14 +7321,14 @@ function resolveTo(ctx) {
   return readJson(file);
 }
 function cmdDiff(ctx) {
-  const toDoc = resolveTo(ctx);
+  const toDoc = validateDiffInput(resolveTo(ctx));
   let fromId = ctx.opts.from;
   if (!fromId) {
     const idx = readIndex(ctx.out).map((e) => e.snapshotId).filter((id) => id !== toDoc.meta.snapshotId);
     fromId = idx[idx.length - 1];
   }
   if (!fromId) throw new EngineError(EXIT.NOT_FOUND, "비교할 이전 스냅샷이 없습니다.");
-  const fromDoc = loadSnapshot(ctx.out, fromId);
+  const fromDoc = validateDiffInput(loadSnapshot(ctx.out, fromId));
   let compared = toDoc;
   if (collectorVersionsOf(fromDoc).hook !== collectorVersionsOf(toDoc).hook && toDoc.engine.inventory.components.some((c) => c.kind === "hook" && !c.ruleHashes)) {
     const c = runCollect(ctx);

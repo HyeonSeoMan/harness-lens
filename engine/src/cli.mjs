@@ -23,6 +23,7 @@ import {
 } from './store.mjs';
 import { compactUtc, compareCodeUnits, isoSeconds, sha256tag, stableStringify, truncate } from './util.mjs';
 import { draftHash, validateRun } from './validate.mjs';
+import { createValidator } from './schema-validator.mjs';
 import { BUILTIN_CHECKED_AT } from './builtins.mjs';
 import { TECHNIQUE_CATALOG } from './technique-catalog.mjs';
 import { precomputeWhatIf, runWhatIf, whatIfBase, whatIfOptions } from './whatif.mjs';
@@ -691,6 +692,45 @@ function cmdFinalize(ctx) {
   }
 }
 
+// 현행 전체 스키마를 강제하면 구형 스냅샷을 비교할 수 없다. 비교가 읽는 필드만 검사한다.
+const diffObject = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required });
+const diffText = { type: 'string', minLength: 1 };
+const diffArray = (items) => ({ type: 'array', items });
+const checkDiffInput = createValidator(diffObject({
+  meta: diffObject({
+    snapshotId: diffText, analyzedAt: diffText,
+    scope: diffObject({ preset: diffText }),
+    project: diffObject({ rootPathHash: diffText }),
+    engineInfo: diffObject({
+      sessionParserVersion: { type: ['string', 'null'] },
+      collectorVersions: { type: 'object', additionalProperties: { type: ['string', 'null'] } },
+      metricSetVersion: diffText,
+    }, ['sessionParserVersion']),
+    purposeRef: { ...diffObject({ profileHash: diffText, confirmedAt: diffText }), type: ['object', 'null'] },
+  }, ['snapshotId', 'analyzedAt', 'scope', 'project', 'engineInfo']),
+  engine: diffObject({
+    inventory: diffObject({
+      components: diffArray(diffObject({
+        id: diffText, kind: diffText, name: diffText, origin: diffText, paths: diffArray(diffText), contentHash: diffText,
+        attributes: { type: 'object' },
+      })),
+      sources: diffArray(diffObject({ path: diffText, status: diffText })),
+    }),
+    axes: diffArray(diffObject({ axis: diffText, level: { type: ['number', 'null'] } })),
+  }),
+}));
+
+function validateDiffInput(doc) {
+  for (const field of ['schemaVersion', 'rubricVersion']) {
+    if (typeof doc?.[field] !== 'string' || !/^\d+\.\d+(?:\.\d+)?$/.test(doc[field])) {
+      throw new EngineError(EXIT.VERSION_MISMATCH, `V-VERSION: 비교 입력의 ${field}가 없거나 버전 형식이 올바르지 않습니다.`);
+    }
+  }
+  const errors = checkDiffInput(doc);
+  if (errors.length) throw new EngineError(EXIT.INVALID, `V-SCHEMA: 비교 입력의 필수 필드·형식이 올바르지 않습니다: ${errors.slice(0, 3).join('; ')}`);
+  return doc;
+}
+
 function resolveTo(ctx) {
   const to = ctx.opts.to;
   if (to && !to.startsWith('run:')) return loadSnapshot(ctx.out, to);
@@ -706,14 +746,14 @@ function resolveTo(ctx) {
 }
 
 function cmdDiff(ctx) {
-  const toDoc = resolveTo(ctx);
+  const toDoc = validateDiffInput(resolveTo(ctx));
   let fromId = ctx.opts.from;
   if (!fromId) {
     const idx = readIndex(ctx.out).map((e) => e.snapshotId).filter((id) => id !== toDoc.meta.snapshotId);
     fromId = idx[idx.length - 1];
   }
   if (!fromId) throw new EngineError(EXIT.NOT_FOUND, '비교할 이전 스냅샷이 없습니다.');
-  const fromDoc = loadSnapshot(ctx.out, fromId);
+  const fromDoc = validateDiffInput(loadSnapshot(ctx.out, fromId));
   let compared = toDoc;
   if (collectorVersionsOf(fromDoc).hook !== collectorVersionsOf(toDoc).hook && toDoc.engine.inventory.components.some((c) => c.kind === 'hook' && !c.ruleHashes)) {
     // 구형 스냅샷을 재비교할 때만 현재 파일을 읽는다. 전체 해시가 맞는 구성 요소의 호환 해시만 사용하며 저장하지 않는다.
