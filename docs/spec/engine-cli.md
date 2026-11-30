@@ -246,7 +246,8 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 - 0.6 → 0.7은 척도 자체가 0~3에서 0~5로 바뀌고 내장 근거가 더해지므로 같은 구성이어도 거의 모든 축 수치가 달라진다. 모든 축이 `rubric_version_changed`로 비교 불가다.
 - 0.7 → 0.7.1(엔진 0.7.1)도 패치 자리만 다르지만 다른 버전이다. `comparability: limited`, 모든 축 `comparable: false`, `reason: "rubric_version_changed"`다. 0.7.1은 JS·TS·Python Hook 스크립트의 주석·문자열 리터럴 속 종료 호출 표지와 스크립트 주석 속 `stop_hook_active`를 근거에서 뺀다(루브릭 §1.7, §4.1). 대부분 구성은 수치가 같고, 그런 주석·문자열이 있던 구성만 SB·VG·SC·CE(PreToolUse 차단 귀속)·ES가 낮아질 수 있다. 이 차이는 구성 변경이 아니며 수집 대상·`contentHash` 입력은 같아 `collectorVersions`(hook 3)는 그대로이고 구성 변경 목록에는 나오지 않는다.
 - 엔진 0.7.0으로 `prepare`한 run은 0.7.1로 `finalize`하지 못한다(V-VERSION, 종료 코드 31). `prepare`부터 다시 실행한다.
-- 엔진 0.8.4·루브릭 0.7.4는 셸 인라인·복합 명령의 차단 표지 회귀와 인터프리터 옵션 값·비경로 토큰의 스크립트 오인을 정정한다. 0.7.3과 모든 축은 `rubric_version_changed`이며 수집기 hook은 5다. 이전 엔진으로 prepare한 run은 0.8.4로 finalize하지 못한다(V-VERSION).
+- 엔진 0.8.5·루브릭 0.7.4는 셸 인라인·복합 명령의 차단 표지 회귀와 인터프리터 옵션 값·비경로 토큰의 스크립트 오인을 정정한다. 0.7.3과 모든 축은 `rubric_version_changed`이며 수집기 hook은 5다. 이전 엔진으로 prepare한 run은 0.8.5로 finalize하지 못한다(V-VERSION).
+- 엔진 0.8.4는 `measured.deltaFromPredicted` 생성을 폐기한다. 스키마 0.1은 유지하되 엔진 버전 0.8.3 이하에서만 레거시 필드 읽기를 허용한다. 과거 스냅샷은 수정하지 않고 diff는 호환되는 구조 수준끼리 비교한다. `predictedLevel`은 같은 현재 구성의 구조 수준이며 과거 예측이 아니다.
 - 엔진 0.8.3은 목적 전송 동의·원문 인용 검증·거절 라벨을 정정한다. 루브릭은 0.7.3으로 유지하며 축 비교 가능성은 바뀌지 않는다. 0.8.2로 prepare한 run은 0.8.3으로 finalize하지 못한다(V-VERSION).
 - 엔진 0.8.0(목적 프로필, §4.11)은 루브릭·스키마 버전이 같아 0.7.1 스냅샷과의 비교를 제한하지 않는다. `meta.purposeRef`는 선택 필드라 이전 스냅샷도 그대로 읽는다. 0.7.1로 `prepare`한 run은 0.8.0으로 `finalize`하지 못한다(V-VERSION).
 - 0.7.2 → 0.7.3(엔진 0.8.2)는 Hook 언어·셸 종료 표지·주석 근거 판정 정정으로 모든 축 `rubric_version_changed`다. Ruby·Go·확장자 없는 shebang 파일을 읽으므로 수집기 hook은 4다. 대상 파일은 실행하지 않으며 주석이나 인자 문자열만 있던 구성의 하락은 구성 악화가 아니다.
@@ -676,7 +677,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 | V-EMPTY-AREAS | `emptyAreas`가 실측 상태가 아닌 수준 0 축(`unconfigured`)과 판정 불가 축(`unknown`)과 정확히 같다 |
 | V-INVEST-FORGO | `invested` 축은 수준 3 이상, `forgone` 축은 2 이하 또는 판정 불가(루브릭 0.7. 0.6까지 2 이상·1 이하), 서로 겹치지 않는다 |
 | V-RANGE | 표시 값(실측이면 band, 아니면 level)이 `range` 안에 있고 `min ≤ max`다 |
-| V-MATURITY | 진행도 = min(1, current ÷ required), 상태와 진행도가 맞고, `deltaFromPredicted` = band − predictedLevel이다 |
+| V-MATURITY | 진행도 = min(1, current ÷ required), 상태와 진행도가 맞고, `measured.predictedLevel`은 같은 현재 구성의 `level`과 같다(실측 대역과 뺄셈하지 않음) |
 | V-TOKEN-SUM | `total` = 위치별 합 = 모델별 합(가중치는 ±0.5 허용)이고 위치별 비중 합이 1(±0.005)이다 |
 | V-PURPOSE-NO-SCORE | 해석 문자열에 목적 적합도·부합도·충족률·점수·순위, `적합도 <숫자>`, `목적에 <숫자>%`, `중시(목적) 항목 N개 중` 표현이 없다(§4.11.5, 검증기 0.5.0) |
 | V-SECRET-RESCAN | `interpretation`의 모든 문자열이 R3에 걸리지 않는다 |

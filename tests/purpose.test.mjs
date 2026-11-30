@@ -277,7 +277,7 @@ function syntheticAnalysis() {
   set('throughput', {
     level: 4, source: { ruleId: 'TP-L4-51', evidenceIds: [], capRuleIds: [] },
     maturity: { state: 'measured', measurable: true, requirement: { unit: 'sessions', required: 20, heuristic: true }, current: 30, progress: 1, blockedReason: null },
-    measured: { band: 2, bandRuleId: 'TP-M-01', heuristic: true, metrics: [{ metricId: 'turn_duration_p50_ms', value: 40000, unit: 'ms' }], predictedLevel: 4, deltaFromPredicted: -2, sampleSize: 30 },
+    measured: { band: 2, bandRuleId: 'TP-M-01', heuristic: true, metrics: [{ metricId: 'turn_duration_p50_ms', value: 40000, unit: 'ms' }], predictedLevel: 4, sampleSize: 30 },
   });
   return {
     rubricVersion: RUBRIC_VERSION,
