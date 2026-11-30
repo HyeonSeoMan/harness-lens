@@ -2,9 +2,18 @@
 
 > 하네스를 바꾸기 전에, 무엇을 얻고 무엇을 잃는지 근거와 함께 본다.
 
-Harness Lens는 AI 코딩 에이전트 하네스(Hooks, Skills, MCP, Subagents, 권한 규칙, CI·Git Hook 설정 등)의 구성과 변경을 **읽기 전용**으로 분석해, 기대 효과와 잠재적 손실을 근거와 함께 로컬 HTML 리포트로 보여주는 오픈소스 Agent Skill이다. 최적화 방향은 사람이 결정하고, Harness Lens는 판단 근거를 제공한다.
+Harness Lens는 AI 코딩 에이전트 하네스(Hooks, Skills, MCP, Subagents, 권한 규칙, CI·Git Hook 설정 등)의 구성과 변경을 **읽기 전용**으로 분석해, 기대 효과와 잠재적 손실을 근거와 함께 로컬 HTML 리포트로 보여주는 오픈소스 Agent Skill이다.
 
 **English summary.** Harness Lens is an open-source Agent Skill for Claude Code that reads your agent harness (hooks, skills, MCP servers, subagents, permission rules, CI and Git hook configs) without modifying it, and produces an offline HTML report of the trade-offs in your current setup and in each change, with evidence for every claim. It computes no overall score, runs no background process, sends nothing to any server of its own, and aggregates local Claude Code session logs as numbers only. Note that the interpreting LLM is your own agent's model: if it is a cloud model, the compact inventory and any original config files it opens during interpretation reach that provider. Status: alpha, Claude Code only, Korean UI, MIT License.
+
+## 주제와 의의
+
+**AI 하네스의 트레이드오프를 이해하고, 프로젝트의 목적에 적합한 하네스를 설계하는 것.**
+
+- **트레이드오프의 가시화**: 기술을 하네스에 추가·제거했을 때 무엇을 얻고 무엇을 잃는지, 전체 하네스의 특성이 어떻게 바뀌는지 보여준다.
+- **프로젝트 맞춤 설계**: 프로젝트마다 요구하는 속도·신뢰성·비용·자율성이 다르다. 목적에 맞는 구성을 사람이 고르도록 돕는다.
+
+자동으로 최적의 하네스를 만들어 주는 것이 목표가 아니다. 하나의 완벽한 하네스가 아니라 각자의 목적에 맞는 하네스를 설계하도록, Harness Lens는 최적화 자체보다 최적화를 위한 인간의 의사결정을 지원한다. 지금은 실제 구성과 변경의 득실을 읽기 전용 리포트로 보여주는 단계이며, GUI로 기술을 조합하고 파레토 최적화 관점에서 여러 구성의 득실을 비교해 최적 후보를 직접 고르게 하는 것은 현재 구현 범위를 넘는 장기 비전이다.
 
 ## 상태
 
