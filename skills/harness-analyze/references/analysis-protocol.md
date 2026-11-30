@@ -102,7 +102,7 @@ LLM은 수준, 범위, 지표, 변경 목록을 만들거나 고치지 않는다
 | `components` | 역할이 분명하지 않거나 다른 요소와 상호작용하는 구성 요소만(최대 10개). `dependsOn`은 인벤토리의 componentId만 쓴다 |
 | `findings` | 최대 12개. `id`는 `f1`부터 차례로. 상태 규칙은 아래 표 |
 | `axisNotes` | **8개 축 모두** 하나씩. `rationale`은 엔진 `source.ruleId`가 왜 맞았는지 설명한다. `counterexamples`는 1개 이상(이 수준이 실제로는 성립하지 않을 조건) |
-| `currentTradeoffs.investForgo` | `invested`는 엔진 수준 3 이상(사용자 절차 이상)인 축만, `forgone`은 2 이하이거나 판정 불가인 축만 쓴다. 한 축을 양쪽에 넣지 않는다. 내장 근거(`origin: builtin`)만으로 정해진 축은 사용자 투자로 쓰지 않는다 |
+| `currentTradeoffs.investForgo` | `invested`는 엔진 수준 3 이상(사용자 절차 이상)인 축만, `forgone`은 2 이하이거나 판정 불가인 축만 쓴다. 제목은 ‘구조상 투자한 축’·‘구조상 내준 축’처럼 구조 수준 기준임을 명시한다. 한 축을 양쪽에 넣지 않는다. 내장 근거(`origin: builtin`)만으로 정해진 축은 사용자 투자로 쓰지 않는다 |
 | `currentTradeoffs.componentTradeoffs` | §2.2의 전체 후보 검토 후 득(`gains`)과 실(`costs`) 양쪽을 근거로 설명할 수 있는 구성 요소만 선별. 각 항목에 근거 1개 이상. `components`의 최대 10개 규칙은 이 배열의 개수 규칙이 아니다 |
 | `currentTradeoffs.axisTensions` | `engine.tensionCandidates`에 있는 `tensionId`만 쓴다. 후보가 현재 구성에서 의미가 없다고 판단하면 빼도 된다. 새 긴장을 만들지 않는다 |
 | `currentTradeoffs.emptyAreas` | 엔진 수준이 0이고 실측 상태(`maturity.state: "measured"`)가 아닌 축은 `unconfigured`로, `levelStatus: "unknown"`인 축은 `unknown`으로 **빠짐없이**, 그 외 축은 넣지 않는다. 실측 상태 축은 구조 수준이 0이어도 실측이 있으므로 빈 영역이 아니다(0.3) |

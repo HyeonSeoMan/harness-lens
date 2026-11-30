@@ -2901,12 +2901,12 @@ function reportClient() {
     if (ax && ax.maturity.state === "measured" && ax.measured) text += " (구조 예측) · 실측 대역 " + ax.measured.band;
     return el("li", null, text);
   }
-  tSec.appendChild(el("h3", null, "투자와 포기"));
+  tSec.appendChild(el("h3", null, "구조상 투자와 포기"));
   tSec.appendChild(el("div", { class: "panel" }, [
     el("p", null, ct.investForgo.summary),
     el("div", { class: "grid2" }, [
-      el("div", null, [el("b", null, "투자한 축"), el("ul", { class: "tight" }, ct.investForgo.invested.map(investItem))]),
-      el("div", null, [el("b", null, "내준 축"), el("ul", { class: "tight" }, ct.investForgo.forgone.map(investItem))])
+      el("div", null, [el("b", null, "구조상 투자한 축"), el("ul", { class: "tight" }, ct.investForgo.invested.map(investItem))]),
+      el("div", null, [el("b", null, "구조상 내준 축"), el("ul", { class: "tight" }, ct.investForgo.forgone.map(investItem))])
     ]),
     el("details", null, [el("summary", null, "근거"), evList(ct.investForgo.evidenceIds)])
   ]));
