@@ -1,6 +1,6 @@
-# 평가 루브릭 v0.7.2
+# 평가 루브릭 v0.7.3
 
-- 루브릭 버전: `0.7.2` (분석 결과의 `rubricVersion`). 이전 버전과의 차이는 §4.1
+- 루브릭 버전: `0.7.3` (분석 결과의 `rubricVersion`). 이전 버전과의 차이는 §4.1
 - 대상: PRD v0.3 §7.1의 8개 축, FR-07a, FR-10, FR-11
 - 근거: `docs/research/03-evaluation-axes.md`(축·척도·긴장), `docs/research/02-session-logs.md`(세션 지표)
 - 성격: 이 문서의 규칙은 **엔진이 결정론적으로 실행한다.** 사용자 LLM은 수준을 고르지 않고, 엔진이 계산한 수준을 해석만 한다(`analysis-protocol.md`).
@@ -104,18 +104,20 @@ PRD §7.1의 네 단계 위계(서술 < 절차 < Hook·권한 < 관리형·sandb
 | LEX-VERIFY-CMD | Hook 명령·스크립트의 검증 명령 | `test`, `lint`, `eslint`, `prettier --check`, `tsc`, `typecheck`, `pytest`, `ruff`, `cargo clippy`, `go vet`, `mvn verify`, `gradle check` |
 | LEX-SPEC-CMD | Hook 명령·스크립트의 명세 검사 | `spec`, `prd`, `acceptance`, `requirements`, `명세` |
 | LEX-NEG | 역할 판정에서 뺄 설명 절(0.3) | 절(문장 부호·줄바꿈·쉼표+공백으로 나눔)에 `않`, `없이`, `없다`, `없음`, `말고`, `말 것`, `아니`, `n't`, 단어 `not`·`never`·`without`·`no`가 있으면 그 절 전체를 뺀다. 예: "독립 리뷰어는 쓰지 않는다" |
-| LEX-BLOCK | 차단 표지 | `exit 2`, `process.exit(2)`, `process.exitCode = 2`, `sys.exit(2)`, `os.Exit(2)`, `decision`↔`block`·`permissionDecision`↔`deny` 키 쌍(큰따옴표 키, 작은따옴표 키, 따옴표 없는 키 `decision: "block"`·`decision: 'block'`), `"continue": false`, `'continue': False`, `continue: false` (대소문자·공백 차이 무시, 0.3에서 종료 관례·따옴표 없는 키 추가) |
+| LEX-BLOCK | 차단 표지 | `exit 2`, `exit(2)`(0.7.3), `process.exit(2)`, `process.exitCode = 2`, `sys.exit(2)`, `os.Exit(2)`, `decision`↔`block`·`permissionDecision`↔`deny` 키 쌍(큰따옴표 키, 작은따옴표 키, 따옴표 없는 키 `decision: "block"`·`decision: 'block'`), `"continue": false`, `'continue': False`, `continue: false` (대소문자·공백 차이 무시, 0.3에서 종료 관례·따옴표 없는 키 추가) |
 | LEX-REENTRY | 재진입 방지 | `stop_hook_active` |
 
 CI·Git Hook 명령 영역(SC-L3-54·VG-L3-54, 2026-11-28 구현 정정): 따옴표 밖 `;`·`&`·`|`로 단순 명령을 구분하고 if·elif·while·until·then·do·else·`!` 접두어를 벗긴다. `test`·`[ ]`·`[[ ]]` 조건식, echo·printf·export·변수 대입은 제외하되, 조건 명령(`if ! npm test`)과 then/do 뒤 명령(`while read f; do eslint "$f"; done`)은 후보로 남긴다. 명세 파일 존재 조건은 SC 근거가 아니며 그 뒤의 실제 검증 명령은 VG 근거로 남는다. 따옴표 안 구분자는 데이터로 유지한다. 완전한 셸 파서는 아니며 실행하지 않는다. 기존 명령 영역 판정의 오탐·미탐 수정으로 루브릭 0.4·규칙 ID·어휘는 유지한다.
 
-Hook 스크립트 해석: 명령의 첫 실행 파일(인터프리터 `bash`·`sh`·`node`·`python`·`python3` 뒤의 첫 경로 포함)을 `$CLAUDE_PROJECT_DIR`, `${CLAUDE_PLUGIN_ROOT}` 치환 후 찾는다. 자기 출처의 루트(프로젝트 또는 플러그인) 안에 있는 256KB 이하 파일만 읽는다. 스크립트를 실행하지 않는다.
+Hook 스크립트 해석: 명령의 첫 실행 파일(인터프리터 `bash`·`sh`·`node`·`python`·`python3` 뒤의 첫 경로 포함)을 `$CLAUDE_PROJECT_DIR`, `${CLAUDE_PLUGIN_ROOT}` 치환 후 찾는다. 자기 출처의 루트(프로젝트 또는 플러그인) 안에 있는 256KB 이하 파일만 읽는다. 스크립트를 실행하지 않는다. Ruby 인터프리터와 `go run`도 지원한다. 명시적 상대 경로의 확장자 없는 파일은 첫 줄 shebang으로 언어를 정한다(`env -S` 포함).
+
+0.7.3: Ruby(`.rb`, `#`·`=begin … =end`)와 Go(`.go`, `//`·`/* */`)도 주석·따옴표·백틱 문자열을 구분한다. Ruby의 `exit(2)` 종료 표지도 인정한다. 지원 언어의 주석은 LEX-VERIFY·LEX-SPEC에서도 제외한다. 셸 인라인 명령·본문은 따옴표 밖 주석을 제외하고, 종료 표지는 분리한 명령의 `exit 2` 위치에서만 인정한다. `some-command "exit 2"` 인자는 차단이 아니다. 출력 JSON 표지는 문자열 안도 인정한다. 도달성·문자열 보간·Ruby heredoc/퍼센트 문자열·완전한 언어 문법은 해석하지 않는다.
 
 스크립트 본문의 주석·문자열 리터럴(0.7.1): 주석과 표시용 문자열은 차단·재진입을 하는 코드가 아니다.
 
 - JS·TS(확장자 `.js`·`.mjs`·`.cjs`·`.ts`·`.mts`·`.cts`·`.jsx`·`.tsx`)와 Python(`.py`) 스크립트는 `//`·`/* */`·`#` 주석을 지우고 본다. LEX-BLOCK 중 종료 호출 표지(`exit 2`, `process.exit(2)`, `process.exitCode = 2`, `sys.exit(2)`, `os.Exit(2)`)는 문자열 리터럴(따옴표·백틱·Python 삼중 따옴표) 밖 코드에서만 찾는다. 출력 표지(`decision`↔`block`·`permissionDecision`↔`deny` 키 쌍, `continue` false)는 JSON 문자열로 내보내는 경우가 많아 문자열 안도 본다. 같은 규칙을 이 스크립트가 불러오는 파일의 `export` 판정과 이름 호출(`block(`) 판정에도 쓴다.
 - LEX-REENTRY는 주석을 지운 본문에서 찾는다. `input['stop_hook_active']`·`jq -r '.stop_hook_active'`처럼 키를 문자열로 쓰는 것이 보통이라 문자열 안은 지우지 않는다. 셸 스크립트(`.sh`·`.bash`)도 따옴표 밖 `#` 주석을 지운다. here-doc·줄 이음이 있으면 인용 상태를 추정하지 않고 줄 전체 주석만 지운다.
-- 셸 스크립트의 LEX-BLOCK은 0.6부터 명령 영역(따옴표 밖 주석·echo·printf 제외)에서 찾으며 그대로다.
+- 셸 스크립트의 LEX-BLOCK 종료 호출은 0.7.3부터 명령 위치의 `exit 2`만 인정하고 인자 속 문자열은 제외한다.
 - 그 밖의 확장자(`.rb`, `.go`, 확장자 없는 스크립트 등)는 지금처럼 원문 전체에서 찾는다. 정규식 리터럴, 문자열 보간(`${…}`·f-string) 안 코드, 언어 전체 문법은 해석하지 않으며, 문자열 안 출력 표지(예: 안내 문구 속 `"decision": "block"`)는 여전히 표지로 본다.
 - LEX-VERIFY-CMD·LEX-SPEC-CMD(검증·명세 명령 어휘)는 이 변경의 대상이 아니라 원문에서 찾는다.
 
@@ -437,6 +439,7 @@ Claude Code가 기본 제공하는 기능 중 **공식 문서에서 확인한 �
 
 | 버전 | 변경 |
 |---|---|
+| 0.7.3 | Hook 스크립트 Ruby·Go 및 확장자 없는 shebang(Node·Python·Ruby·셸) 지원, 셸 인자 문자열 속 exit 2 제외, Hook 검증·명세·재진입 어휘에서 주석 제외. 판정 정정이며 규칙 ID·수준은 유지. 엔진 0.8.2, 수집기 hook 4(읽는 경로 확장). 0.7.2와 모든 축 비교는 rubric_version_changed |
 | 0.7.2 | 독립 검수가 찾은 판정 오류 2건 수정. ① 결합 규칙이 같은 규칙의 모든 근거를 평탄화해 상한 최솟값을 적용했다. Stop·PreToolUse(Bash) 차단 검증(VG 5)에 스크립트가 없는 Stop Hook(COM-02 상한 1)을 더하면 VG 5→4였다. 이제 보완 조건마다 상한이 가장 높은 근거로 계산한다(§2 머리말). ② what-if `agents-max-turns`가 기존 Agent에 더하는 가상 maxTurns 근거가 그 Agent 근거의 상한을 이어받지 않아, frontmatter를 파싱할 수 없는 Agent도 ES 3(ES-L3-51)이 되었다. 실제로 maxTurns를 적어 재수집하면 COM-02로 1이다. 이제 상한을 이어받는다. 어휘·규칙 ID·수준·귀속은 그대로. 엔진 0.8.1. 0.7.1과의 비교는 `limited`, 모든 축 `rubric_version_changed`(비교 불가)다 |
 | 0.7.1 | 루브릭 검침 세트(`tests/fixtures/rubric-probes`, P1)가 찾은 오판 3건 수정(§1.7 "스크립트 본문의 주석·문자열 리터럴"). JS·TS·Python Hook 스크립트의 주석·문자열 리터럴 속 종료 호출 표지가 차단으로 잡혀 SB 2→3(SB-L3-52, 검침 N2c·N2d), 셸 Stop Hook 주석 속 `stop_hook_active`가 재진입 방지로 잡혀 ES 1→4(ES-L4-52, N2e)였다. 출력 표지는 문자열 안도 계속 보고, 재진입 키는 문자열 키를 계속 인정한다. 어휘·규칙 ID·수준·귀속은 그대로. 엔진 0.7.1. 0.7과의 비교는 `limited`, 모든 축 `rubric_version_changed`(비교 불가)다. 대부분 구성은 수치가 같지만 이런 주석·문자열이 있던 구성만 SB·VG·SC·CE(PreToolUse 차단 귀속)·ES가 낮아질 수 있으며 이 차이는 구성 개선·악화가 아니다 |
 | 0.7 (2026-11-30 정정 2) | AU-L1-90·SB-L1-90 제외 조건에 경로 제한 없는 `Edit`·`Write` allow를 더했다(파일 수정 자동 승인이라 `acceptEdits`와 같은 이유). 규칙 ID·수준은 그대로 |

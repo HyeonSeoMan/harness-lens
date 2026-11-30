@@ -3,7 +3,7 @@
 - 대상: MVP 1 결정론적 엔진 `skills/harness-analyze/scripts/harness-lens.mjs`(소스 `engine/`)
 - 관련: PRD v0.3 §5, FR-02~FR-11, §6.1, §9, §11, §11.1, §14.1 / `docs/research/01~03`
 - 데이터 계약: `skills/harness-analyze/schemas/analysis.schema.json` (schemaVersion `0.1`)
-- 수준 규칙: `skills/harness-analyze/references/evaluation-rubric.md` (rubricVersion `0.7.2`, 구조 수준 0~5). `rubricVersion`은 `주.부` 또는 `주.부.패치` 문자열이며(0.7.1부터 패치 자리 사용), 비교·가드는 문자열 전체가 같은지만 본다
+- 수준 규칙: `skills/harness-analyze/references/evaluation-rubric.md` (rubricVersion `0.7.3`, 구조 수준 0~5). `rubricVersion`은 `주.부` 또는 `주.부.패치` 문자열이며(0.7.1부터 패치 자리 사용), 비교·가드는 문자열 전체가 같은지만 본다
 - LLM 절차: `skills/harness-analyze/references/analysis-protocol.md`
 
 ## 1. 원칙
@@ -245,6 +245,8 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 - 0.7 → 0.7.1(엔진 0.7.1)도 패치 자리만 다르지만 다른 버전이다. `comparability: limited`, 모든 축 `comparable: false`, `reason: "rubric_version_changed"`다. 0.7.1은 JS·TS·Python Hook 스크립트의 주석·문자열 리터럴 속 종료 호출 표지와 스크립트 주석 속 `stop_hook_active`를 근거에서 뺀다(루브릭 §1.7, §4.1). 대부분 구성은 수치가 같고, 그런 주석·문자열이 있던 구성만 SB·VG·SC·CE(PreToolUse 차단 귀속)·ES가 낮아질 수 있다. 이 차이는 구성 변경이 아니며 수집 대상·`contentHash` 입력은 같아 `collectorVersions`(hook 3)는 그대로이고 구성 변경 목록에는 나오지 않는다.
 - 엔진 0.7.0으로 `prepare`한 run은 0.7.1로 `finalize`하지 못한다(V-VERSION, 종료 코드 31). `prepare`부터 다시 실행한다.
 - 엔진 0.8.0(목적 프로필, §4.11)은 루브릭·스키마 버전이 같아 0.7.1 스냅샷과의 비교를 제한하지 않는다. `meta.purposeRef`는 선택 필드라 이전 스냅샷도 그대로 읽는다. 0.7.1로 `prepare`한 run은 0.8.0으로 `finalize`하지 못한다(V-VERSION).
+- 0.7.2 → 0.7.3(엔진 0.8.2)는 Hook 언어·셸 종료 표지·주석 근거 판정 정정으로 모든 축 `rubric_version_changed`다. Ruby·Go·확장자 없는 shebang 파일을 읽으므로 수집기 hook은 4다. 대상 파일은 실행하지 않으며 주석이나 인자 문자열만 있던 구성의 하락은 구성 악화가 아니다.
+
 - 0.7.1 → 0.7.2(엔진 0.8.1)도 다른 버전이라 모든 축 `rubric_version_changed`(비교 불가)다. 0.7.2는 결합 규칙(`-L4-70`·`-L5-70`)을 보완 조건마다 상한이 가장 높은 근거로 계산하고, what-if `agents-max-turns`의 가상 근거가 그 Agent 근거의 상한(COM-02)을 이어받게 한다(루브릭 §2, §4.1). 결합 조건 하나에 COM-02 상한 근거와 유효 근거가 함께 있던 구성만 수치가 오를 수 있다. 0.8.0으로 `prepare`한 run은 0.8.1로 `finalize`하지 못한다(V-VERSION).
 - `origin: builtin` 구성 요소는 사용자 구성이 아니라서 `componentChanges`에 넣지 않는다(내장 포함·제외 실행 사이도 변경으로 보지 않는다).
 - 비교는 수준과 구성만 본다. LLM 해석 텍스트는 비교하지 않는다.
@@ -311,7 +313,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
   {
     "ok": true,
     "catalogVersion": "0.1",
-    "rubricVersion": "0.7.2",
+    "rubricVersion": "0.7.3",
     "applied": { "add": ["stop-verify-hook"], "remove": ["c_aee46b686f6d"] },
     "combined": {
       "axes": [{ "axis": "verification_gate_strength", "current": { "level": 4, "levelStatus": "assessed", "ruleId": "VG-L4-52" }, "virtual": { "level": 4, "levelStatus": "assessed", "ruleId": "VG-L4-51", "capRuleIds": [], "combination": false }, "changed": true }],
@@ -329,7 +331,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 
 #### 4.10.1 기술 카탈로그
 
-`engine/src/technique-catalog.mjs`(`catalogVersion` 0.1, `rubricVersion` 0.7.2. 0.7.1·0.7.2는 판정 정정이라 기술 목록·가상 근거는 같고 `catalogVersion`도 유지). 메인테이너가 공식 문서(code.claude.com/docs) 근거로만 관리하고 루브릭 버전과 함께 버전을 올린다. 카탈로그의 `rubricVersion`이 엔진과 다르거나, 규칙 ID가 루브릭에 없거나, 결합·내장 규칙을 쓰거나, 공개 태그 밖의 태그를 쓰면 테스트가 실패한다.
+`engine/src/technique-catalog.mjs`(`catalogVersion` 0.1, `rubricVersion` 0.7.3. 0.7.1·0.7.2·0.7.3은 판정 정정이라 기술 목록·가상 근거는 같고 `catalogVersion`도 유지). 메인테이너가 공식 문서(code.claude.com/docs) 근거로만 관리하고 루브릭 버전과 함께 버전을 올린다. 카탈로그의 `rubricVersion`이 엔진과 다르거나, 규칙 ID가 루브릭에 없거나, 결합·내장 규칙을 쓰거나, 공개 태그 밖의 태그를 쓰면 테스트가 실패한다.
 
 | ID | 체크박스 | 가상 근거(수준) | 함께 맞을 수 있는 트리거·결합 |
 |---|---|---|---|

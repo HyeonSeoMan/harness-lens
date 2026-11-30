@@ -54,15 +54,15 @@ function weightedUnits(model, bucket) {
 var unitsToWeighted = (units) => units / REF_INPUT;
 
 // src/constants.mjs
-var ENGINE_VERSION = "0.8.1";
+var ENGINE_VERSION = "0.8.2";
 var VALIDATOR_VERSION = "0.5.0";
 var SCHEMA_VERSION = "0.1";
-var RUBRIC_VERSION = "0.7.2";
+var RUBRIC_VERSION = "0.7.3";
 var SESSION_PARSER_VERSION = "6";
 var COLLECTOR_VERSIONS = {
   instructions: "1",
   settings: "1",
-  hook: "3",
+  hook: "4",
   skill: "1",
   agent: "1",
   mcp_server: "1",
@@ -356,7 +356,7 @@ var ROLES = [
 var VERIFY_CMD = ["test", "lint", "eslint", "prettier --check", "tsc", "typecheck", "pytest", "ruff", "cargo clippy", "go vet", "mvn verify", "gradle check"];
 var SPEC_CMD = ["spec", "prd", "acceptance", "requirements", "명세"];
 var BLOCK_KEYS = [["decision", "block"], ["permissionDecision", "deny"]];
-var BLOCK_EXIT = ["exit 2", "process.exit(2)", "process.exitCode = 2", "sys.exit(2)", "os.Exit(2)"];
+var BLOCK_EXIT = ["exit 2", "exit(2)", "process.exit(2)", "process.exitCode = 2", "sys.exit(2)", "os.Exit(2)"];
 var BLOCK_OUTPUT = [
   ...BLOCK_KEYS.flatMap(([k, v]) => [`"${k}": "${v}"`, `'${k}': '${v}'`, `${k}: "${v}"`, `${k}: '${v}'`]),
   '"continue": false',
@@ -377,14 +377,27 @@ var hasMarker = (text, words) => {
 var hasBlockMarker = (text) => hasMarker(text, BLOCK);
 var SCRIPT_TOKENS = {
   js: /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/g,
-  py: /"{3}[\s\S]*?"{3}|'{3}[\s\S]*?'{3}|#[^\n]*|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'/g
+  py: /"{3}[\s\S]*?"{3}|'{3}[\s\S]*?'{3}|#[^\n]*|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'/g,
+  // 0.7.3: Ruby는 `#`·`=begin … =end` 주석과 따옴표 문자열. `#{…}` 보간 안 코드는 해석하지 않는다.
+  rb: /^=begin\b[\s\S]*?^=end\b[^\n]*|#[^\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/gm,
+  go: /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`[^`]*`/g
 };
-var COMMENT = { js: /^\/[/*]/, py: /^#/ };
+var COMMENT = { js: /^\/[/*]/, go: /^\/[/*]/, py: /^#/, rb: /^(?:#|=begin)/ };
 var blank = (s) => s.replace(/[^\n]/g, " ");
-function scriptLanguage(rel) {
+var SHEBANG = [[/^(?:ba|z|da|k)?sh$/, "sh"], [/^(?:node|deno|bun|tsx|ts-node)$/, "js"], [/^python[\d.]*$/, "py"], [/^ruby[\d.]*$/, "rb"]];
+function scriptLanguage(rel, text = "") {
+  var _a;
   if (/\.(?:[cm]?[jt]s|[jt]sx)$/.test(rel ?? "")) return "js";
   if (/\.py$/.test(rel ?? "")) return "py";
-  return null;
+  if (/\.rb$/.test(rel ?? "")) return "rb";
+  if (/\.go$/.test(rel ?? "")) return "go";
+  if (/\.(?:sh|bash|zsh)$/.test(rel ?? "")) return "sh";
+  if (/\.[\w-]+$/.test((rel ?? "").split("/").pop())) return null;
+  const m = /^#!\s*(\S+)(?:[ \t]+(.*))?/.exec(text ?? "");
+  if (!m) return null;
+  const argv = m[1].split("/").pop() === "env" ? (m[2] ?? "").split(/\s+/).filter((a) => a && !a.startsWith("-") && !a.includes("=")) : [m[1]];
+  const name = (argv[0] ?? "").split("/").pop();
+  return ((_a = SHEBANG.find(([re]) => re.test(name))) == null ? void 0 : _a[1]) ?? null;
 }
 function scriptCode(text, lang) {
   const re = SCRIPT_TOKENS[lang];
@@ -748,7 +761,7 @@ function targetsAnalyzer(line) {
 // src/collect.mjs
 var ORIGIN_RANK = { managed: 0, project_local: 1, project_shared: 2, user: 3, plugin: 4 };
 var HIGH_COST_TOOLS = /* @__PURE__ */ new Set(["WebSearch", "WebFetch", "Task", "Agent"]);
-var INTERPRETERS = /* @__PURE__ */ new Set(["bash", "sh", "zsh", "node", "python", "python3", "deno", "bun"]);
+var INTERPRETERS = /* @__PURE__ */ new Set(["bash", "sh", "zsh", "node", "python", "python3", "deno", "bun", "ruby", "go"]);
 var A_MODES = /* @__PURE__ */ new Set(["acceptEdits", "auto", "dontAsk", "bypassPermissions"]);
 var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", "vendor", "dist", "build", "target", "coverage"]);
 var CX_ENV = ["MAX_MCP_OUTPUT_TOKENS", "BASH_MAX_OUTPUT_LENGTH", "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS"];
@@ -920,17 +933,26 @@ function shellWithoutComments(text) {
   }
   return out;
 }
+function shellBlockMarker(text) {
+  return shellCommands(text).some(([, cmd]) => /^(?:exec\s+)?exit\s+2(?:\s|$)/.test(cmd)) || hasCodeBlockMarker({ code: shellWithoutComments(text), syntax: "" });
+}
 function hookScriptPath(command) {
   const tokens = splitCommand(command).filter((t) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t));
   let i = 0;
-  if (tokens[0] && INTERPRETERS.has(path2.basename(tokens[0]))) {
-    i = 1;
-    while (tokens[i] && tokens[i].startsWith("-")) i++;
+  const interpreter = tokens[0] && INTERPRETERS.has(path2.basename(tokens[0]));
+  const shell = /^(?:bash|sh|zsh)$/.test(path2.basename(tokens[0] ?? ""));
+  if (path2.basename(tokens[0] ?? "") === "go" && tokens[1] !== "run") return null;
+  if (interpreter) {
+    i = path2.basename(tokens[0]) === "go" ? 2 : 1;
+    while (tokens[i] && tokens[i].startsWith("-")) {
+      if ((shell ? /^(?:-c|--command)$/ : /^(?:-[ce]|--eval)$/).test(tokens[i])) return null;
+      i++;
+    }
   }
   const raw = tokens[i];
   if (!raw) return null;
   const sub = raw.replace(/\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR/g, ".").replace(/\$\{CLAUDE_PLUGIN_ROOT\}|\$CLAUDE_PLUGIN_ROOT/g, ".");
-  if (!sub.includes("/") && !/\.(sh|bash|js|mjs|cjs|ts|py|rb)$/.test(sub)) return null;
+  if (!interpreter && !sub.includes("/") && !/\.(sh|bash|zsh|js|mjs|cjs|ts|py|rb|go)$/.test(sub)) return null;
   return sub;
 }
 var MAX_HOOK_IMPORTS = 16;
@@ -1403,15 +1425,16 @@ var Collector = class {
         }
       }
     }
-    const shellScript = /\.(?:sh|bash)$/.test(scriptRel ?? "");
-    let text = `${command}
-${shellScript ? shellCommands(script ?? "").map(([, cmd]) => cmd).join("\n") : script ?? ""}
+    const lang = script !== null ? scriptLanguage(scriptRel, script) : null;
+    const shellScript = lang === "sh";
+    const parsed = lang && !shellScript ? scriptCode(script, lang) : null;
+    const commandCode = shellWithoutComments(command);
+    const scriptText = parsed ? parsed.code : shellScript ? shellCommands(script).map(([, cmd]) => cmd).join("\n") : script ?? "";
+    let text = `${commandCode}
+${scriptText}
 ${promptText}`;
-    const lang = script !== null ? scriptLanguage(scriptRel) : null;
-    const parsed = lang ? scriptCode(script, lang) : null;
-    let block = parsed ? hasBlockMarker(`${command}
-${promptText}`) || hasCodeBlockMarker(parsed) : hasBlockMarker(text);
-    const reentryText = parsed ? parsed.code : shellScript ? shellWithoutComments(script ?? "") : script;
+    let block = shellBlockMarker(command) || hasBlockMarker(promptText) || (parsed ? hasCodeBlockMarker(parsed) : shellScript ? shellBlockMarker(script) : hasBlockMarker(script ?? ""));
+    const reentryText = parsed ? parsed.code : shellScript ? shellWithoutComments(script) : script;
     const imports = [];
     let blockVia = block ? "script" : null;
     const blockingCalls = [];
@@ -1458,7 +1481,7 @@ ${cmds.join("\n")}`;
     imports.push(...delegated);
     const verify = hasAny(text, VERIFY_CMD);
     const spec = hasAny(text, SPEC_CMD);
-    const reentry = hasAny(`${command}
+    const reentry = hasAny(`${commandCode}
 ${reentryText ?? ""}`, REENTRY);
     const matchers = (matcher ?? "").split("|").map((m) => m.trim()).filter(Boolean);
     const writeEdit = matchers.some((m) => /^(Write|Edit|MultiEdit)$/.test(m));
@@ -5420,7 +5443,7 @@ var CE = "cost_efficiency";
 var SB = "safety_boundary";
 var TECHNIQUE_CATALOG = {
   catalogVersion: "0.1",
-  rubricVersion: "0.7.2",
+  rubricVersion: "0.7.3",
   checkedAt: "2026-11-30",
   techniques: [
     {

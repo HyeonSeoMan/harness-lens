@@ -10,7 +10,7 @@ import { diffAnalyses } from '../engine/src/diff.mjs';
 import { RUBRIC_VERSION } from '../engine/src/constants.mjs';
 import { bundle, readJson, repoRoot, tempDir } from './helpers.mjs';
 
-const INTERP = { mjs: 'node', ts: 'node', py: 'python3', sh: 'sh' };
+const INTERP = { mjs: 'node', ts: 'node', py: 'python3', sh: 'sh', rb: 'ruby', go: 'go run' };
 
 // 스크립트 하나를 event Hook으로 등록하고 그 Hook 구성 요소의 속성을 돌려준다. extra: 함께 둘 파일.
 function hookOf(event, file, text, extra = {}) {

@@ -3,7 +3,7 @@
 사용자 LLM이 Harness Lens 분석을 수행하는 표준 절차다. `SKILL.md`가 호출되면 이 문서를 처음부터 끝까지 순서대로 따른다.
 
 - 결과 계약: `schemas/analysis.schema.json` (schemaVersion `0.1`)
-- 수준 판정 기준: `references/evaluation-rubric.md` (rubricVersion `0.7.2`)
+- 수준 판정 기준: `references/evaluation-rubric.md` (rubricVersion `0.7.3`)
 
 루브릭 0.7의 구조 수준은 0~5다(0 미구성, 1 기본 지원, 2 명시적 지침, 3 절차 구성, 4 강제 제어, 5 최상위 구성). `origin: builtin` 구성 요소·근거는 공식 문서 기준 Claude Code 기본 제공 기능이며 사용자 구성이 아니다. 실제 호출·활성은 관찰하지 않았으므로 finding에서 "사용자가 구성했다"거나 "실행됐다"고 쓰지 않고, 상한 2라 투자 축 근거로 쓰지 않는다. 실측 대역은 0~3으로 구조 수준과 다른 척도다. 0.6 이하 스냅샷과는 모든 축이 `rubric_version_changed`로 비교 불가이며 수준 차이를 개선·악화로 설명하지 않는다.
 
