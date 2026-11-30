@@ -4842,7 +4842,7 @@ function computeAxes(col, { scope }) {
   return AXES.map((axis) => {
     const prefix = AXIS_PREFIX[axis];
     const prim = allEvidence.filter((e) => e.primaryAxis === axis && !e.void);
-    const cands = axisCandidates(axis, prim, ctx);
+    const cands = axisCandidates(axis, unreadable ? prim.filter((e) => !e._tags.builtin) : prim, ctx);
     let level = null;
     let ruleId = null;
     let levelStatus = "assessed";

@@ -41,7 +41,7 @@ PRD §7.1의 네 단계 위계(서술 < 절차 < Hook·권한 < 관리형·sandb
 4. 수준 = 후보 수준의 최댓값. `source.ruleId`는 그 후보를 낸 규칙이다. 같은 수준이 여럿이면 규칙 ID 사전순으로 가장 앞선 것을 쓴다(COM-10).
 5. 축 상한 규칙(`<PREFIX>-CAP-nn`)을 적용하고, 낮춘 규칙을 `source.capRuleIds`에 기록한다.
 6. 후보가 없을 때
-   - 수집 범위 안의 출처 중 `unreadable`이 하나라도 있으면 `levelStatus: "unknown"`, `level: null`이다(COM-01).
+   - 수집 범위 안의 출처 중 `unreadable`이 하나라도 있으면 `levelStatus: "unknown"`, `level: null`이다(COM-01). 이때 내장 근거(§1.10)는 후보에 넣지 않으므로 내장 근거만 있는 축도 unknown이다(내장은 `evidenceIds`에 참고로만 남는다).
    - 그렇지 않으면 `level: 0`, `ruleId: "<PREFIX>-L0-00"`이다.
 7. `source.evidenceIds`에는 그 축의 무력화되지 않은 주 근거를 모두 정렬해 넣는다. 근거 개수는 수준에 영향을 주지 않는다(COM-05).
 
