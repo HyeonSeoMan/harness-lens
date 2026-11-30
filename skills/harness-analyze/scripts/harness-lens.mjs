@@ -2851,6 +2851,25 @@ function reportClient() {
       return el("li", null, AXIS[d.axis] + ": " + (d.previousLevel === null ? "?" : d.previousLevel) + " → " + (d.currentLevel === null ? "?" : d.currentLevel) + (d.comparable ? "" : " (비교 불가: " + d.reason + ")"));
     })));
   }
+  var TENSION = {
+    T1: ["tension", ["verification_gate_strength", "throughput"]],
+    T2: ["tension", ["verification_gate_strength", "cost_efficiency"]],
+    T3: ["tension", ["autonomy", "verification_gate_strength", "safety_boundary"]],
+    T4: ["tension", ["verification_gate_strength", "safety_boundary", "autonomy"]],
+    T5: ["tension", ["autonomy", "cost_efficiency", "execution_stability"]],
+    T6: ["tension", ["context_efficiency", "spec_clarity"]],
+    T7: ["tension", ["spec_clarity", "context_efficiency"]],
+    T8: ["tension", ["throughput", "cost_efficiency"]],
+    T9: ["tension", ["cost_efficiency", "verification_gate_strength"]],
+    T10: ["tension", ["context_efficiency", "safety_boundary"]],
+    S1: ["synergy", ["context_efficiency", "cost_efficiency"]],
+    S2: ["synergy", ["verification_gate_strength", "execution_stability"]],
+    S3: ["synergy", ["safety_boundary", "autonomy"]]
+  };
+  function tensionText(id) {
+    var t = TENSION[id];
+    return t ? id + " " + (t[0] === "synergy" ? "시너지 " + t[1].map(axisName).join(" → ") : "긴장 " + t[1].map(axisName).join(" ↔ ")) : id;
+  }
   var ct = interp.currentTradeoffs;
   var tSec = section("현재 구성의 트레이드오프", "tradeoffs");
   function investItem(a) {
@@ -2900,28 +2919,122 @@ function reportClient() {
   else tSec.appendChild(table(["축", "상태", "의미", "확인 방법"], ct.emptyAreas.map(function(e) {
     return [AXIS[e.axis], e.kind === "unknown" ? "판정 불가(미확인)" : "미구성(수준 0)", e.meaning, e.howToConfirm];
   })));
+  var pu = data.purpose;
+  var PURPOSE = [["speed", "속도"], ["reliability", "신뢰성"], ["spec_fidelity", "요구사항 충실도"], ["cost", "비용"], ["autonomy", "자율성"], ["safety", "안전"]];
+  var PURPOSE_NAME = {};
+  PURPOSE.forEach(function(x) {
+    PURPOSE_NAME[x[0]] = x[1];
+  });
+  var STANCE = { prioritized: "중시", accepted_tradeoff: "감수 가능", unstated: "언급 없음" };
+  var BASIS = { document: "문서 근거", inferred: "LLM 추정, 사용자 채택", user: "사용자 입력" };
+  var NOTE_BASIS = { document: "문서 근거", inferred: "LLM 추정", user: "사용자 입력" };
+  var purposeAxis = {};
+  if (pu && !pu.missing && pu.markers.available) {
+    pu.markers.items.forEach(function(it) {
+      if (!it.adopted) return;
+      it.axes.forEach(function(ax) {
+        var list = purposeAxis[ax.axis] || (purposeAxis[ax.axis] = []);
+        if (list.indexOf(it.stance) < 0) list.push(it.stance);
+      });
+    });
+  }
+  function purposeLabels(axes) {
+    var stances = [];
+    axes.forEach(function(a) {
+      (purposeAxis[a] || []).forEach(function(st) {
+        if (stances.indexOf(st) < 0) stances.push(st);
+      });
+    });
+    return ["prioritized", "accepted_tradeoff"].filter(function(st) {
+      return stances.indexOf(st) >= 0;
+    }).map(function(st) {
+      return el("span", { class: "tag purpose" }, "목적 관련(" + STANCE[st] + ")");
+    });
+  }
+  function evRef(e) {
+    return e.path + ":" + e.lines[0] + "-" + e.lines[1];
+  }
+  function markerText(m) {
+    if (m.kind === "axis_unknown") return "판단 불가(읽지 못한 출처, COM-01)";
+    if (m.kind === "no_structural_evidence") return "구조 근거 없음(수준 0). 구조 수준은 실제 성능이 아닙니다(PRD §7.2)";
+    if (m.kind === "strong_config_on_tradeoff") return "감수 가능 축에 강제 구성 있음(수준 " + m.level + "). 정보이며 줄이라는 뜻이 아닙니다";
+    if (m.kind === "tension_matched" || m.kind === "synergy_matched") return tensionText(m.tensionId) + " 맞음";
+    if (m.state === "measured") return "실측 대역 " + m.band + " (" + m.bandRuleId + (m.heuristic ? ", 휴리스틱" : "") + ")";
+    return "실측 아님: " + (m.blockedReason ? BLOCKED[m.blockedReason] || m.blockedReason : "예측");
+  }
+  function markerRefs(m) {
+    if (m.kind === "tension_matched" || m.kind === "synergy_matched") return el("span", null, [code(m.tensionId), " ", el("span", { class: "muted" }, m.refs.slice(1).join(", "))]);
+    return m.refs.length ? m.refs.map(function(r) {
+      return code(r);
+    }) : "—";
+  }
+  if (pu) {
+    var pSec = section("목적에 비춘 결과", "purpose");
+    pSec.appendChild(el("p", { class: "notice" }, "확정한 목적에 기존 분석 결과를 비춘 것이며, 적합도 평가나 변경 추천이 아니다. 표지는 엔진이 고정 연결표(" + (pu.ref ? pu.ref.purposeMapVersion : "—") + ")로 붙인 사실이고, 표지 사이에 순서·가중치가 없습니다."));
+    if (pu.missing) {
+      pSec.appendChild(el("p", { class: "muted" }, "이 분석이 쓴 목적 프로필(" + pu.ref.profileHash.slice(7, 15) + ", " + pu.ref.confirmedAt.slice(0, 10) + " 확정)을 결과 디렉터리의 purpose/ 폴더에서 찾을 수 없어 표시하지 않습니다."));
+    } else {
+      var pf = pu.profile;
+      pSec.appendChild(el("div", { class: "meta" }, [
+        el("div", null, [el("b", null, "확정"), pf.confirmedAt.slice(0, 10) + " (채팅 승인, 에이전트 기록)"]),
+        el("div", null, [el("b", null, "근거 문서"), pf.sources.length ? pf.sources.join(", ") : "없음(사용자 입력만)"]),
+        el("div", null, [el("b", null, "원문"), "저장하지 않음. 경로·줄을 편집기에서 확인하세요"])
+      ]));
+      var changed = pu.ref.changedEvidence;
+      if (changed.length) pSec.appendChild(el("p", { class: "notice" }, "근거 문서 바뀜, 재확인 필요: " + changed.map(function(c) {
+        return evRef(c) + (c.status === "missing" ? "(읽을 수 없음)" : "(바뀜)");
+      }).join(", ") + ". 프로필은 그대로 썼습니다. 목적 절차를 다시 실행하면 갱신됩니다."));
+      if (!pu.markers.available) pSec.appendChild(el("p", { class: "notice" }, "연결표 버전이 달라 다시 확인 필요: " + (pu.markers.unavailableReason === "rubric_version_changed" ? "프로필의 루브릭 버전이 이 분석과 다릅니다." : "프로필의 연결표 버전이 현재 엔진과 다릅니다.") + " 상태 표지를 표시하지 않습니다. 목적 절차를 다시 실행하세요."));
+      if (pf.notices.indexOf("instruction_targets_analyzer") >= 0) pSec.appendChild(el("p", { class: "muted" }, "목적 문서 안에 분석 도구를 겨냥한 지시문이 있었습니다. 근거로 쓰지 않았습니다."));
+      var profItem = {};
+      pf.items.forEach(function(it) {
+        profItem[it.id] = it;
+      });
+      var markItem = {};
+      pu.markers.items.forEach(function(it) {
+        markItem[it.id] = it;
+      });
+      PURPOSE.forEach(function(pair) {
+        var id = pair[0], it = profItem[id], mk = markItem[id];
+        if (!it) {
+          pSec.appendChild(el("p", { class: "purpose-item muted" }, pair[1] + " · 언급 없음"));
+          return;
+        }
+        var head = [el("b", null, pair[1]), " · ", el("span", { class: "tag" }, STANCE[it.stance]), el("span", { class: "tag" }, BASIS[it.basis])];
+        it.evidence.forEach(function(e) {
+          head.push(code(evRef(e)));
+          head.push(" ");
+        });
+        var body = [el("div", null, head)];
+        if (it.reason) body.push(el("p", { class: "muted" }, "추정 이유: " + it.reason));
+        if (it.evidence.length) body.push(el("details", null, [el("summary", null, "근거 요약(LLM 한 줄 요약, 원문 아님)"), el("ul", { class: "tight" }, it.evidence.map(function(e) {
+          return el("li", null, [code(evRef(e)), " ", e.summary]);
+        }))]));
+        if (mk && !mk.adopted) {
+          body.push(el("p", { class: "muted" }, mk.excludedReason === "rejected_by_user" ? "사용자가 거절해 대입하지 않았습니다(기록만)." : "LLM 추정을 사용자가 채택하지 않아 대입하지 않았습니다."));
+        } else if (mk && mk.axes.length) {
+          var rows = [];
+          mk.axes.forEach(function(ax) {
+            ax.markers.forEach(function(m, i) {
+              rows.push([i === 0 ? AXIS[ax.axis] : "", i === 0 ? ax.levelStatus === "unknown" ? "판정 불가" : String(ax.level) + (ax.ruleId ? " (" + ax.ruleId + ")" : "") : "", markerText(m), markerRefs(m)]);
+            });
+          });
+          body.push(table(["연결 축", "구조 수준", "상태 표지", "참조"], rows));
+        }
+        pSec.appendChild(el("div", { class: "panel purpose-item" }, body));
+      });
+      if (pf.notes.length) {
+        pSec.appendChild(el("h3", null, "목록 밖 목적(대입하지 않음)"));
+        pSec.appendChild(el("ul", { class: "tight" }, pf.notes.map(function(n2) {
+          return el("li", null, [n2.text, el("span", { class: "muted" }, " · " + NOTE_BASIS[n2.basis] + (n2.evidence.length ? " · " + n2.evidence.map(evRef).join(", ") : ""))]);
+        })));
+      }
+    }
+  }
   var wi = data.whatIf;
   var wSec = section("what-if: 가상 구성 (예측)", "whatif");
   wSec.appendChild(el("p", { class: "notice" }, "예측(구조 수준, 실측 아님). 기술 묶음을 켜거나 현재 구성 요소를 끄면 공개 루브릭으로 축 수준과 긴장 트리거가 어떻게 바뀌는지 보입니다. 성능·비용 변화를 예측하지 않으며, 어떤 조합이 좋은지 추천하지 않습니다."));
-  var TENSION = {
-    T1: ["tension", ["verification_gate_strength", "throughput"]],
-    T2: ["tension", ["verification_gate_strength", "cost_efficiency"]],
-    T3: ["tension", ["autonomy", "verification_gate_strength", "safety_boundary"]],
-    T4: ["tension", ["verification_gate_strength", "safety_boundary", "autonomy"]],
-    T5: ["tension", ["autonomy", "cost_efficiency", "execution_stability"]],
-    T6: ["tension", ["context_efficiency", "spec_clarity"]],
-    T7: ["tension", ["spec_clarity", "context_efficiency"]],
-    T8: ["tension", ["throughput", "cost_efficiency"]],
-    T9: ["tension", ["cost_efficiency", "verification_gate_strength"]],
-    T10: ["tension", ["context_efficiency", "safety_boundary"]],
-    S1: ["synergy", ["context_efficiency", "cost_efficiency"]],
-    S2: ["synergy", ["verification_gate_strength", "execution_stability"]],
-    S3: ["synergy", ["safety_boundary", "autonomy"]]
-  };
-  function tensionText(id) {
-    var t = TENSION[id];
-    return t ? id + " " + (t[0] === "synergy" ? "시너지 " + t[1].map(axisName).join(" → ") : "긴장 " + t[1].map(axisName).join(" ↔ ")) : id;
-  }
+  if (Object.keys(purposeAxis).length) wSec.appendChild(el("p", { class: "muted" }, "‘목적 관련(중시)’·‘목적 관련(감수 가능)’ 라벨은 확정한 목적의 연결 축과 그 축이 걸린 트리거를 표시할 뿐입니다. 체크박스를 미리 고르거나 조합을 목적 기준으로 고르거나 정렬하지 않습니다."));
   var wiReason = !wi ? "이 스냅샷에는 what-if 조합표가 없습니다(엔진 0.7.0 이전 분석이거나 조합표를 만들지 못함). CLI whatif로 확인하세요." : wi.unavailable ? "조합표 버전(루브릭 " + wi.rubricVersion + " · 카탈로그 " + wi.catalogVersion + ")이 이 리포트의 루브릭 " + doc.rubricVersion + " 또는 현재 카탈로그와 달라 표시하지 않습니다. 다시 분석하거나 CLI whatif로 확인하세요." : wi.rubricVersion !== doc.rubricVersion ? "조합표의 루브릭 " + wi.rubricVersion + "이 이 리포트의 루브릭 " + doc.rubricVersion + "과 달라 표시하지 않습니다." : null;
   var cliBase = "node <skill-dir>/scripts/harness-lens.mjs whatif --project <프로젝트>";
   if (wiReason) {
@@ -3011,7 +3124,7 @@ function reportClient() {
       var d = diffTensions(o);
       var list = function(ids, none) {
         return ids.length ? el("ul", { class: "tight" }, ids.map(function(t) {
-          return el("li", null, tensionText(t));
+          return el("li", null, [tensionText(t), " "].concat(purposeLabels(TENSION[t] ? TENSION[t][1] : [])));
         })) : el("p", { class: "muted" }, none);
       };
       return el("div", { class: "grid2" }, [
@@ -3057,7 +3170,7 @@ function reportClient() {
               if (row[3]) noteParts.push("여러 근거의 결합(" + row[1] + ")으로 정해짐");
               if (row[4] && row[4].length) noteParts.push("상한 " + row[4].join(", "));
               if (measuredBand[ax] !== void 0) noteParts.push("실측 대역 " + measuredBand[ax] + "은 현재 구성 기준 고정");
-              return [AXIS[ax], lvText(c), lvText(row), moveText(c, row), noteParts.join(" · ") || "—"];
+              return [el("span", null, [AXIS[ax], " "].concat(purposeLabels([ax]))), lvText(c), lvText(row), moveText(c, row), noteParts.join(" · ") || "—"];
             }))
           ])
         ]));
@@ -3372,6 +3485,10 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 .cref .cid { font-size: 11px; color: var(--muted); }
 .tag { display: inline-block; font-size: 12px; padding: 0 6px; border: 1px solid var(--line); border-radius: 10px; margin-right: 4px; }
 .tag.builtin { border-style: dashed; color: var(--muted); }
+/* 목적 관련 라벨은 판정색 없이 중립 텍스트 라벨이다(FR-07(d)). */
+.tag.purpose { border-style: dotted; }
+.purpose-item { margin: 8px 0; }
+.purpose-item .tag { margin-left: 4px; }
 .chg-added { color: var(--added); font-weight: 700; }
 .chg-removed { color: var(--removed); font-weight: 700; }
 .chg-modified { color: var(--modified); font-weight: 700; }

@@ -88,6 +88,10 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 .cref .cid { font-size: 11px; color: var(--muted); }
 .tag { display: inline-block; font-size: 12px; padding: 0 6px; border: 1px solid var(--line); border-radius: 10px; margin-right: 4px; }
 .tag.builtin { border-style: dashed; color: var(--muted); }
+/* 목적 관련 라벨은 판정색 없이 중립 텍스트 라벨이다(FR-07(d)). */
+.tag.purpose { border-style: dotted; }
+.purpose-item { margin: 8px 0; }
+.purpose-item .tag { margin-left: 4px; }
 .chg-added { color: var(--added); font-weight: 700; }
 .chg-removed { color: var(--removed); font-weight: 700; }
 .chg-modified { color: var(--modified); font-weight: 700; }
