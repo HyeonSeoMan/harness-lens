@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { collect } from '../engine/src/collect.mjs';
 import { COLLECTOR_VERSIONS, ENGINE_VERSION } from '../engine/src/constants.mjs';
@@ -13,6 +13,44 @@ import { bundle, engine, makeProject, repoRoot, tempDir } from './helpers.mjs';
 import { appendResponse, writeSyntheticLogs } from './support/synth-sessions.mjs';
 
 const example = () => JSON.parse(readFileSync(path.join(repoRoot, 'examples/analysis.example.json')));
+
+test('CLI diff 읽기 경계: 버전·필수 필드 오류는 내부 오류 대신 31·30이며 저장된 입력을 바꾸지 않는다', (t) => {
+  const p = makeProject('harness-before');
+  t.after(p.cleanup);
+  const fromId = '20261127T090000Z-aaaaaaaa', toId = '20261128T090000Z-bbbbbbbb';
+  const fromFile = path.join(p.out, 'snapshots', fromId, 'analysis.json');
+  const toFile = path.join(p.out, 'snapshots', toId, 'analysis.json');
+  const runFile = path.join(p.out, 'runs', toId, 'draft.json');
+  for (const file of [fromFile, toFile, runFile]) mkdirSync(path.dirname(file), { recursive: true });
+  const cases = [
+    ['rubricVersion 누락', 31, (d) => { delete d.rubricVersion; }],
+    ['schemaVersion 누락', 31, (d) => { delete d.schemaVersion; }],
+    ['rubricVersion 타입', 31, (d) => { d.rubricVersion = 7; }],
+    ['rubricVersion 형식', 31, (d) => { d.rubricVersion = 'unknown'; }],
+    ['meta 누락', 30, (d) => { delete d.meta; }],
+    ['engineInfo 누락', 30, (d) => { delete d.meta.engineInfo; }],
+    ['inventory 누락', 30, (d) => { delete d.engine.inventory; }],
+    ['axes 타입', 30, (d) => { d.engine.axes = null; }],
+    ['component paths 누락', 30, (d) => { delete d.engine.inventory.components[0].paths; }],
+    ['component attributes 누락', 30, (d) => { delete d.engine.inventory.components[0].attributes; }],
+  ];
+  for (const legacy of [false, true]) for (const target of ['from', 'to', 'run']) for (const [name, code, breakInput] of cases) {
+    const from = example(), to = example();
+    from.meta.snapshotId = fromId;
+    to.meta.snapshotId = toId;
+    if (legacy) for (const d of [from, to]) delete d.meta.engineInfo.collectorVersions;
+    breakInput(target === 'from' ? from : to);
+    const inputs = [[fromFile, from], [toFile, to], [runFile, to]].map(([file, doc]) => [file, JSON.stringify(doc)]);
+    for (const [file, bytes] of inputs) writeFileSync(file, bytes);
+    const r = engine(['diff', '--project', p.project, '--out', p.out, '--from', fromId, '--to', target === 'run' ? `run:${toId}` : toId, '--json']);
+    assert.equal(r.code, code, `${name}/${target}/legacy=${legacy}: ${r.stderr}`);
+    assert.equal(r.json.ok, false);
+    assert.match(r.json.message, code === 31 ? /V-VERSION/ : /V-SCHEMA/);
+    assert.doesNotMatch(r.stderr, /내부 오류|TypeError/);
+    assert.equal(existsSync(path.join(p.out, 'error.json')), false);
+    for (const [file, bytes] of inputs) assert.equal(readFileSync(file, 'utf8'), bytes);
+  }
+});
 
 test('N3 실제 1·2회차 투영: 검증된 호환 해시로 실제 변경 4개를 유지하고 나머지 11개는 unknown', () => {
   const f = JSON.parse(readFileSync(path.join(repoRoot, 'tests/fixtures/project-a-comparison.json')));
