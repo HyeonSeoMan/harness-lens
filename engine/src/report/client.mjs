@@ -356,7 +356,7 @@ export function reportClient() {
     var winLines = [
       '① 스캔한 세션 기록 범위(무관·미귀속 포함): ' + (win ? win.from + ' ~ ' + win.to + ' (' + tokSpan + ')' : '—'),
       cov.configSince
-        ? '② 축별 실측 지표(집계 창 ‘현재 구성 이후’): ' + cov.configSince + ' 이후' + (axisSpanMs === null ? '' : ' (분석 시각까지 ' + spanText(axisSpanMs) + (axisSessions === null ? '' : ', 도구 호출이 있는 프로젝트·워커 세션 ' + num(axisSessions) + '개') + ')')
+        ? '② 축별 실측 지표(집계 창 ‘현재 구성 이후’): ' + cov.configSince + ' 이후' + (axisSpanMs === null ? '' : ' (분석 시각까지 ' + spanText(axisSpanMs) + (axisSessions === null ? '' : ', ' + AXIS[sessAxis.axis] + ' 지표 표본 ' + num(axisSessions) + '개 — 프로젝트·워커 세션 단위, 표본 수는 지표별로 다름') + ')')
         : '② 축별 실측 지표: 구성 기준 시각 제한 없이 귀속된 프로젝트·워커 표본을 씁니다.',
     ];
     var shortWin = axisSpanMs !== null && axisSpanMs < 7 * 86400000;
@@ -368,7 +368,7 @@ export function reportClient() {
       ['원본 기록 범위', sess.window && sess.window.rawLogsFrom ? sess.window.rawLogsFrom + ' 이후(오래된 기록은 Claude Code가 정리)' : '원본 기록 없음(누적값만)'],
       ['Claude Code 버전', sess.clientVersions ? sess.clientVersions.min + ' ~ ' + sess.clientVersions.max : '미확인'],
       ['읽은 기록', '파일 ' + num(cov.filesScanned) + '개 · 줄 ' + num(cov.linesRead) + ' (건너뜀 ' + num(cov.linesSkipped) + ')' + (cov.incremental ? ' · 증분' : ' · 전체')],
-      ['중복 제거', 'assistant 줄 ' + num(sess.dedup.assistantLines) + ' → 응답 ' + num(sess.dedup.uniqueResponses) + ' (합성 ' + sess.dedup.excludedSynthetic + ' · API 오류 ' + sess.dedup.excludedApiError + ' 제외)'],
+      ['응답 집계', 'assistant 줄 ' + num(sess.dedup.assistantLines) + ' · 제외: 합성 ' + sess.dedup.excludedSynthetic + ' · API 오류 ' + sess.dedup.excludedApiError + ' · 중복 제거 후 고유 응답 ' + num(sess.dedup.uniqueResponses)],
       ['귀속', '귀속 세션 ' + num(cov.sessionsAttributed) + ' · 미귀속(불확실) ' + num(cov.sessionsUnattributed) + (cov.sessionsExcluded ? ' · 무관한 프로젝트 제외 ' + num(cov.sessionsExcluded) : '') + ' (① 창 기준)'],
     ].map(function (kv) { return el('div', null, [el('b', null, kv[0]), kv[1]]); })));
     sSec2.appendChild(el('p', { class: 'muted' }, '원문(대화·코드·도구 입력)은 읽어 두지 않고 숫자만 집계했습니다.'));
