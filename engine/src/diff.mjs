@@ -66,8 +66,10 @@ export function diffAnalyses(prev, cur) {
     }
   }
 
-  const prevComps = new Map(prev.engine.inventory.components.map((c) => [c.id, c]));
-  const curComps = new Map(cur.engine.inventory.components.map((c) => [c.id, c]));
+  // 내장 근거(origin=builtin)는 사용자 구성이 아니므로 구성 변경 목록에 넣지 않는다(루브릭 §1.10).
+  const userComps = (doc) => doc.engine.inventory.components.filter((c) => c.origin !== 'builtin');
+  const prevComps = new Map(userComps(prev).map((c) => [c.id, c]));
+  const curComps = new Map(userComps(cur).map((c) => [c.id, c]));
   // 수집기 변경은 종류별로 본다. 한쪽이 수집하지 않은 종류(새 수집 대상)는 신규·삭제·수정을 모두 미확인으로,
   // 해시 입력만 바뀐 종류는 짝짓기는 그대로 두고 수정 판정만 이전 규칙 해시로 한다.
   const pv = collectorVersionsOf(prev);

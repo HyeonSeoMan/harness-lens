@@ -1,6 +1,6 @@
 {
   "summary": [
-    "Stop Hook(verify-on-stop.sh)을 더해 검증 게이트가 2→3, 재진입 방지로 실행 안정성이 2→3이 됐다.",
+    "Stop Hook(verify-on-stop.sh)을 더해 검증 게이트가 3→4, 재진입 방지로 실행 안정성이 3→4가 됐다.",
     "대신 합성 세션의 턴 시간 중앙값이 약 40초→90초로 늘어 처리 속도 실측 대역이 2→1로 내려갔다.",
     "세션당 약 0.96회 종료가 막혀 검증이 실제로 작동하는 신호는 있지만, 늘어난 대기와의 관계는 상관관계로만 읽는다."
   ],
@@ -83,56 +83,56 @@
   "axisNotes": [
     {
       "axis": "spec_clarity",
-      "rationale": "CLAUDE.md의 완료 정의 서술(SC-L1-01)만 있다. 이번 변경은 명세 쪽 구성을 바꾸지 않았다.",
+      "rationale": "CLAUDE.md의 완료 정의 서술(SC-L2-51)만 있다. 이번 변경은 명세 쪽 구성을 바꾸지 않았다.",
       "conditions": ["모델이 상시 로드 지침을 따를 때"],
       "counterexamples": ["검증이 통과해도 요구사항 자체가 모호하면 잘못된 기능이 완료로 남는다"],
       "validation": ["최근 PR 설명에 수용 기준이 실제로 적혔는지 표본 확인"]
     },
     {
       "axis": "verification_gate_strength",
-      "rationale": "검증 명령을 돌리고 차단 표지가 있는 Stop Hook(VG-L3-01)이 생겨 3이 됐다. release-check Skill은 절차 근거로 남는다.",
+      "rationale": "검증 명령을 돌리고 차단 표지가 있는 Stop Hook(VG-L4-51)이 생겨 4가 됐다. release-check Skill은 절차 근거로 남는다.",
       "conditions": ["Hook 스크립트가 jq·npm을 찾을 수 있을 때"],
       "counterexamples": ["테스트가 빈약하면 Hook이 통과시켜도 결함이 남는다"],
       "validation": ["hook_blocks_per_session(현재 약 0.96)이 0으로 떨어지면 Hook이 실제로 도는지 확인"]
     },
     {
       "axis": "execution_stability",
-      "rationale": "Stop Hook의 재진입 방지(ES-L3-02)가 더해져 3이다. 두 Hook 모두 timeout이 있다.",
+      "rationale": "Stop Hook의 재진입 방지(ES-L4-52)가 더해져 4다. 실패 이벤트 Hook까지 있으면 5(ES-L5-70)가 된다. 두 Hook 모두 timeout이 있다.",
       "conditions": ["stop_hook_active 확인이 유지될 때"],
       "counterexamples": ["Bash 오류율이 약 14%로 여전히 다른 도구보다 높다"],
       "validation": ["도구 호출 500회 이후 non_bash_tool_error_rate로 실측 전환(현재 72%)"]
     },
     {
       "axis": "throughput",
-      "rationale": "병렬·백그라운드 구성이 없어 구조 수준은 0(TP-L0-00)이다. 실측 턴 시간 중앙값이 약 90초로 대역 1이 됐다(직전 2).",
+      "rationale": "사용자 병렬·백그라운드 구성이 없어 구조 수준은 내장 /batch(TP-L1-90)뿐인 1이다. 실측 턴 시간 중앙값이 약 90초로 대역 1이 됐다(직전 2, 다른 척도).",
       "conditions": ["표본이 요구량의 2배에 못 미쳐 가능 범위를 0~2로 둔다"],
       "counterexamples": ["이번 기간의 작업이 원래 더 컸을 수도 있다"],
       "validation": ["같은 종류 작업에서 turn_duration_p50_ms를 다시 비교"]
     },
     {
       "axis": "cost_efficiency",
-      "rationale": "작업별 모델 지정이나 비용 상한 구성이 없다(CE-L0-00).",
+      "rationale": "작업별 모델 지정이나 비용 상한 구성이 없고 내장 자동 프롬프트 캐싱(CE-L1-90, 사용자 구성 아님)만 있다.",
       "conditions": ["사용자 설정에 모델 지정이 없을 때"],
       "counterexamples": ["캐시 적중률이 약 97%로 유지돼 검증 턴이 늘어도 환산 토큰은 크게 늘지 않았다"],
       "validation": ["weighted_tokens_per_session을 다음 분석에서 다시 비교"]
     },
     {
       "axis": "context_efficiency",
-      "rationale": "상시 로드 지침 21줄(CX-L1-01). 실측 컨텍스트 p90이 창의 약 6%, 압축 0회로 대역 3을 유지했다.",
+      "rationale": "상시 로드 지침 21줄(CX-L2-51). 실측 컨텍스트 p90이 창의 약 6%, 압축 0회로 대역 3을 유지했다.",
       "conditions": ["Hook 실패 로그가 30줄로 잘려 전달될 때"],
       "counterexamples": ["검증 실패가 잦으면 로그가 반복해서 컨텍스트에 들어온다"],
       "validation": ["context_p90_window_ratio 추이 확인"]
     },
     {
       "axis": "autonomy",
-      "rationale": "allow 4개·ask 1개 규칙(AU-L3-01)이 그대로다.",
+      "rationale": "allow 4개·ask 1개 규칙(AU-L4-51)이 그대로다.",
       "conditions": ["사용자 설정에 더 넓은 권한이 없을 때"],
       "counterexamples": ["종료가 막히면 사람이 상황을 확인하러 들어오는 횟수가 늘 수 있다"],
       "validation": ["human_prompts_per_session(직전 약 3.2 → 현재 약 2.9) 추이 확인"]
     },
     {
       "axis": "safety_boundary",
-      "rationale": "PreToolUse 차단 Hook(SB-L2-02)과 deny 3개(SB-L2-03)가 그대로다. sandbox·관리형 설정이 없어 3은 아니다.",
+      "rationale": "PreToolUse 차단 Hook(SB-L3-52)과 deny 3개(SB-L3-53)가 그대로다. sandbox·관리형 설정이 없어 4는 아니다.",
       "conditions": ["관리형 설정·sandbox는 수집 범위 밖이다"],
       "counterexamples": ["Hook은 문자열 패턴만 본다"],
       "validation": ["--scope project_and_user로 다시 분석"]
@@ -140,7 +140,7 @@
   ],
   "currentTradeoffs": {
     "investForgo": {
-      "summary": "검증 게이트와 실행 안정성을 3으로 올려 권한·안전 경계와 함께 투자했다. 명세와 비용 구성은 내줬고, 속도는 실측으로 떨어졌다.",
+      "summary": "검증 게이트와 실행 안정성을 4로 올려 권한·안전 경계와 함께 투자했다. 명세와 비용은 지침·내장 기능에만 기대고, 속도는 실측으로 떨어졌다.",
       "invested": ["verification_gate_strength", "execution_stability", "autonomy", "safety_boundary"],
       "forgone": ["spec_clarity", "cost_efficiency"],
       "evidenceIds": ["ev_cbac0a610fc8", "ev_ae215a4500d0", "ev_4a5284ea6f6b", "ev_12f287f85a1c"]
@@ -199,14 +199,7 @@
         "confidence": "medium"
       }
     ],
-    "emptyAreas": [
-      {
-        "axis": "cost_efficiency",
-        "kind": "unconfigured",
-        "meaning": "작업별 모델 지정·비용 상한 구성이 없다",
-        "howToConfirm": "세션 집계의 모델별 비중과 세션당 환산 토큰을 확인"
-      }
-    ]
+    "emptyAreas": []
   },
   "changeTradeoffs": [
     {

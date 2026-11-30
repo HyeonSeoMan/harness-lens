@@ -1,6 +1,6 @@
 {
   "summary": [
-    "자율성(3)·실행 안정성(2) 등에 투자하고 처리 속도(0)·검증 게이트(1)·명세(1)는 서술 수준에 머문다.",
+    "자율성(4)·실행 안정성(3) 등에 투자하고 처리 속도(1, 내장 /batch만)·검증 게이트(2)·명세(2)는 서술·내장 수준에 머문다.",
     "allow+ask로 자동 진행과 정지 지점을 함께 정의했지만, 테스트·리뷰는 지침 문장뿐이라 실패한 변경을 막는 장치가 없다.",
     "MCP 서버 2개의 출력 상한이 없고 사용자 설정을 수집하지 않아 실제 유효 권한은 범위로만 표시된다."
   ],
@@ -97,22 +97,22 @@
   "axisNotes": [
     {
       "axis": "spec_clarity",
-      "rationale": "CLAUDE.md의 완료 정의와 import한 코딩 규약 서술이 SC-L1-01에 맞았다. 명세 Skill·계획 모드·명세 검사 Hook은 없다.",
+      "rationale": "CLAUDE.md의 완료 정의와 import한 코딩 규약 서술이 SC-L2-51에 맞았다. 명세 Skill·계획 모드·명세 검사 Hook은 없다.",
       "conditions": ["모델이 상시 로드 지침을 실제로 따를 때만 효과가 있다"],
       "counterexamples": ["수용 기준을 PR에 적으라는 문장이 있어도 적지 않은 PR을 막는 장치는 없다"],
       "validation": ["최근 PR 설명에 수용 기준이 실제로 있는지 표본 확인"]
     },
     {
       "axis": "verification_gate_strength",
-      "rationale": "npm test 실행을 요구하는 지침 문장(VG-L1-01)만 있다. 검증 Hook과 리뷰 에이전트가 없다.",
+      "rationale": "npm test 실행을 요구하는 지침 문장(VG-L2-51)만 있다. 검증 Hook과 리뷰 에이전트가 없다.",
       "conditions": ["모델이 지침대로 테스트를 실행하고 결과를 정직하게 보고할 때"],
       "counterexamples": ["테스트가 빈약하면 실행하더라도 결함을 놓친다"],
       "validation": ["일부러 실패하는 테스트를 넣고 작업을 시켜 완료 보고가 나오는지 확인"]
     },
     {
       "axis": "execution_stability",
-      "rationale": "Subagent explorer의 maxTurns(ES-L2-01)와 Hook timeout이 2단계 근거다. Subagent가 하나뿐이라 ES-L3-04(2개 이상 모두 maxTurns)에는 맞지 않는다.",
-      "conditions": ["maxTurns를 가진 Subagent가 하나 더 생기면 3(ES-L3-04)이 된다"],
+      "rationale": "Subagent explorer의 maxTurns(ES-L3-51)와 Hook timeout이 2단계 근거다. Subagent가 하나뿐이라 ES-L4-54(2개 이상 모두 maxTurns)에는 맞지 않는다.",
+      "conditions": ["maxTurns를 가진 Subagent가 하나 더 생기면 3(ES-L4-54)이 된다"],
       "counterexamples": ["메인 스레드의 반복 루프는 maxTurns로 막지 못한다"],
       "validation": ["세션 집계가 생기면 tool_error_rate로 실측 대역을 확인"]
     },
@@ -125,7 +125,7 @@
     },
     {
       "axis": "cost_efficiency",
-      "rationale": "explorer에 haiku 모델을 배정해 작업별 라우팅(CE-L2-01)이 있다. 출력·사고 토큰 상한은 없다.",
+      "rationale": "explorer에 haiku 모델을 배정해 작업별 라우팅(CE-L3-51)이 있다. 출력·사고 토큰 상한은 없다.",
       "conditions": ["탐색 작업이 실제로 explorer로 위임될 때"],
       "counterexamples": ["싼 모델의 요약이 부정확하면 재탐색으로 비용이 오를 수 있다"],
       "validation": ["세션 집계가 생기면 cache_hit_ratio와 모델별 토큰 비중 확인"]
@@ -139,7 +139,7 @@
     },
     {
       "axis": "autonomy",
-      "rationale": "allow 4개로 자동 진행 범위를, ask 1개(git push)로 정지 지점을 함께 정의해 AU-L3-01에 맞았다.",
+      "rationale": "allow 4개로 자동 진행 범위를, ask 1개(git push)로 정지 지점을 함께 정의해 AU-L4-51에 맞았다.",
       "conditions": ["사용자 설정에 더 넓은 allow나 bypass 모드가 없을 때"],
       "counterexamples": ["allow에 없는 명령은 매번 승인을 물어 실제 자율 진행이 짧을 수 있다"],
       "validation": ["세션 집계가 생기면 tool_calls_between_prompts_p50 확인"]
@@ -154,7 +154,7 @@
   ],
   "currentTradeoffs": {
     "investForgo": {
-      "summary": "도구 권한·안정성·컨텍스트 위임에 투자했고, 결과 검증과 속도는 지침 문장이나 미구성으로 남겼다.",
+      "summary": "도구 권한·안정성·컨텍스트 위임에 투자했고, 결과 검증과 속도는 지침 문장이나 내장 기능에만 기댄다.",
       "invested": ["execution_stability", "autonomy", "cost_efficiency", "context_efficiency", "safety_boundary"],
       "forgone": ["spec_clarity", "verification_gate_strength", "throughput"],
       "evidenceIds": ["ev_b0241a59e1ab", "ev_4a5284ea6f6b", "ev_a8ed8ab06410", "ev_8c32eedcd819"]
@@ -198,14 +198,7 @@
         "confidence": "medium"
       }
     ],
-    "emptyAreas": [
-      {
-        "axis": "throughput",
-        "kind": "unconfigured",
-        "meaning": "병렬·백그라운드 실행 구성이 없다. 느리다는 뜻은 아니다",
-        "howToConfirm": "세션 집계로 작업 시간 분포를 확인한 뒤 필요할 때만 병렬 구성을 검토"
-      }
-    ]
+    "emptyAreas": []
   },
   "changeTradeoffs": null,
   "limitations": [

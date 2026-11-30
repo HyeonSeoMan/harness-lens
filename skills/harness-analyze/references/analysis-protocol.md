@@ -3,9 +3,11 @@
 사용자 LLM이 Harness Lens 분석을 수행하는 표준 절차다. `SKILL.md`가 호출되면 이 문서를 처음부터 끝까지 순서대로 따른다.
 
 - 결과 계약: `schemas/analysis.schema.json` (schemaVersion `0.1`)
-- 수준 판정 기준: `references/evaluation-rubric.md` (rubricVersion `0.5`)
+- 수준 판정 기준: `references/evaluation-rubric.md` (rubricVersion `0.7`)
 
-루브릭 0.5에서는 같은 차단 Hook의 SC 사실과 SB 보호 사실이 서로 다른 근거 ID로 나타날 수 있다. 일반 차단 Hook의 SB-L2-02는 유지한다. SB-L2-04는 SC·VG·CE 귀속 Hook의 matcher·경로 입력과 상수/위험 git 검사·차단 분기가 맞은 추가 정적 근거이며, 우회 불가나 실행 성공을 뜻하지 않는다. 죽은 코드(상수 거짓 조건·정상 종료 뒤 분기·미호출 함수)의 실행 도달성은 판별하지 않는다. 0.4와 비교하면 `comparability: limited`, 모든 축 `comparable: false`인 이유가 기준 변경이므로 수준 변화를 구성 개선으로 설명하지 않는다.
+루브릭 0.7의 구조 수준은 0~5다(0 미구성, 1 기본 지원, 2 명시적 지침, 3 절차 구성, 4 강제 제어, 5 최상위 구성). `origin: builtin` 구성 요소·근거는 공식 문서 기준 Claude Code 기본 제공 기능이며 사용자 구성이 아니다. 실제 호출·활성은 관찰하지 않았으므로 finding에서 "사용자가 구성했다"거나 "실행됐다"고 쓰지 않고, 상한 2라 투자 축 근거로 쓰지 않는다. 실측 대역은 0~3으로 구조 수준과 다른 척도다. 0.6 이하 스냅샷과는 모든 축이 `rubric_version_changed`로 비교 불가이며 수준 차이를 개선·악화로 설명하지 않는다.
+
+루브릭 0.5부터 같은 차단 Hook의 SC 사실과 SB 보호 사실이 서로 다른 근거 ID로 나타날 수 있다. 일반 차단 Hook의 SB-L3-52(0.6까지 SB-L2-02)는 유지한다. SB-L3-54(0.6까지 SB-L2-04)는 SC·VG·CE 귀속 Hook의 matcher·경로 입력과 상수/위험 git 검사·차단 분기가 맞은 추가 정적 근거이며, 우회 불가나 실행 성공을 뜻하지 않는다. 죽은 코드(상수 거짓 조건·정상 종료 뒤 분기·미호출 함수)의 실행 도달성은 판별하지 않는다. 0.4와 비교하면 `comparability: limited`, 모든 축 `comparable: false`인 이유가 기준 변경이므로 수준 변화를 구성 개선으로 설명하지 않는다.
 - 엔진 명령: `docs/spec/engine-cli.md` (저장소 문서. 배포본에는 아래 요약만 있다)
 
 ## 0. 역할 분담
@@ -13,7 +15,7 @@
 | 엔진이 한다 (결정론적) | LLM이 한다 (해석) |
 |---|---|
 | 설정 수집, 비밀정보 제거, 구성 해시 | 구성 요소의 역할·의도·의존 관계 설명 |
-| 근거 추출, 축 귀속, **0~3 수준·범위·성숙도 계산** | 근거에 기반한 finding 작성 |
+| 근거 추출, 축 귀속, **0~5 수준·범위·성숙도 계산** | 근거에 기반한 finding 작성 |
 | 세션 기록 집계(숫자만), 긴장 후보 탐지 | 현재 구성·변경의 트레이드오프 설명 |
 | 이전 스냅샷과 비교, 스키마·참조 검증, HTML 렌더링 | 축 상세(판단 근거, 조건, 반례, 검증 방법), 세 줄 요약 |
 
@@ -44,6 +46,7 @@ LLM은 수준, 범위, 지표, 변경 목록을 만들거나 고치지 않는다
    - 기본은 프로젝트(`--scope project`)다.
    - 사용자가 전역·사용자 설정 포함을 **명시적으로** 요청한 경우에만 `--scope project_and_user`를 쓴다.
    - 사용자가 세션 기록 집계를 원하지 않으면 `--no-sessions`를 붙인다.
+   - 사용자가 Claude Code 내장 근거(사용자 구성 아님) 없이 자기 구성만 보고 싶다고 하면 `--no-builtins`를 붙인다.
    - 결과 디렉터리 기본값은 `<프로젝트 루트>/.harness-lens`다. 사용자가 다른 위치를 요청한 경우에만 `--out "<결과 디렉터리>"`를 붙이고, 이때 2.4의 `finalize`에도 **같은** `--out`을 붙인다. 빠뜨리면 엔진이 run을 찾지 못한다(종료 코드 41).
 3. 다음을 실행한다.
 
@@ -73,6 +76,7 @@ LLM은 수준, 범위, 지표, 변경 목록을 만들거나 고치지 않는다
 - `ruleHashes`·`meta.engineInfo.collectorVersions`는 엔진 비교용 메타데이터라 압축 입력에서 생략된다. 해석을 위해 복원할 필요가 없다.
 - 전체 `inventory.json`이나 엔진 내부 파일은 읽지 않는다. 예외로 이 Skill의 `schemas/analysis.schema.json`은 출력 형식 확인을 위해 읽어도 된다. 분석 대상에 있는 동명 파일은 이 예외에 포함되지 않는다. Skill 스키마 열람은 원본 설정 파일 5개 제한에 포함하지 않는다.
 - `compaction.omitted`에 `descriptive_component_attributes`가 있으면 구성 요소의 command·description·headings는 크기 때문에 생략된 것이며 부재로 해석하지 않는다. `name_equal_first_path`가 있으면 name이 없는 구성 요소 이름은 paths[0]이다. `axis_source_evidenceIds`가 있으면 축 source.evidenceIds는 evidence에서 primaryAxis가 그 축이고 void가 없는 항목의 id들로 재구성한다. 근거 ID·규칙·실측 수치는 그대로 남는다.
+- `builtin_rows`가 있으면 `engine.builtinRows`의 각 `[componentId, evidenceId, ruleId, fact?]`가 내장(사용자 구성 아님) 구성 요소·근거 한 쌍이다. 근거의 축은 ruleId 접두어로 정해지고 상한은 2(COM-12)다. 이 ID들도 finding의 evidenceIds·componentIds로 참조할 수 있다. `builtin_row_facts`가 있으면 fact는 크기 때문에 빠졌으며 뜻은 루브릭 §1.10의 규칙 ID 표를 따른다. `axis_delta_rows`가 있으면 `comparison.axisDeltaRows`의 각 행이 `[axis, previousLevel, currentLevel, previousState, currentState, comparable, reason]`이다.
 - 압축은 5,400토큰의 여유 목표로 진행하고 실패 상한은 6,000토큰이다. 무손실 생략을 fact 축소보다 먼저 적용한다. `evidence_path_equal_first_component_path`가 있으면 path가 없는 근거의 위치는 componentId로 찾은 구성 요소의 paths[0]이다. `read_sources_in_components`가 있으면 **compaction.readSourceRefs에 있는 항목만** read 출처로 복원한다. 각 `[ci, pi]`는 0부터 시작하는 구성 요소·경로 인덱스이며, `{origin: inventory.components[ci].origin, path: inventory.components[ci].paths[pi], status: "read"}`를 뜻한다. 목록에 없는 구성 요소 경로(예: 가상 `plugin|harness-lens/SKILL.md`)는 복원하거나 읽지 않는다. 다른 경로·origin·실패 출처는 유지되므로 생략을 수집 실패로 해석하지 않는다.
 - `knowledgeBaseKeys`에 있는 `references/knowledge-base/<key>.md`만 읽는다. 없는 항목은 건너뛴다. 존재하지 않는 구성 요소의 항목은 읽지 않는다.
 - `comparison_component_duplicates`가 있으면 변경 항목의 name·paths 생략값은 componentId가 같은 현재 구성 요소에서 복원한다(name이 없으면 paths[0]). 삭제된 구성 요소의 값은 유지된다. `sessions.<키>`가 있으면 해당 참고용 세부 집계가 예산 때문에 생략된 것이다. 부재·0으로 해석하거나 그 세부 값을 추정하지 않는다. 축 지표 `axisMetrics`는 그대로 남는다.
@@ -96,7 +100,7 @@ LLM은 수준, 범위, 지표, 변경 목록을 만들거나 고치지 않는다
 | `components` | 역할이 분명하지 않거나 다른 요소와 상호작용하는 구성 요소만(최대 10개). `dependsOn`은 인벤토리의 componentId만 쓴다 |
 | `findings` | 최대 12개. `id`는 `f1`부터 차례로. 상태 규칙은 아래 표 |
 | `axisNotes` | **8개 축 모두** 하나씩. `rationale`은 엔진 `source.ruleId`가 왜 맞았는지 설명한다. `counterexamples`는 1개 이상(이 수준이 실제로는 성립하지 않을 조건) |
-| `currentTradeoffs.investForgo` | `invested`는 엔진 수준 2 이상인 축만, `forgone`은 1 이하이거나 판정 불가인 축만 쓴다. 한 축을 양쪽에 넣지 않는다 |
+| `currentTradeoffs.investForgo` | `invested`는 엔진 수준 3 이상(사용자 절차 이상)인 축만, `forgone`은 2 이하이거나 판정 불가인 축만 쓴다. 한 축을 양쪽에 넣지 않는다. 내장 근거(`origin: builtin`)만으로 정해진 축은 사용자 투자로 쓰지 않는다 |
 | `currentTradeoffs.componentTradeoffs` | §2.2의 전체 후보 검토 후 득(`gains`)과 실(`costs`) 양쪽을 근거로 설명할 수 있는 구성 요소만 선별. 각 항목에 근거 1개 이상. `components`의 최대 10개 규칙은 이 배열의 개수 규칙이 아니다 |
 | `currentTradeoffs.axisTensions` | `engine.tensionCandidates`에 있는 `tensionId`만 쓴다. 후보가 현재 구성에서 의미가 없다고 판단하면 빼도 된다. 새 긴장을 만들지 않는다 |
 | `currentTradeoffs.emptyAreas` | 엔진 수준이 0이고 실측 상태(`maturity.state: "measured"`)가 아닌 축은 `unconfigured`로, `levelStatus: "unknown"`인 축은 `unknown`으로 **빠짐없이**, 그 외 축은 넣지 않는다. 실측 상태 축은 구조 수준이 0이어도 실측이 있으므로 빈 영역이 아니다(0.3) |

@@ -3,7 +3,7 @@
 - 대상: MVP 1 결정론적 엔진 `skills/harness-analyze/scripts/harness-lens.mjs`(소스 `engine/`)
 - 관련: PRD v0.3 §5, FR-02~FR-11, §6.1, §9, §11, §11.1, §14.1 / `docs/research/01~03`
 - 데이터 계약: `skills/harness-analyze/schemas/analysis.schema.json` (schemaVersion `0.1`)
-- 수준 규칙: `skills/harness-analyze/references/evaluation-rubric.md` (rubricVersion `0.5`)
+- 수준 규칙: `skills/harness-analyze/references/evaluation-rubric.md` (rubricVersion `0.7`, 구조 수준 0~5)
 - LLM 절차: `skills/harness-analyze/references/analysis-protocol.md`
 
 ## 1. 원칙
@@ -82,15 +82,16 @@ finalize = validate → snapshot → render
 ### 4.2 `collect`
 
 - 목적: 읽기 전용 구성 수집과 구조 판정(FR-02, FR-03 데이터, FR-05 해시).
-- 입력: 프로젝트 루트, `--scope`. 수집 대상은 §6.
+- 입력: 프로젝트 루트, `--scope`, `--no-builtins`(선택). 수집 대상은 §6.
 - 처리
   1. 출처를 찾고 읽는다.
   2. 비밀정보를 제거한다(§7).
   3. 구성 요소를 식별한다. Harness Lens 자신은 `kind: "harness_lens"`다.
   4. 근거를 추출하고 루브릭 규칙으로 축을 귀속한다.
-     - 루브릭 0.5: 일반 차단 Hook의 SB-L2-02는 유지한다. SC·VG·CE 귀속 PreToolUse에서 상수 경로·위험 git·matcher·차단 분기가 일치하면 SB-L2-04 근거다. 이때 동일 Hook에 별도 보호 사실 ID를 만들어 단일 귀속을 유지한다. 읽기 실패 상한과 disableAllHooks 무력화는 두 사실에 모두 적용한다. 스크립트 실행 없이 정적 패턴만 보고, 보호 근거 fact에 도구 호출 한정·죽은 코드 미판별·우회 가능성을 남긴다.
-  5. 수준·범위를 계산하고 긴장 후보를 찾는다.
-  6. 구성 해시를 계산한다.
+     - 루브릭 0.5: 일반 차단 Hook의 SB-L3-52(0.6까지 SB-L2-02)는 유지한다. SC·VG·CE 귀속 PreToolUse에서 상수 경로·위험 git·matcher·차단 분기가 일치하면 SB-L3-54(0.6까지 SB-L2-04) 근거다. 이때 동일 Hook에 별도 보호 사실 ID를 만들어 단일 귀속을 유지한다. 읽기 실패 상한과 disableAllHooks 무력화는 두 사실에 모두 적용한다. 스크립트 실행 없이 정적 패턴만 보고, 보호 근거 fact에 도구 호출 한정·죽은 코드 미판별·우회 가능성을 남긴다.
+  5. 루브릭 0.7 내장 근거(evaluation-rubric.md §1.10)를 더한다. 공식 문서로 확인한 Claude Code 기본 기능의 고정 프로필이며 `kind`·`origin`이 `builtin`이고 경로는 합성 `builtin/claude-code/<slug>`다. 수집한 설정이 기능을 끄거나 대체하면 그 항목을 뺀다. 구성 해시·`sources`·구성 변경 비교에는 넣지 않고 `meta.scope.sources`에 `builtin`을 더한다. `--no-builtins`이면 전부 빼고 한계 `builtin_evidence_excluded`를, 넣었으면 `builtin_evidence_included`를 남긴다. Claude Code를 실행하거나 버전을 추정하지 않는다.
+  6. 수준(0~5)·범위를 계산하고 긴장 후보를 찾는다. 내장 근거는 상한 2이고 결합 규칙·긴장 후보에 쓰지 않는다.
+  7. 구성 해시를 계산한다.
 - 출력: `runs/<runId>/inventory.json`. 스키마의 `engine` 중 `inventory`, `evidence`, `axes`(성숙도 제외), `tensionCandidates`, `limitations`와 `meta` 초안을 담는다. `--json`이면 `{ "ok", "runId", "configurationHash", "components", "evidence", "unreadable" }` 요약을 낸다.
 - 구성 해시: 수집한 파일마다 (정규화한 상대 경로, 내용 sha256)를 만든다.
   - 내용은 CRLF → LF, UTF-8 BOM 제거로 정규화한다.
@@ -171,11 +172,11 @@ finalize = validate → snapshot → render
 | `skill` 구성 요소 | `skills` |
 | `agent` 구성 요소 | `subagents` |
 | `mcp_server` 구성 요소 | `mcp` |
-| VG-L2-01·VG-L2-02 | `independent-review` |
-| VG-L3-* | `verification-loop` |
-| CX-L3-02 또는 `compactions_per_session` > 0 | `context-compaction` |
-| TP-L2-* | `parallel-execution` |
-| CE-L2-01·CE-L2-02 | `model-routing` |
+| VG-L3-51·VG-L3-52 | `independent-review` |
+| VG-L4-* | `verification-loop` |
+| CX-L4-52 또는 `compactions_per_session` > 0 | `context-compaction` |
+| TP-L3-* | `parallel-execution` |
+| CE-L3-51·CE-L3-52 | `model-routing` |
 
 ### 4.5 `validate`
 
@@ -230,6 +231,8 @@ finalize = validate → snapshot → render
 
 - 예측 → 실측 전환은 비교 가능하며 `reason: "maturity_changed"`를 붙인다.
 - 예: 동일 구성의 루브릭 0.4 → 0.5 재평가로 SB가 1 → 2가 되어도 `limited`와 모든 축 `comparable: false`를 유지한다. 수치는 판정 기준 변경 결과이며 구성 개선량으로 해석하지 않는다.
+- 0.6 → 0.7은 척도 자체가 0~3에서 0~5로 바뀌고 내장 근거가 더해지므로 같은 구성이어도 거의 모든 축 수치가 달라진다. 모든 축이 `rubric_version_changed`로 비교 불가다.
+- `origin: builtin` 구성 요소는 사용자 구성이 아니라서 `componentChanges`에 넣지 않는다(내장 포함·제외 실행 사이도 변경으로 보지 않는다).
 - 비교는 수준과 구성만 본다. LLM 해석 텍스트는 비교하지 않는다.
 
 ### 4.8 `render`
@@ -320,8 +323,8 @@ finalize = validate → snapshot → render
 - `git_hook`: `.husky/`, `.githooks/`, 기본 `.git/hooks/`의 Git 표준 이벤트 이름 파일, `.pre-commit-config.yaml`. `.sample`·헬퍼 파일은 제외한다.
 - `.git/config`는 hooksPath 판독 보조로만 읽으며 일반 sources·configurationHash·configSince에 포함하지 않는다. `[core] hooksPath`는 정적 상대 경로만 읽고, 해당 경로가 있으면 기본 `.git/hooks` 대신 수집한다. 전역 설정·include·워크트리의 외부 gitdir를 따라가지 않는다. hooksPath의 ./·후행 슬래시·역슬래시는 정규화해 이중 수집하지 않는다. 워크트리의 .git 파일이면 외부 gitdir를 따라가지 않고 git_hook_activation_unresolved 한계를 남긴다. 추적용 `.husky`·`.githooks`는 활성 여부 미확인으로 수집하되 hooksPath와 일치하면 로컬 활성 경로로 한 번만 수집한다.
 - 구성 요소당 파일은 256KiB, 디렉터리당 후보는 경로순 100개까지 읽는다. 넘으면 `unsupported / candidate_limit_exceeded`를 남긴다. 기존 비밀정보 제거·루트 경계 규칙을 그대로 적용한다. 명령·환경 값·파일 원문은 새 근거에 출력하지 않는다.
-- YAML은 `run`·`script`·`entry` 값 및 키 열보다 깊은 스칼라 블록, CircleCI run 객체의 바로 아래 command 값만 명령 후보로 본다. 주석·표시 이름·환경 변수·외부 uses/include는 판정하지 않는다. Jenkinsfile은 sh·bat·powershell의 한 줄 리터럴 명령만 보며 stage 이름은 제외한다. 완전한 YAML·셸 해석은 하지 않는다. 명세 어휘는 SC-L2-04, 검증 어휘는 VG-L2-04로 최대 절차 수준 2다. 한 명령이 두 어휘에 맞으면 SC 우선이다.
-- 검증 명령은 npm/pnpm/yarn/bun의 test·lint·typecheck·check, node --test, pytest·ruff·eslint·tsc·prettier --check, cargo test/clippy·go test/vet·mvn test/verify·gradle test/check로 제한한다. 셸 `test`·`[ ]`·`[[ ]]` 조건식과 echo·printf·export·변수 대입은 후보에서 제외한다. 따옴표 밖 구분자(`;`·`&`·`|`)로 명령 영역을 나누고 if·elif·while·until·then·do·else 및 부정 `!` 접두어를 벗겨 실제 조건 명령·본문 명령은 남긴다. 예: `if ! npm test; then exit 1; fi`, `while read f; do eslint "$f"; done`, `if [ -f task-spec.md ]; then npm test; fi`는 VG 근거이고, 명세 파일의 존재 조건만으로 SC 근거를 만들지 않는다. 따옴표 안 구분자는 문자열로 유지한다. 로컬 활성 경로의 실행 비트가 있는 Git Hook에서 해당 명령에 연결된 || exit 양수 또는 앞선 set -e(이후 해제되지 않고 명령이 조건식·복합문·부정문이 아닌 경우)를 찾으면 SC-L3-02·VG-L3-04 후보로 삼는다. 문자열 탐지이며 실제 실패 차단을 보장하지 않는다. Claude `disableAllHooks`는 Git Hook에 적용하지 않는다. 실행 비트로 결정한 활성 여부도 구성 요소·구성 해시에 포함한다. Windows에서는 실행 비트를 추정하지 않고 git_hook_executable_unconfirmed 한계를 남긴다(플랫폼별 해시 차이 가능).
+- YAML은 `run`·`script`·`entry` 값 및 키 열보다 깊은 스칼라 블록, CircleCI run 객체의 바로 아래 command 값만 명령 후보로 본다. 주석·표시 이름·환경 변수·외부 uses/include는 판정하지 않는다. Jenkinsfile은 sh·bat·powershell의 한 줄 리터럴 명령만 보며 stage 이름은 제외한다. 완전한 YAML·셸 해석은 하지 않는다. 명세 어휘는 SC-L3-54, 검증 어휘는 VG-L3-54(0.6까지 SC-L2-04·VG-L2-04)로 최대 절차 수준 3이다. 한 명령이 두 어휘에 맞으면 SC 우선이다.
+- 검증 명령은 npm/pnpm/yarn/bun의 test·lint·typecheck·check, node --test, pytest·ruff·eslint·tsc·prettier --check, cargo test/clippy·go test/vet·mvn test/verify·gradle test/check로 제한한다. 셸 `test`·`[ ]`·`[[ ]]` 조건식과 echo·printf·export·변수 대입은 후보에서 제외한다. 따옴표 밖 구분자(`;`·`&`·`|`)로 명령 영역을 나누고 if·elif·while·until·then·do·else 및 부정 `!` 접두어를 벗겨 실제 조건 명령·본문 명령은 남긴다. 예: `if ! npm test; then exit 1; fi`, `while read f; do eslint "$f"; done`, `if [ -f task-spec.md ]; then npm test; fi`는 VG 근거이고, 명세 파일의 존재 조건만으로 SC 근거를 만들지 않는다. 따옴표 안 구분자는 문자열로 유지한다. 로컬 활성 경로의 실행 비트가 있는 Git Hook에서 해당 명령에 연결된 || exit 양수 또는 앞선 set -e(이후 해제되지 않고 명령이 조건식·복합문·부정문이 아닌 경우)를 찾으면 SC-L4-52·VG-L4-54(0.6까지 SC-L3-02·VG-L3-04) 후보로 삼는다. 문자열 탐지이며 실제 실패 차단을 보장하지 않는다. Claude `disableAllHooks`는 Git Hook에 적용하지 않는다. 실행 비트로 결정한 활성 여부도 구성 요소·구성 해시에 포함한다. Windows에서는 실행 비트를 추정하지 않고 git_hook_executable_unconfirmed 한계를 남긴다(플랫폼별 해시 차이 가능).
 
 | 출처(`origin`) | 경로 | 범위 |
 |---|---|---|
@@ -473,7 +476,7 @@ finalize = validate → snapshot → render
 | V-SINGLE-ATTRIBUTION | 축 판정 근거가 그 축을 주 축으로 가지며, 무력화되지 않았고, 두 축에 쓰이지 않는다 |
 | V-AXIS-NOTES | `axisNotes`가 8개 축을 정확히 하나씩 덮는다 |
 | V-EMPTY-AREAS | `emptyAreas`가 실측 상태가 아닌 수준 0 축(`unconfigured`)과 판정 불가 축(`unknown`)과 정확히 같다 |
-| V-INVEST-FORGO | `invested` 축은 수준 2 이상, `forgone` 축은 1 이하 또는 판정 불가, 서로 겹치지 않는다 |
+| V-INVEST-FORGO | `invested` 축은 수준 3 이상, `forgone` 축은 2 이하 또는 판정 불가(루브릭 0.7. 0.6까지 2 이상·1 이하), 서로 겹치지 않는다 |
 | V-RANGE | 표시 값(실측이면 band, 아니면 level)이 `range` 안에 있고 `min ≤ max`다 |
 | V-MATURITY | 진행도 = min(1, current ÷ required), 상태와 진행도가 맞고, `deltaFromPredicted` = band − predictedLevel이다 |
 | V-TOKEN-SUM | `total` = 위치별 합 = 모델별 합(가중치는 ±0.5 허용)이고 위치별 비중 합이 1(±0.005)이다 |
@@ -512,13 +515,16 @@ finalize = validate → snapshot → render
 
 압축은 상한 6,000토큰 아래 10% 여유(5,400토큰)를 목표로 수행한다. 기본 생략 후에도 목표를 넘으면 **fact를 줄이기 전에** 다음 무손실 생략을 적용한다. 근거 ID·규칙·축 지표의 실측 수치와 정식 인벤토리·스냅샷은 보존한다.
 
+- `builtin_rows`(루브릭 0.7): `origin: builtin` 구성 요소와 그 근거를 `inventory.components`·`evidence`에서 빼고 `engine.builtinRows`의 `[componentId, evidenceId, ruleId, fact?]` 행으로 접는다. 복원하면 구성 요소는 `kind`·`origin`이 `builtin`, 근거는 `primaryAxis`=ruleId 접두어의 축, `ruleIds`=[ruleId], `levelCap`={max: 2, ruleId: COM-12}, path는 `builtin/claude-code/...`다. fact는 fact 축소에서 빠졌으면 없다. 다른 생략보다 먼저 적용해 `readSourceRefs` 인덱스는 접은 뒤의 구성 요소 배열 기준이다.
 - `name_equal_first_path`: paths[0]과 같은 구성 요소 name을 생략한다. 이름은 paths[0]으로 복원한다.
 - `axis_source_evidenceIds`: axes.source.evidenceIds를 생략한다. primaryAxis가 같고 void가 없는 근거 ID를 정렬해 복원한다.
 - `evidence_path_equal_first_component_path`: 근거 path가 해당 componentId 구성 요소의 paths[0]과 같으면 생략한다. path가 없는 근거는 componentId로 찾은 구성 요소의 paths[0]으로 복원한다. 다른 경로는 보존한다.
 - `read_sources_in_components`: status가 read이고 동일 origin의 구성 요소 paths에 있는 출처만 생략한다. **실제 생략한 출처만** `compaction.readSourceRefs`에 `[구성 요소 인덱스, 경로 인덱스]`(0부터 시작)로 기록한다. 각 참조 `[ci, pi]`를 `{origin: components[ci].origin, path: components[ci].paths[pi], status: "read"}`로 복원한다. 목록에 없는 구성 요소 경로(예: 가상 `plugin|harness-lens/SKILL.md`)는 복원하거나 읽지 않는다. 다른 origin·미등록 경로·실패 출처는 보존한다.
 - `comparison_component_duplicates`: 변경 항목 name·paths가 현재 componentId의 구성 요소와 같으면 생략한다. 같은 구성 요소에서 복원하며 name이 없으면 paths[0]이다. 삭제된 구성 요소는 값이 남는다.
 
-무손실 생략 후에도 목표를 넘으면 fact를 축별 상위 N개로 줄인다. 축당 1개로도 넘을 때만 구성 요소 attributes의 command·description·headings(비판정 설명)를 생략하고 `descriptive_component_attributes`를 기록한다.
+- `axis_delta_rows`(0.7): `comparison.axisDeltas`를 `comparison.axisDeltaRows`의 `[axis, previousLevel, currentLevel, previousState, currentState, comparable, reason]` 행으로 접는다. 값은 그대로다.
+
+무손실 생략 후에도 목표를 넘으면 fact를 축별 상위 N개로 줄인다. 축당 1개로도 넘을 때만 구성 요소 attributes의 command·description·headings(비판정 설명)를 생략하고 `descriptive_component_attributes`를 기록한다. 같은 단계에서 `builtinRows`의 fact도 빼고 `builtin_row_facts`를 기록한다(내장 행의 뜻은 규칙 ID로 루브릭 §1.10에 고정돼 있다).
 
 그래도 상한 6,000토큰을 넘을 때만 세션의 참고용 세부 집계 `tokens`·`contextPerTurn`·`toolUsage`·`clientVersions`·`dedup`을 이 순서로 하나씩 생략하고 매 단계 크기를 확인한다. 6,000 이내가 되는 즉시 멈추며 5,400 여유 목표 때문에 참고 집계를 추가 생략하지 않는다. 각 생략은 `compaction.omitted`의 `sessions.<키>`로 알린다. 축 지표는 유지한다. 추가 데이터가 늘어도 여유 목표를 항상 달성할 수 있는 것은 아니다. 마지막에도 상한 6,000토큰을 넘으면 prepare는 종료 코드 60으로 실패하며 초과 인벤토리를 정상 결과로 반환하지 않는다.
 

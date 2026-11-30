@@ -1,4 +1,4 @@
-// SB-L2-04의 정적 보호 대상 확인. 실행하지 않는다.
+// SB-L3-54의 정적 보호 대상 확인. 실행하지 않는다.
 import { compareCodeUnits } from './util.mjs';
 import { hasBlockMarker } from './lexicon.mjs';
 

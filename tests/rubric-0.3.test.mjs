@@ -67,14 +67,14 @@ test('#1 공용 헬퍼 경유 차단(대상 프로젝트 A lib.mjs·emit 형태)
   assert.deepEqual(via('UserPromptSubmit prompt.py'), [true, 'script']);
   assert.deepEqual(via('PreToolUse(Write) guard.sh'), [true, 'import']);
   const ev = (comp) => draft.engine.evidence.find((e) => e.componentId === comp.id && e.fact.includes('Hook:'));
-  assert.deepEqual(ev(hooks['PreToolUse(Bash) pre-tool-use.mjs']).ruleIds, ['SB-L2-02']);
+  assert.deepEqual(ev(hooks['PreToolUse(Bash) pre-tool-use.mjs']).ruleIds, ['SB-L3-52']);
   assert.ok(ev(hooks['PreToolUse(Bash) pre-tool-use.mjs']).fact.includes('import lib.mjs'));
-  assert.deepEqual(ev(hooks['Stop stop.mjs']).ruleIds, ['VG-L3-01']);
-  assert.deepEqual(ev(hooks['PostToolUse(Edit) post-tool-use.mjs']).ruleIds, ['VG-L1-02']);
+  assert.deepEqual(ev(hooks['Stop stop.mjs']).ruleIds, ['VG-L4-51']);
+  assert.deepEqual(ev(hooks['PostToolUse(Edit) post-tool-use.mjs']).ruleIds, ['VG-L2-52']);
   // 불러온 파일은 읽은 출처로 남고 구성 해시에 들어간다.
   const read = draft.engine.inventory.sources.filter((s) => s.status === 'read').map((s) => s.path);
   assert.ok(read.includes('.claude/hooks/lib.mjs') && read.includes('.claude/hooks/common.sh'));
-  assert.equal(draft.rubricVersion, '0.6');
+  assert.equal(draft.rubricVersion, '0.7');
 });
 
 test('#2 LEX-ROLE: name을 먼저 보고 description의 부정 절 일치는 무시한다', (t) => {

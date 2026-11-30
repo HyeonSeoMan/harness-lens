@@ -130,17 +130,17 @@ export function runSemanticChecks(doc) {
     record('V-EMPTY-AREAS', problems);
   }
 
-  // V-INVEST-FORGO: 투자 축은 구조 수준 2 이상, 포기 축은 1 이하 또는 판정 불가.
+  // V-INVEST-FORGO(0.7): 투자 축은 사용자 절차 이상인 구조 수준 3 이상, 포기 축은 2 이하(내장만 포함) 또는 판정 불가.
   {
     const { invested, forgone } = llm.currentTradeoffs.investForgo;
     const problems = [];
     for (const axis of invested) {
       const a = axisById.get(axis);
-      if (!(a.level !== null && a.level >= 2)) problems.push(`투자 축 ${axis}의 수준이 2 미만`);
+      if (!(a.level !== null && a.level >= 3)) problems.push(`투자 축 ${axis}의 수준이 3 미만`);
     }
     for (const axis of forgone) {
       const a = axisById.get(axis);
-      if (a.level !== null && a.level >= 2) problems.push(`포기 축 ${axis}의 수준이 2 이상`);
+      if (a.level !== null && a.level >= 3) problems.push(`포기 축 ${axis}의 수준이 3 이상`);
       if (invested.includes(axis)) problems.push(`${axis}가 투자와 포기에 모두 있음`);
     }
     record('V-INVEST-FORGO', problems);

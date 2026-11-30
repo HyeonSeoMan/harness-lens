@@ -14,11 +14,14 @@ export function reportClient() {
     spec_clarity: '명세 명확성', verification_gate_strength: '검증 게이트 강도', execution_stability: '실행 안정성',
     throughput: '처리 속도', cost_efficiency: '비용 효율', context_efficiency: '컨텍스트 효율', autonomy: '자율성', safety_boundary: '안전 경계',
   };
-  var LEVEL = ['0 미구성', '1 일부 구성', '2 명시적 구성', '3 강제 검증'];
+  // 루브릭 0.7 구조 수준 0~5. 실측 대역(0~3)은 다른 척도라 이 이름을 쓰지 않는다.
+  var LEVEL = ['0 미구성', '1 기본 지원', '2 명시적 지침', '3 절차 구성', '4 강제 제어', '5 최상위 구성'];
+  var LMAX = 5;
   var KIND = {
     instructions: '지침', settings: '설정', hook: 'Hook', skill: 'Skill', agent: 'Subagent', mcp_server: 'MCP 서버', plugin: '플러그인', harness_lens: 'Harness Lens',
+    ci: 'CI', git_hook: 'Git Hook', builtin: 'Claude Code 내장',
   };
-  var ORIGIN = { project_shared: '프로젝트(공유)', project_local: '프로젝트(로컬)', user: '사용자', managed: '관리형', plugin: '플러그인' };
+  var ORIGIN = { project_shared: '프로젝트(공유)', project_local: '프로젝트(로컬)', user: '사용자', managed: '관리형', plugin: '플러그인', builtin: '내장(사용자 구성 아님)' };
   var CHANGE = { added: '추가', removed: '삭제', modified: '수정', unknown: '미확인' };
   var CHANGE_MARK = { added: '+', removed: '−', modified: '~', unknown: '?' };
   var CONF = { low: '신뢰 낮음', medium: '신뢰 중간', high: '신뢰 높음' };
@@ -43,7 +46,7 @@ export function reportClient() {
     user_scope_not_collected: '수집하지 않은 사용자 설정 파일이 있어 실제 수준이 더 높을 수 있음',
     managed_settings_not_collected: '수집하지 않은 관리형 설정 파일이 있어 실제 수준이 더 높을 수 있음',
     source_unreadable: '읽지 못한 출처가 있어 수준이 달라질 수 있음', source_out_of_scope: '수집 범위 밖 출처가 있어 수준이 달라질 수 있음',
-    level3_reserved: '처리 속도는 수준 3을 예약해 두어 최대 2',
+    level3_reserved: '처리 속도는 수준 3을 예약해 두어 최대 2(루브릭 0.6 이하)',
     measured_band: '실측 대역 기준', sample_below_2x_requirement: '표본이 요구량의 2배 미만이라 실측 대역 ±1',
     outside_root_or_symlink_escape: '프로젝트 밖 경로이거나 심볼릭 링크가 밖을 가리킴', import_outside_root: '프로젝트 밖 파일을 불러옴',
     invalid_json: 'JSON 형식 오류', read_error: '읽기 오류', sensitive_filename: '비밀정보가 들 수 있는 파일 이름',
@@ -132,12 +135,21 @@ export function reportClient() {
   }
   // 열림·닫힘은 details가 스스로 보이므로 요약 줄에는 바뀌지 않는 항목 수만 적는다.
   function fold(title, count, unit) { return el('summary', null, title + ' (' + count + unit + ')'); }
+  var compById = {};
+  eng.inventory.components.forEach(function (c) { compById[c.id] = c; });
+  function isBuiltin(e) { var c = compById[e.componentId]; return !!c && c.origin === 'builtin'; }
+  // 수준을 정한 규칙의 근거가 모두 내장이면 그 축은 사용자 구성 없이 내장 기능만으로 정해졌다.
+  function builtinOnly(a) {
+    if (!a.source.ruleId || a.level === null || a.level === 0) return false;
+    var decisive = a.source.evidenceIds.map(function (id) { return evidence[id]; }).filter(function (e) { return e && e.ruleIds.indexOf(a.source.ruleId) >= 0; });
+    return decisive.length > 0 && decisive.every(isBuiltin);
+  }
   function evList(ids) {
     if (!ids || !ids.length) return el('p', { class: 'muted' }, '근거 없음');
     return el('ul', { class: 'tight' }, ids.map(function (id) {
       var e = evidence[id];
       if (!e) return el('li', null, [code(id), ' (알 수 없는 근거)']);
-      return el('li', null, [e.fact, ' ', el('span', { class: 'muted' }, '— ' + e.path + (e.line ? ':' + e.line : '') + (e.keyPath ? ' ' + e.keyPath : '')), e.void ? el('span', { class: 'tag' }, '무력화 ' + e.void.ruleId) : null]);
+      return el('li', null, [isBuiltin(e) ? el('span', { class: 'tag builtin' }, '내장(사용자 구성 아님)') : null, e.fact, ' ', el('span', { class: 'muted' }, '— ' + e.path + (e.line ? ':' + e.line : '') + (e.keyPath ? ' ' + e.keyPath : '')), e.void ? el('span', { class: 'tag' }, '무력화 ' + e.void.ruleId) : null]);
     }));
   }
   function section(title, id) {
@@ -192,26 +204,27 @@ export function reportClient() {
 
   // ---------- 레이더 ----------
   var radarSec = section('구조 프로필', 'profile');
+  // 좌우 축 이름(예: '자율성 (내장만)')이 잘리지 않게 viewBox를 좌우 60씩 넓힌다. 좌표계는 그대로다.
   var W = 560, C = 280, R = 170;
   var n = eng.axes.length;
   function pt(i, level) {
     var ang = (-90 + i * 360 / n) * Math.PI / 180;
-    var r = R * level / 3;
+    var r = R * level / LMAX;
     return [C + r * Math.cos(ang), C + r * Math.sin(ang)];
   }
-  var svg = s('svg', { class: 'radar main', viewBox: '0 0 ' + W + ' ' + W, role: 'img', 'aria-labelledby': 'radar-title' });
+  var svg = s('svg', { class: 'radar main', viewBox: '-60 0 ' + (W + 120) + ' ' + W, role: 'img', 'aria-labelledby': 'radar-title' });
   svg.appendChild(s('title', { id: 'radar-title' }, '8개 축 구조 프로필 레이더 차트. 정확한 값은 아래 상세 수치 표에 있습니다.'));
-  [1, 2, 3].forEach(function (lv) {
+  [1, 2, 3, 4, 5].forEach(function (lv) {
     svg.appendChild(s('polygon', { class: 'grid', points: eng.axes.map(function (_, i) { return pt(i, lv).join(','); }).join(' ') }));
     var p = pt(0, lv);
     svg.appendChild(s('text', { class: 'ringlabel', x: p[0] + 4, y: p[1] + 12 }, String(lv)));
   });
   eng.axes.forEach(function (a, i) {
-    var end = pt(i, 3);
+    var end = pt(i, LMAX);
     svg.appendChild(s('line', { class: 'spoke', x1: C, y1: C, x2: end[0], y2: end[1] }));
-    var lp = pt(i, 3.62);
+    var lp = pt(i, LMAX * 1.207);
     var anchor = Math.abs(lp[0] - C) < 10 ? 'middle' : lp[0] > C ? 'start' : 'end';
-    var label = AXIS[a.axis] + (a.levelStatus === 'unknown' ? ' (판정 불가)' : a.axis === 'throughput' ? ' (최대 2)' : '');
+    var label = AXIS[a.axis] + (a.levelStatus === 'unknown' ? ' (판정 불가)' : builtinOnly(a) ? ' (내장만)' : '');
     svg.appendChild(s('text', { x: lp[0], y: lp[1] + 4, 'text-anchor': anchor }, label));
     // 가능 범위
     var b0 = pt(i, a.range.min), b1 = pt(i, a.range.max);
@@ -243,7 +256,7 @@ export function reportClient() {
   drawProfile(function (a) { return isMeasured(a) ? a.measured.band : null; }, 'cur', function () { return true; });
   eng.axes.forEach(function (a, i) {
     if (a.level === null) {
-      var q = pt(i, 0.45);
+      var q = pt(i, 0.75);
       svg.appendChild(s('circle', { class: 'unknown', cx: q[0], cy: q[1], r: 9 }));
       svg.appendChild(s('text', { class: 'unknown-label', x: q[0], y: q[1] + 4, 'text-anchor': 'middle' }, '?'));
     } else {
@@ -294,7 +307,7 @@ export function reportClient() {
   radarSec.appendChild(el('p', { class: 'muted' }, '처리 속도·자율성의 세션 표본은 메인 스레드 도구 호출이 관측된 프로젝트·워커 세션만 셉니다. 도구 작업 없는 대화도 전체 사용량에는 포함됩니다.'));
   radarSec.appendChild(el('div', { class: 'radar-wrap' }, [
     el('div', { class: 'panel' }, svg),
-    el('div', null, [legend, el('p', { class: 'notice' }, '레이더의 면적은 종합 점수가 아닙니다. 구조 수준(0~3)은 구성이 주는 지원 수준이며 실제 성능이 아닙니다. 실측 대역(0~3)은 세션 지표를 휴리스틱 구간으로 나눈 값이라, 같은 눈금에 올렸지만 다른 척도입니다. 둘의 차이는 점수 하락·상승이 아닙니다. 축끼리 더하거나 하네스 간 순위를 매기지 마세요.'), axisList]),
+    el('div', null, [legend, el('p', { class: 'notice' }, '레이더의 면적은 종합 점수가 아닙니다. 구조 수준(0~5)은 구성이 주는 지원 수준이며 실제 성능이 아닙니다. 1~2는 Claude Code 내장 기능(사용자 구성 아님)만으로도 나올 수 있고, 3 이상은 사용자 구성이 필요합니다. 실측 대역(0~3)은 세션 지표를 휴리스틱 구간으로 나눈 값이라, 같은 원점·눈금에 수치 그대로 올렸지만 다른 척도입니다(3을 5로 늘리지 않음). 둘의 차이는 점수 하락·상승이 아닙니다. 축끼리 더하거나 하네스 간 순위를 매기지 마세요.'), axisList]),
   ]));
 
   // ---------- 세션 기록 실측 ----------
@@ -531,7 +544,7 @@ export function reportClient() {
     var fs = interp.findings.filter(function (f) { return f.axis === a.axis; });
     var list = function (title, arr) { return arr && arr.length ? el('div', null, [el('b', null, title), el('ul', { class: 'tight' }, arr.map(function (x) { return el('li', null, x); }))]) : null; };
     aSec.appendChild(el('div', { class: 'panel axis-card', id: 'axis-' + a.axis }, [
-      el('h3', null, [AXIS[a.axis], el('span', { class: 'tag' }, levelText(a)), el('span', { class: 'tag' }, stateText(a)), a.source.ruleId ? code(a.source.ruleId) : null].concat(a.source.capRuleIds.map(function (r) { return el('span', { class: 'tag' }, '상한 ' + r); }))),
+      el('h3', null, [AXIS[a.axis], el('span', { class: 'tag' }, levelText(a)), el('span', { class: 'tag' }, stateText(a)), builtinOnly(a) ? el('span', { class: 'tag builtin' }, '내장 근거로 결정(사용자 구성 아님)') : null, a.source.ruleId ? code(a.source.ruleId) : null].concat(a.source.capRuleIds.map(function (r) { return el('span', { class: 'tag' }, '상한 ' + r); }))),
       note ? el('p', null, [el('b', null, '판단 근거: '), note.rationale]) : null,
       note ? list('조건', note.conditions) : null,
       note ? list('반례 가능성', note.counterexamples) : null,
