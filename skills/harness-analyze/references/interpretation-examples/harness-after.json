@@ -238,6 +238,7 @@
       "multiChangeCaveat": false
     }
   ],
+  "knowledgeBaseRead": ["hooks", "independent-review", "mcp", "model-routing", "permissions-deny", "skills", "subagents"],
   "limitations": [
     "Hook 스크립트와 테스트는 실행하지 않았다. 대기 시간과 실패 처리는 추정이다."
   ]

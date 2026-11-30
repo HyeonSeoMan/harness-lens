@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 export const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 export const bundle = path.join(repoRoot, 'skills/harness-analyze/scripts/harness-lens.mjs');
 export const fixture = (name) => path.join(repoRoot, 'examples/fixtures', name);
-export const exampleInterpretation = (name) => path.join(repoRoot, 'examples/interpretations', `${name}.json`);
+export const exampleInterpretation = (name) => path.join(repoRoot, 'skills/harness-analyze/references/interpretation-examples', `${name}.json`);
 
 // 기본으로 빈 설정 디렉터리를 쓴다. 테스트 결과가 실행하는 컴퓨터의 ~/.claude에 좌우되지 않게 한다.
 const emptyConfigDir = mkdtempSync(path.join(tmpdir(), 'hl-config-'));

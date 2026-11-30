@@ -73,6 +73,29 @@ function responseLocation(rs, i, attr) {
   return rs.side(i) ? 'subagent' : parentLoc;
 }
 
+// 귀속되지 않은 상태를 지운다(PRD §6.1). 읽기 전 판정(scanTranscripts)을 통과했어도 세션 단위 판정에서 미귀속·무관이 되거나
+// (봇 매핑 변경 등) 이전 버전 상태에 남은 것은 파일 카운터·응답·archive·귀속 캐시에서 모두 뺀다. 반환: 지운 메인 기록 수.
+export function dropUnattributed(state, env) {
+  const attr = withSubIndex(resolveAttribution(state, env));
+  let dropped = 0;
+  for (const s of attr.sessions.values()) if (!s.location) for (const fh of s.files) {
+    if (!fh.includes('~g')) dropped++;
+    delete state.files[fh];
+  }
+  for (const [fh, s] of attr.subs) if (!s.parentLocation) delete state.files[fh];
+  const rs = state.responses;
+  for (const i of rs.slots()) {
+    const loc = responseLocation(rs, i, attr);
+    if (!loc || loc === EXCLUDED) rs.remove(i);
+  }
+  for (const d of Object.values(state.archive.days)) {
+    for (const key of Object.keys(d.tokens)) if (key.startsWith('unattributed|')) delete d.tokens[key];
+  }
+  const used = new Set(Object.values(state.files).map((f) => f.cwdHash).filter(Boolean));
+  for (const key of Object.keys(state.attribution)) if (!used.has(key)) delete state.attribution[key];
+  return dropped;
+}
+
 // 90일보다 오래된 응답은 일별 누적(archive)으로 접어 둔다. 원본 기록이 정리된 뒤에도 추이가 남는다.
 export function pruneResponses(state, env, nowMs) {
   const cutoff = nowMs - RESPONSE_RETENTION_DAYS * DAY_MS;
@@ -167,8 +190,8 @@ export function summarize(state, env, { configSinceMs, incremental, scan }) {
     clientVersions: vmin ? { min: vmin, max: vmax } : null,
     window: null,
     coverage: {
-      filesScanned: scan.present, linesRead, linesSkipped, skippedRatio,
-      sessionsAttributed: attributed.length, sessionsUnattributed: unattributed.length, sessionsExcluded: excluded.length, incremental,
+      filesScanned: latest.filter(([, f]) => f.present).length, linesRead, linesSkipped, skippedRatio,
+      sessionsAttributed: attributed.length, sessionsUnattributed: unattributed.length, sessionsExcluded: excluded.length + (scan.skipped ?? 0), incremental,
       configSince: configSinceMs === null ? null : new Date(configSinceMs).toISOString().replace(/\.\d+Z$/, 'Z'),
     },
     dedup: {
@@ -179,7 +202,8 @@ export function summarize(state, env, { configSinceMs, incremental, scan }) {
   };
   const info = { unknownModels: false, estimatedShare: 0, samples: {}, sinceSessions: 0 };
   const unavailable = (reason) => ({ sessions: { ...base, status: 'unavailable', reason }, info });
-  if (!files.length) return unavailable('no_session_logs');
+  // 귀속된 기록이 없다. 건너뛴 기록이 모두 cwd 없는 줄뿐이면 형식을 해석하지 못한 것으로 본다.
+  if (!files.length) return unavailable(!scan.skipped ? 'no_session_logs' : scan.noCwd === scan.skipped ? 'session_format_unsupported' : 'no_attributed_sessions');
   if (base.dedup.uniqueResponses === 0) return unavailable(sum('assistantLines') > 0 || linesRead > 0 ? 'session_format_unsupported' : 'no_session_logs');
 
   // ---- 토큰 ----

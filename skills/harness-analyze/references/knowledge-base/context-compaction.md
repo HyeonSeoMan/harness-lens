@@ -1,6 +1,6 @@
 # 컨텍스트 압축과 PreCompact Hook
 
-- 키: `context-compaction` · what-if 항목: 없음 · 루브릭 0.7.4: CX-L4-52
+- 키: `context-compaction` · what-if 항목: 없음 · 루브릭 0.7.5: CX-L4-52
 - 근거 수준: 공식 문서(official) · 확인일: 2026-12-01 · 발표일: 문서에 표시 없음
 
 ## 개념

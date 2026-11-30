@@ -3,7 +3,7 @@
 - 대상: MVP 1 결정론적 엔진 `skills/harness-analyze/scripts/harness-lens.mjs`(소스 `engine/`)
 - 관련: PRD v0.3 §5, FR-02~FR-11, §6.1, §9, §11, §11.1, §14.1 / `docs/research/01~03`
 - 데이터 계약: `skills/harness-analyze/schemas/analysis.schema.json` (schemaVersion `0.1`)
-- 수준 규칙: `skills/harness-analyze/references/evaluation-rubric.md` (rubricVersion `0.7.4`, 구조 수준 0~5). `rubricVersion`은 `주.부` 또는 `주.부.패치` 문자열이며(0.7.1부터 패치 자리 사용), 비교·가드는 문자열 전체가 같은지만 본다
+- 수준 규칙: `skills/harness-analyze/references/evaluation-rubric.md` (rubricVersion `0.7.5`, 구조 수준 0~5). `rubricVersion`은 `주.부` 또는 `주.부.패치` 문자열이며(0.7.1부터 패치 자리 사용), 비교·가드는 문자열 전체가 같은지만 본다
 - LLM 절차: `skills/harness-analyze/references/analysis-protocol.md`
 
 ## 1. 원칙
@@ -246,6 +246,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 - 0.6 → 0.7은 척도 자체가 0~3에서 0~5로 바뀌고 내장 근거가 더해지므로 같은 구성이어도 거의 모든 축 수치가 달라진다. 모든 축이 `rubric_version_changed`로 비교 불가다.
 - 0.7 → 0.7.1(엔진 0.7.1)도 패치 자리만 다르지만 다른 버전이다. `comparability: limited`, 모든 축 `comparable: false`, `reason: "rubric_version_changed"`다. 0.7.1은 JS·TS·Python Hook 스크립트의 주석·문자열 리터럴 속 종료 호출 표지와 스크립트 주석 속 `stop_hook_active`를 근거에서 뺀다(루브릭 §1.7, §4.1). 대부분 구성은 수치가 같고, 그런 주석·문자열이 있던 구성만 SB·VG·SC·CE(PreToolUse 차단 귀속)·ES가 낮아질 수 있다. 이 차이는 구성 변경이 아니며 수집 대상·`contentHash` 입력은 같아 `collectorVersions`(hook 3)는 그대로이고 구성 변경 목록에는 나오지 않는다.
 - 엔진 0.7.0으로 `prepare`한 run은 0.7.1로 `finalize`하지 못한다(V-VERSION, 종료 코드 31). `prepare`부터 다시 실행한다.
+- 엔진 0.8.6·루브릭 0.7.5는 세션 집계를 귀속 세션으로 한정하고(§8.3, 세션 파서 7) 해석 검증 V-KB-READ를 더한다. 0.7.4와 모든 축은 `rubric_version_changed`다. 이전 엔진으로 prepare한 run은 0.8.6으로 finalize하지 못한다(V-VERSION).
 - 엔진 0.8.5·루브릭 0.7.4는 셸 인라인·복합 명령의 차단 표지 회귀와 인터프리터 옵션 값·비경로 토큰의 스크립트 오인을 정정한다. 0.7.3과 모든 축은 `rubric_version_changed`이며 수집기 hook은 5다. 이전 엔진으로 prepare한 run은 0.8.5로 finalize하지 못한다(V-VERSION).
 - 엔진 0.8.4는 `measured.deltaFromPredicted` 생성을 폐기한다. 스키마 0.1은 유지하되 엔진 버전 0.8.3 이하에서만 레거시 필드 읽기를 허용한다. 과거 스냅샷은 수정하지 않고 diff는 호환되는 구조 수준끼리 비교한다. `predictedLevel`은 같은 현재 구성의 구조 수준이며 과거 예측이 아니다.
 - 엔진 0.8.3은 목적 전송 동의·원문 인용 검증·거절 라벨을 정정한다. 루브릭은 0.7.3으로 유지하며 축 비교 가능성은 바뀌지 않는다. 0.8.2로 prepare한 run은 0.8.3으로 finalize하지 못한다(V-VERSION).
@@ -318,7 +319,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
   {
     "ok": true,
     "catalogVersion": "0.1",
-    "rubricVersion": "0.7.4",
+    "rubricVersion": "0.7.5",
     "applied": { "add": ["stop-verify-hook"], "remove": ["c_aee46b686f6d"] },
     "combined": {
       "axes": [{ "axis": "verification_gate_strength", "current": { "level": 4, "levelStatus": "assessed", "ruleId": "VG-L4-52" }, "virtual": { "level": 4, "levelStatus": "assessed", "ruleId": "VG-L4-51", "capRuleIds": [], "combination": false }, "changed": true }],
@@ -336,7 +337,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 
 #### 4.10.1 기술 카탈로그
 
-`engine/src/technique-catalog.mjs`(`catalogVersion` 0.1, `rubricVersion` 0.7.4. 0.7.1·0.7.2·0.7.3·0.7.4는 판정 정정이라 기술 목록·가상 근거는 같고 `catalogVersion`도 유지). 메인테이너가 공식 문서(code.claude.com/docs) 근거로만 관리하고 루브릭 버전과 함께 버전을 올린다. 카탈로그의 `rubricVersion`이 엔진과 다르거나, 규칙 ID가 루브릭에 없거나, 결합·내장 규칙을 쓰거나, 공개 태그 밖의 태그를 쓰면 테스트가 실패한다.
+`engine/src/technique-catalog.mjs`(`catalogVersion` 0.1, `rubricVersion` 0.7.5. 0.7.1~0.7.5는 판정 정정·집계 범위 변경이라 기술 목록·가상 근거는 같고 `catalogVersion`도 유지). 메인테이너가 공식 문서(code.claude.com/docs) 근거로만 관리하고 루브릭 버전과 함께 버전을 올린다. 카탈로그의 `rubricVersion`이 엔진과 다르거나, 규칙 ID가 루브릭에 없거나, 결합·내장 규칙을 쓰거나, 공개 태그 밖의 태그를 쓰면 테스트가 실패한다.
 
 | ID | 체크박스 | 가상 근거(수준) | 함께 맞을 수 있는 트리거·결합 |
 |---|---|---|---|
@@ -602,14 +603,15 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 | 3 | `inferred` | `cwd`가 없어졌고 `<orcaPaths.workspaces>/<repoName>/<worktree>` 규약에서 `repoName`이 `R`의 디렉터리 이름과 같음 | `worker` |
 | 4a | `configured` | `cwd`가 `<orcaPaths.bots>/<bot>/` 아래이고 `config.json`이 그 봇을 `R`에 매핑 | `bot` |
 | 4b | `auto` | 4a 매핑이 없고, 그 봇 세션의 `tool_use.input`에 `R` 경로가 1회 이상 나옴 | `bot` |
-| 5 | 제외 | 이 프로젝트와 무관한 것이 확실함: 첫 `cwd`가 1~3과 봇 디렉터리 어디에도 해당하지 않음(다른 프로젝트), 또는 `config.json`이 그 봇을 다른 저장소에 매핑 | 집계하지 않는다. 합계·`unattributed` 어디에도 넣지 않고 `coverage.sessionsExcluded`에 개수만 |
-| 6 | 미귀속 | 실제로 불확실한 것: `cwd` 기록이 없는 세션, 매핑도 `R` 경로 언급도 없는 봇 세션 | 합계에 넣지 않고 `unattributed`에 개수와 토큰만 |
+| 5 | 건너뜀 | 1~4에 해당하지 않음: 다른 프로젝트 `cwd`, `cwd` 기록 없음, 다른 저장소에 매핑된 봇, 매핑도 `R` 경로 언급도 없는 봇 | 본문을 파싱하지 않는다. 상태·인벤토리·리포트 어디에도 남기지 않고 `coverage.sessionsExcluded`에 메인 기록 개수만 |
+
+엔진 0.8.6(세션 파서 7)부터 귀속 판정을 본문 파싱보다 먼저 한다. 새 기록은 첫 `cwd` 한 줄만 읽어 1~4a를 판정하고, 매핑 없는 봇은 원본 바이트에서 `R` 경로를 찾은 뒤에만 `tool_use.input`을 파싱해 4b를 판정한다(Windows 경로는 바로 파싱). 서브에이전트 기록은 부모 메인 기록이 귀속됐으면 따른다. 귀속되지 않은 기록은 커서·응답 맵·이벤트 키·귀속 캐시에 남기지 않으므로 다음 실행에서 다시 판정한다(기록이 자라 `R` 언급이 생기면 그때 처음부터 읽는다). 세션 단위 판정에서 귀속이 풀린 상태(봇 매핑 변경 등)도 매 실행 지운다. `coverage.sessionsUnattributed`와 `tokens.unattributed`는 스키마 호환용으로 남지만 항상 0이다. 귀속된 기록이 하나도 없으면 `status: "unavailable"`, `reason: "no_attributed_sessions"`(건너뛴 기록이 모두 `cwd` 없음이면 `session_format_unsupported`)다.
 
 - 디렉터리 이름 인코딩은 역변환할 수 없으므로 그룹 키로만 쓰고, 판정은 `cwd`로 한다.
 - `CLAUDE_CONFIG_DIR`을 반영한다.
 - 2의 결과는 `attribution-cache.json`에 저장한다. 워크트리가 나중에 지워져도 같은 결과를 낸다.
 - `inferred`·`auto`는 합계에 들어가지만, 리포트에 "추정 귀속 포함 N%"를 함께 표시한다.
-- 제외한 세션 수는 `limitations`의 `unrelated_sessions_excluded`와 리포트 "귀속" 칸에 표시한다. 다른 프로젝트의 사용량을 이 프로젝트 리포트에 싣지 않는다. 제외 세션의 서브에이전트도 제외하고, 90일이 지나 접을 때도 `archive.json`에 남기지 않는다(엔진 0.3.x 이전에 접힌 응답은 그때 규칙대로 `unattributed`에 남아 있을 수 있다).
+- 건너뛴 세션 수는 `limitations`의 `unrelated_sessions_excluded`와 리포트 "귀속" 칸에 개수만 표시한다. 다른 프로젝트의 이름·경로·사용량을 이 프로젝트 출력에 싣지 않는다.
 - PRD §6.1의 "귀속이 불확실하면 미귀속"과 같은 뜻이다(v0.1의 5행 "그 외 전부"는 다른 프로젝트 세션까지 미귀속에 넣어 PRD와 어긋났다). PRD 문장 보강 제안은 `docs/reviews/2026-11-27-project-a-defects.md`의 "PRD 제안"에 있다.
 
 ### 8.4 증분 처리와 누적 보존
@@ -626,6 +628,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
   - 원본 파일이 사라져도 카운터는 남긴다(`present: false`).
 - 파서 버전 4: 세대 합치기·coverage 정의 변경 때문에 이전 버전 상태를 재사용하지 않는다. v1 archive도 버리고 현재 원본에서 재집계하며 `session_state_reset` 한계를 남긴다. 원본이 이미 삭제된 기간은 복구할 수 없다. `events.bin`·`archived-keys.bin`에는 90일 만료를 적용하지 않는다. 원시 응답이 archive로 접힌 후에도 재등장한 이벤트·응답을 정확히 한 번만 세기 위해 누적 상태 수명 동안 보존한다(전체 재스캔·버전 변경·손상 시 재생성).
 - 파서 버전 5: 봇 세션의 경로 언급 판정이 Windows 경로(드라이브 문자·UNC)에서 역슬래시·대소문자를 구분하지 않게 바뀌었다. 이전 상태의 `botMention`은 다시 계산되지 않으므로 버전 4 상태를 재사용하지 않고 현재 원본에서 재집계한다(`session_state_reset`, 직전 스냅샷과의 실측 비교는 `session_parser_changed`로 제한). POSIX 경로의 역슬래시는 파일명 문자로 그대로 둔다.
+- 파서 버전 7(엔진 0.8.6): 귀속되지 않은 기록을 읽지 않는다(§8.3). 버전 6 상태에는 무관 세션의 파일 카운터·응답·이벤트 키·귀속 캐시가 들어 있으므로 재사용하지 않고 귀속 기록만으로 다시 만든다(`session_state_reset`). 원본이 이미 삭제된 귀속 구간의 archive는 복구할 수 없다.
 - 파서 버전 6(엔진 0.5.0): `is_error` 결과의 확인된 문자열 접두사로 사용자 거절·Hook 오류 표지·권한 거부·파일 없음·미확인 건수를 참고 집계한다. 원문은 상태·산출물에 저장하지 않는다. Hook 차단과 Hook 실행 오류는 확인한 포맷으로 분리할 수 없다. 세부 정의는 evaluation-rubric.md §1.9를 따른다. ES-M-02 포괄 오류율 정의는 유지하므로 metricSetVersion 2를 유지한다.
 - 응답 맵(`responses/<YYYY-MM>.jsonl`): 한 줄에 `[키 해시, freshInput, cacheCreation 총량, 1시간 쓰기(병합 최댓값), cacheRead, output, model, 세션 해시, 사이드체인(0|1), 시각(ms)]`. 메모리에서는 응답마다 객체를 만들지 않고 열 단위 typed array에 두며, 쓰기·읽기도 줄 단위로 나눠 한다(메모리 예산 200MiB). `--now`보다 90일 넘게 오래된 응답은 `archive.json`의 일별·위치별·모델별 토큰과 일별 컨텍스트 요약(`requests`, `p50`, `max`)으로 접고 키를 `archived-keys.bin`에 남긴다. 축 지표는 응답 맵(최근 90일)만 쓴다.
 - 귀속은 저장하지 않고 실행마다 다시 정한다. 파일마다 첫 `cwd`의 분류(`direct`·`worktree`·`inferred`·`bot`(봇 이름 해시)·`none`)와 봇 세션의 프로젝트 경로 언급 여부(불리언)만 저장하므로, `config.json`의 봇 매핑을 바꾸면 다음 실행에 바로 반영된다. cwd 분류는 `attribution-cache.json`에 남겨 워크트리가 지워져도 같은 결과를 낸다.
@@ -680,6 +683,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 | V-MATURITY | 진행도 = min(1, current ÷ required), 상태와 진행도가 맞고, `measured.predictedLevel`은 같은 현재 구성의 `level`과 같다(실측 대역과 뺄셈하지 않음) |
 | V-TOKEN-SUM | `total` = 위치별 합 = 모델별 합(가중치는 ±0.5 허용)이고 위치별 비중 합이 1(±0.005)이다 |
 | V-PURPOSE-NO-SCORE | 해석 문자열에 목적 적합도·부합도·충족률·점수·순위, `적합도 <숫자>`, `목적에 <숫자>%`, `중시(목적) 항목 N개 중` 표현이 없다(§4.11.5, 검증기 0.5.0) |
+| V-KB-READ | 압축 인벤토리 `knowledgeBaseKeys`(엔진 근거에서 다시 계산)의 키마다 `interpretation.knowledgeBaseRead`에 있거나 `limitations` 문장에 키 이름이 있다. `knowledgeBaseRead`에 목록 밖 키가 없다(검증기 0.5.1) |
 | V-SECRET-RESCAN | `interpretation`의 모든 문자열이 R3에 걸리지 않는다 |
 
 ## 10. 결정론 보장

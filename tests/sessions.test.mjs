@@ -21,7 +21,7 @@ function prepare(p, configDir, extra = [], now = NOW) {
 const loc = (s, name) => s.tokens.byLocation.find((l) => l.location === name);
 const four = (b) => [b.freshInput, b.cacheWrite, b.cacheRead, b.output];
 
-test('전체 스캔 범위는 무관한 옛 기록을 포함하지만 컨텍스트는 귀속 관측일만 쓰며 구성 시각과 봇 매핑에 불변이다', (t) => {
+test('스캔 범위는 귀속 기록만이며(무관·미귀속 옛 기록은 창에도 없다) 컨텍스트는 구성 시각과 봇 매핑에 불변이다', (t) => {
   const p = makeProject('harness-after');
   t.after(p.cleanup);
   const configDir = path.join(p.base, 'trend-config');
@@ -41,12 +41,13 @@ test('전체 스캔 범위는 무관한 옛 기록을 포함하지만 컨텍스�
   const config = { orcaPaths: { bots, workspaces: path.join(p.base, 'workspaces') } };
   writeFileSync(path.join(p.out, 'config.json'), JSON.stringify(config));
   const baseline = prepare(p, configDir, [], '2026-11-28T09:00:00Z').sessions;
-  assert.deepEqual(baseline.window, { from: '2026-11-02', to: '2026-11-27', rawLogsFrom: '2026-11-02' });
+  assert.deepEqual(baseline.window, { from: '2026-11-26', to: '2026-11-27', rawLogsFrom: '2026-11-26' });
   assert.deepEqual(baseline.contextPerTurn.series.map((x) => x.date), ['2026-11-26', '2026-11-27']);
   assert.equal(baseline.contextPerTurn.requests, 2);
-  assert.equal(baseline.coverage.sessionsExcluded, 1);
+  // 다른 프로젝트와 매핑·언급 없는 봇은 읽지 않고 개수만 센다.
+  assert.equal(baseline.coverage.sessionsExcluded, 2);
   assert.deepEqual(four(baseline.tokens.total), [20, 40, 60, 80]);
-  assert.deepEqual(four(baseline.tokens.unattributed.tokens), [10, 20, 30, 40]);
+  assert.deepEqual(four(baseline.tokens.unattributed.tokens), [0, 0, 0, 0]);
   const noConfigSince = aggregateSessions({ configDir, projectRoot: p.project, out: p.out, nowMs: Date.parse('2026-11-28T09:00:00Z'), configSinceMs: null }).sessions;
   assert.equal(noConfigSince.coverage.configSince, null);
   assert.deepEqual(noConfigSince.contextPerTurn, baseline.contextPerTurn);
@@ -70,7 +71,8 @@ test('중복 제거: message.id로 묶어 필드별 최댓값, 합성·API 오�
   t.after(p.cleanup);
   const logs = makeSessionLogs(p);
   const { sessions: s } = prepare(p, logs.configDir);
-  assert.equal(s.status, 'available');
+  // 귀속 기록만 세므로 모르는 타입·깨진 줄 2개가 37줄의 5%를 넘는다.
+  assert.equal(s.status, 'partial');
   // msg_A(2줄) + msg_B(3줄, 첫 줄은 스트리밍 중간값) + requestId만 있는 응답 + resume 복사 줄(전역 중복)
   assert.deepEqual(four(loc(s, 'direct').tokens), [3 + 5 + 10, 1200 + 500, 45000 + 46000 + 47000, 310 + 180 + 50]);
   // 서브에이전트는 별개 응답이라 합산하되 부모 위치에 섞지 않는다.
@@ -78,7 +80,7 @@ test('중복 제거: message.id로 묶어 필드별 최댓값, 합성·API 오�
   assert.equal(s.dedup.excludedSynthetic, 1);
   assert.equal(s.dedup.excludedApiError, 1);
   assert.equal(s.coverage.linesSkipped, 2, '모르는 레코드 타입과 깨진 JSON 줄');
-  assert.deepEqual(s.clientVersions, { min: '2.1.309', max: '2.1.321' });
+  assert.deepEqual(s.clientVersions, { min: '2.1.310', max: '2.1.321' }, '건너뛴 기록의 버전은 섞지 않는다');
   // 환산값: opus 5.5 기준 새 입력 1, 1h 캐시 쓰기 2, 5m 1.25, 캐시 읽기 0.05, 출력 5
   assert.equal(loc(s, 'direct').tokens.weighted, 18 + 1200 * 2 + 500 * 1.25 + 138000 * 0.05 + 540 * 5);
   const sumW = s.tokens.byLocation.reduce((a, l) => a + l.tokens.weighted, 0);
@@ -99,23 +101,23 @@ test('귀속: cwd 기준 direct·worker(gitdir·추정)·subagent, 매핑 없는
   assert.deepEqual(four(loc(s, 'worker').tokens), [150, 2000, 15000, 500]);
   assert.deepEqual(loc(s, 'bot').attribution, { direct: 0, worktree: 0, inferred: 0, configured: 0, auto: 1 });
   assert.deepEqual(four(loc(s, 'bot').tokens), [1, 0, 100000, 50]);
-  // 매핑 없는 봇 2개(그중 하나는 `<project>-other`라는 비슷한 경로만 언급)만 미귀속(불확실)이다.
-  assert.equal(s.tokens.unattributed.sessions, 2);
-  assert.equal(s.tokens.unattributed.botSessions, 2);
-  assert.deepEqual(four(s.tokens.unattributed.tokens), [5, 3000, 900000, 390]);
-  // 다른 프로젝트 세션(cwd /elsewhere/...)은 합계·미귀속 어디에도 넣지 않고 개수만 남긴다(§8.3 5행).
-  assert.equal(s.coverage.sessionsExcluded, 1);
-  assert.equal(s.coverage.sessionsUnattributed, 2);
+  // 매핑 없는 봇 2개(그중 하나는 `<project>-other`라는 비슷한 경로만 언급)와 다른 프로젝트 세션(cwd /elsewhere/...)은
+  // 본문을 읽지 않고 건너뛴 개수만 남긴다(§8.3 5·6행). 미귀속 토큰은 더 이상 집계하지 않는다.
+  assert.equal(s.tokens.unattributed.sessions, 0);
+  assert.equal(s.tokens.unattributed.botSessions, 0);
+  assert.deepEqual(four(s.tokens.unattributed.tokens), [0, 0, 0, 0]);
+  assert.equal(s.coverage.sessionsExcluded, 3);
+  assert.equal(s.coverage.sessionsUnattributed, 0);
   assert.deepEqual(four(s.tokens.total), [176, 3800, 271100, 1250], '미귀속·제외는 합계에 섞지 않는다');
   assert.equal(draft.meta.analysisType, 'static_with_sessions');
   assert.ok(draft.engine.limitations.some((l) => l.code === 'estimated_attribution_included'));
-  assert.ok(draft.engine.limitations.some((l) => l.code === 'unattributed_sessions'));
+  assert.ok(!draft.engine.limitations.some((l) => l.code === 'unattributed_sessions'));
   // #9(0.3): 위치별 환산값 비중을 CE 참고 지표(대역 없음, 누적 전체)로 싣는다. measured finding이 인용할 수 있다.
   const share = (id) => s.axisMetrics.find((m) => m.metricId === id);
   assert.deepEqual(share('bot_weighted_share'), { axis: 'cost_efficiency', metricId: 'bot_weighted_share', value: loc(s, 'bot').weightedShare, unit: 'ratio', sampleSize: 1, sinceConfig: false });
   assert.deepEqual(share('worker_weighted_share'), { axis: 'cost_efficiency', metricId: 'worker_weighted_share', value: loc(s, 'worker').weightedShare, unit: 'ratio', sampleSize: 2, sinceConfig: false });
   const ex = draft.engine.limitations.find((l) => l.code === 'unrelated_sessions_excluded');
-  assert.ok(ex && ex.message.includes('1개'), '제외 세션 수를 limitations에 투명하게 남긴다');
+  assert.ok(ex && ex.message.includes('3개'), '건너뛴 세션 수를 limitations에 투명하게 남긴다');
 });
 
 test('귀속: 설정의 봇↔저장소 매핑이 우선한다', (t) => {
@@ -125,9 +127,8 @@ test('귀속: 설정의 봇↔저장소 매핑이 우선한다', (t) => {
   const { sessions: s } = prepare(p, logs.configDir);
   assert.deepEqual(loc(s, 'bot').attribution, { direct: 0, worktree: 0, inferred: 0, configured: 1, auto: 1 });
   assert.deepEqual(four(loc(s, 'bot').tokens), [5, 3000, 920000, 400]);
-  assert.equal(s.tokens.unattributed.sessions, 1);
-  assert.equal(s.tokens.unattributed.botSessions, 1);
-  assert.equal(s.coverage.sessionsExcluded, 1);
+  assert.equal(s.tokens.unattributed.sessions, 0);
+  assert.equal(s.coverage.sessionsExcluded, 2);
   // 봇 채팅은 축 지표(조율 비용 제외)에 들어가지 않는다: 도구 호출은 direct 4 + worker 1 + subagent 1
   assert.equal(s.axisMetrics.find((m) => m.metricId === 'tool_error_rate').sampleSize, 6);
 });
@@ -137,11 +138,10 @@ test('귀속: 다른 저장소에 매핑된 봇은 미귀속이 아니라 제외
   t.after(p.cleanup);
   const logs = makeSessionLogs(p, { botMap: { 'other-bot': '/elsewhere/another-project' } });
   const { sessions: s } = prepare(p, logs.configDir);
-  // other-bot(S-bot-3)은 매핑으로 무관함이 확실하다. 남은 미귀속은 매핑·언급 없는 mapped-bot 하나뿐이다.
-  assert.equal(s.coverage.sessionsExcluded, 2);
-  assert.equal(s.tokens.unattributed.sessions, 1);
-  assert.equal(s.tokens.unattributed.botSessions, 1);
-  assert.deepEqual(four(s.tokens.unattributed.tokens), [4, 3000, 820000, 350]);
+  // other-bot(S-bot-3)은 매핑으로 무관하고, 매핑·언급 없는 mapped-bot도 귀속되지 않아 둘 다 건너뛴다.
+  assert.equal(s.coverage.sessionsExcluded, 3);
+  assert.equal(s.tokens.unattributed.sessions, 0);
+  assert.deepEqual(four(s.tokens.unattributed.tokens), [0, 0, 0, 0]);
   assert.deepEqual(four(s.tokens.total), [176, 3800, 271100, 1250]);
 });
 
@@ -310,9 +310,9 @@ test('CLAUDE_CONFIG_DIR을 따르고 --config-dir가 우선한다', (t) => {
   t.after(p.cleanup);
   const logs = makeSessionLogs(p);
   const viaEnv = engine(['aggregate-sessions', '--project', p.project, '--out', p.out, '--json'], { configDir: logs.configDir });
-  assert.equal(viaEnv.json.status, 'available');
+  assert.equal(viaEnv.json.status, 'partial');
   const viaFlag = engine(['aggregate-sessions', '--project', p.project, '--out', p.out, '--config-dir', logs.configDir, '--json']);
-  assert.equal(viaFlag.json.status, 'available');
+  assert.equal(viaFlag.json.status, 'partial');
   assert.ok(!existsSync(path.join(p.out, 'sessions')), 'aggregate-sessions 단독 실행은 아무것도 확정하지 않는다');
 });
 
@@ -327,10 +327,10 @@ test('귀속: POSIX의 역슬래시는 파일명 문자라 /a\\b 형태를 프�
   const { sessions: s } = prepare(p, logs.configDir);
   if (process.platform === 'win32') {
     assert.equal(loc(s, 'bot').attribution.auto, 1);
-    assert.equal(s.tokens.unattributed.sessions, 2);
+    assert.equal(s.coverage.sessionsExcluded, 3);
   } else {
     assert.equal(loc(s, 'bot')?.attribution.auto ?? 0, 0);
-    assert.equal(s.tokens.unattributed.sessions, 3);
+    assert.equal(s.coverage.sessionsExcluded, 4);
   }
 });
 

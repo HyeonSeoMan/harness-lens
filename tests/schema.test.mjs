@@ -127,3 +127,20 @@ test("실측의 predictedLevel은 과거 예측이 아닌 같은 현재 구성�
   doc.engine.axes[2].measured.predictedLevel = doc.engine.axes[2].level;
   assert.deepEqual(failedChecks(doc), []);
 });
+
+test('V-KB-READ: 지식 베이스 키를 읽지 않았으면 limitations에 키와 사유가 있어야 하고, 목록 밖 키는 거부한다', () => {
+  const unread = clone();
+  unread.interpretation.knowledgeBaseRead = unread.interpretation.knowledgeBaseRead.filter((k) => k !== 'hooks');
+  assert.deepEqual(failedChecks(unread), ['V-KB-READ']);
+  const absent = clone();
+  delete absent.interpretation.knowledgeBaseRead;
+  assert.deepEqual(validate(absent), [], '필드는 선택이다(이전 해석 호환)');
+  assert.deepEqual(failedChecks(absent), ['V-KB-READ'], '필드가 없으면 읽은 키가 없는 것으로 본다');
+  const explained = clone();
+  explained.interpretation.knowledgeBaseRead = explained.interpretation.knowledgeBaseRead.filter((k) => k !== 'hooks');
+  explained.interpretation.limitations.push('지식 베이스 hooks는 출력 예산상 읽지 않았다.');
+  assert.deepEqual(failedChecks(explained), []);
+  const extra = clone();
+  extra.interpretation.knowledgeBaseRead.push('sandbox');
+  assert.deepEqual(failedChecks(extra), ['V-KB-READ']);
+});

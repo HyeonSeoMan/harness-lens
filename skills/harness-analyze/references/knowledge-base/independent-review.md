@@ -1,6 +1,6 @@
 # 리뷰 서브에이전트 (독립 리뷰)
 
-- 키: `independent-review` · what-if 항목: `review-subagent` · 루브릭 0.7.4: VG-L3-51
+- 키: `independent-review` · what-if 항목: `review-subagent` · 루브릭 0.7.5: VG-L3-51
 - 근거 수준: 공식 문서(official) · 확인일: 2026-11-30 · 발표일: 문서에 표시 없음
 
 ## 개념

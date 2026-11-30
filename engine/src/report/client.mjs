@@ -346,7 +346,7 @@ export function reportClient() {
   if (usable) {
     var sSec2 = section('세션 기록 실측', 'sessions');
     var cov = sess.coverage;
-    // window는 무관·미귀속을 포함한 스캔 범위다. 귀속 토큰·컨텍스트·축 표본의 기간과 구분한다.
+    // window는 귀속된 기록의 범위다(엔진 0.8.6 이전 스냅샷은 무관·미귀속 포함). 컨텍스트·축 표본의 기간과 구분한다.
     var win = sess.window;
     // ①은 날짜 단위만 알므로 날짜 수로, ②는 구성 기준 시각부터 분석 시각(관측 상한)까지 실제 경과로 적는다.
     var tokSpan = win ? Math.round((day(win.to) - day(win.from)) / 86400000 + 1) + '일(날짜 기준)' : null;
@@ -354,22 +354,22 @@ export function reportClient() {
     var sessAxis = eng.axes.filter(function (a) { return a.maturity.requirement && a.maturity.requirement.unit === 'sessions' && a.maturity.current !== null; })[0];
     var axisSessions = sessAxis ? sessAxis.maturity.current : null;
     var winLines = [
-      '① 스캔한 세션 기록 범위(무관·미귀속 포함): ' + (win ? win.from + ' ~ ' + win.to + ' (' + tokSpan + ')' : '—'),
+      '① 귀속된 세션 기록 범위: ' + (win ? win.from + ' ~ ' + win.to + ' (' + tokSpan + ')' : '—'),
       cov.configSince
         ? '② 축별 실측 지표(집계 창 ‘현재 구성 이후’): ' + cov.configSince + ' 이후' + (axisSpanMs === null ? '' : ' (분석 시각까지 ' + spanText(axisSpanMs) + (axisSessions === null ? '' : ', ' + AXIS[sessAxis.axis] + ' 지표 표본 ' + num(axisSessions) + '개 — 프로젝트·워커 세션 단위, 표본 수는 지표별로 다름') + ')')
         : '② 축별 실측 지표: 구성 기준 시각 제한 없이 귀속된 프로젝트·워커 표본을 씁니다.',
     ];
     var shortWin = axisSpanMs !== null && axisSpanMs < 7 * 86400000;
     sSec2.appendChild(el('div', { class: 'notice windows' }, [el('b', null, '기록 범위와 집계 표본을 구분합니다'), el('ul', { class: 'tight' }, winLines.map(function (t) { return el('li', null, t); })),
-      el('span', null, '①은 토큰 집계 기간이 아닙니다. 토큰 합계는 귀속분만, 미귀속은 별도 행으로 표시하며 컨텍스트 관측 기간은 아래 분포·추이에 따릅니다. 축 지표도 구성 시각과 지표별 표본에 따라 달라 직접 비교할 수 없습니다.' + (shortWin ? ' 축 실측 창이 짧아 실측 대역이 흔들릴 수 있습니다.' : ''))]));
+      el('span', null, '①은 토큰 집계 기간이 아닙니다. 토큰 합계는 귀속분만 세며(귀속되지 않은 세션은 읽지 않습니다) 컨텍스트 관측 기간은 아래 분포·추이에 따릅니다. 축 지표도 구성 시각과 지표별 표본에 따라 달라 직접 비교할 수 없습니다.' + (shortWin ? ' 축 실측 창이 짧아 실측 대역이 흔들릴 수 있습니다.' : ''))]));
     sSec2.appendChild(el('div', { class: 'meta panel' }, [
-      ['스캔한 세션 기록 범위(①, 무관·미귀속 포함)', win ? win.from + ' ~ ' + win.to + ' · ' + tokSpan : '—'],
+      ['귀속된 세션 기록 범위(①)', win ? win.from + ' ~ ' + win.to + ' · ' + tokSpan : '—'],
       ['축 실측 창(②)', cov.configSince ? cov.configSince + ' 이후' + (axisSpanMs === null ? '' : ' · 분석 시각까지 ' + spanText(axisSpanMs)) : '구성 시각 제한 없이 귀속된 프로젝트·워커 표본'],
       ['원본 기록 범위', sess.window && sess.window.rawLogsFrom ? sess.window.rawLogsFrom + ' 이후(오래된 기록은 Claude Code가 정리)' : '원본 기록 없음(누적값만)'],
       ['Claude Code 버전', sess.clientVersions ? sess.clientVersions.min + ' ~ ' + sess.clientVersions.max : '미확인'],
       ['읽은 기록', '파일 ' + num(cov.filesScanned) + '개 · 줄 ' + num(cov.linesRead) + ' (건너뜀 ' + num(cov.linesSkipped) + ')' + (cov.incremental ? ' · 증분' : ' · 전체')],
       ['응답 집계', 'assistant 줄 ' + num(sess.dedup.assistantLines) + ' · 제외: 합성 ' + sess.dedup.excludedSynthetic + ' · API 오류 ' + sess.dedup.excludedApiError + ' · 중복 제거 후 고유 응답 ' + num(sess.dedup.uniqueResponses)],
-      ['귀속', '귀속 세션 ' + num(cov.sessionsAttributed) + ' · 미귀속(불확실) ' + num(cov.sessionsUnattributed) + (cov.sessionsExcluded ? ' · 무관한 프로젝트 제외 ' + num(cov.sessionsExcluded) : '') + ' (① 창 기준)'],
+      ['귀속', '귀속 세션 ' + num(cov.sessionsAttributed) + (cov.sessionsUnattributed ? ' · 미귀속(불확실) ' + num(cov.sessionsUnattributed) : '') + (cov.sessionsExcluded ? ' · 귀속 안 된 세션 ' + num(cov.sessionsExcluded) + '개 건너뜀(읽지 않음)' : '') + ' (① 창 기준)'],
     ].map(function (kv) { return el('div', null, [el('b', null, kv[0]), kv[1]]); })));
     sSec2.appendChild(el('p', { class: 'muted' }, '원문(대화·코드·도구 입력)은 읽어 두지 않고 숫자만 집계했습니다.'));
     var tk = sess.tokens;
@@ -389,9 +389,10 @@ export function reportClient() {
       sSec2.appendChild(table(TOKH.concat(['비중', '세션', '귀속 방법']), locs.map(function (l) {
         var meth = Object.keys(l.attribution).filter(function (k) { return l.attribution[k] > 0; }).map(function (k) { return METHOD[k] + ' ' + l.attribution[k]; }).join(', ');
         return bucketRow(LOC[l.location], l.tokens).concat([pct(l.weightedShare), num(l.sessions), meth || '—']);
-      }).concat([bucketRow(el('b', null, '합계(귀속분)'), tk.total).concat(['100%', num(cov.sessionsAttributed), '']),
-        bucketRow(el('span', { class: 'muted' }, '미귀속(불확실, 합계 제외)'), tk.unattributed.tokens).concat(['—', num(tk.unattributed.sessions), '봇 ' + tk.unattributed.botSessions])])));
-      if (cov.sessionsExcluded) sSec2.appendChild(el('p', { class: 'muted' }, '이 프로젝트와 무관한 세션 ' + num(cov.sessionsExcluded) + '개(다른 프로젝트 경로, 다른 저장소에 매핑된 봇)는 위 표 어디에도 넣지 않았습니다.'));
+      }).concat([bucketRow(el('b', null, '합계(귀속분)'), tk.total).concat(['100%', num(cov.sessionsAttributed), ''])])
+        // 엔진 0.8.6부터 미귀속 세션은 읽지 않아 이 행은 이전 스냅샷에만 남는다.
+        .concat(tk.unattributed.sessions ? [bucketRow(el('span', { class: 'muted' }, '미귀속(불확실, 합계 제외)'), tk.unattributed.tokens).concat(['—', num(tk.unattributed.sessions), '봇 ' + tk.unattributed.botSessions])] : [])));
+      if (cov.sessionsExcluded) sSec2.appendChild(el('p', { class: 'muted' }, '이 프로젝트에 귀속되지 않은 세션 ' + num(cov.sessionsExcluded) + '개는 본문을 읽지 않고 건너뛰었으며 위 표 어디에도 넣지 않았습니다.'));
       if (tk.byModel.length) {
         sSec2.appendChild(el('details', null, [fold('모델별', tk.byModel.length, '개 모델'), table(TOKH, tk.byModel.map(function (m) { return bucketRow(m.model, m.tokens); }))]));
       }
@@ -400,7 +401,7 @@ export function reportClient() {
     if (cpt) {
       var dist = cpt.distribution;
       sSec2.appendChild(el('h3', null, '턴별 컨텍스트 크기 (최근 ' + dist.retentionDays + '일 원시 기록)'));
-      sSec2.appendChild(el('p', { class: 'muted' }, '일별 컨텍스트 추이는 이 프로젝트에 귀속된 프로젝트·워커 메인 스레드 요청의 기록이 시작된 날부터 관측일만 표시합니다. 봇·서브에이전트·미귀속·무관한 프로젝트 기록은 제외하므로 전체 스캔 범위보다 짧을 수 있습니다.'));
+      sSec2.appendChild(el('p', { class: 'muted' }, '일별 컨텍스트 추이는 이 프로젝트에 귀속된 프로젝트·워커 메인 스레드 요청의 기록이 시작된 날부터 관측일만 표시합니다. 봇·서브에이전트 기록은 제외하므로 ① 범위보다 짧을 수 있습니다.'));
       if (cpt.p50 === null) sSec2.appendChild(el('p', { class: 'notice' }, '최근 ' + dist.retentionDays + '일 안의 원시 요청이 없어 분포(중앙값·p90·최대)는 미확인입니다. 아래 일별 추이는 접어 둔 누적 요약입니다. 컨텍스트 압축 ' + cpt.compactions + '회.'));
       else sSec2.appendChild(el('p', null, '메인 스레드 요청 ' + num(cpt.requests) + '개(' + dist.from + ' ~ ' + dist.to + ', 최근 ' + dist.retentionDays + '일 원시 기록)의 입력 크기(새 입력+캐시 쓰기+캐시 읽기): 중앙값 ' + num(cpt.p50) + ' · p90 ' + num(cpt.p90) + '(이 창 기준) · 최대 ' + num(cpt.max) + ' 토큰. 세션 첫 요청 중앙값 ' + num(cpt.firstRequestP50) + ' · 컨텍스트 압축 ' + cpt.compactions + '회.'));
       if (cpt.series.some(function (p) { return p.source === 'archive'; })) sSec2.appendChild(el('p', { class: 'muted' }, '‘근사’ 표시 날은 ' + dist.retentionDays + '일이 지나 일별 요약으로 접은 날입니다. 요청 수·최대는 정확하고 중앙값은 근사일 수 있습니다.'));
