@@ -1,6 +1,6 @@
 // Harness Lens 엔진 CLI(docs/spec/engine-cli.md). 사람용 메시지는 stderr, --json 결과는 stdout으로 보낸다.
 import { spawn } from 'node:child_process';
-import { accessSync, constants as fsc, existsSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, constants as fsc, existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -26,10 +26,15 @@ import { draftHash, validateRun } from './validate.mjs';
 import { BUILTIN_CHECKED_AT } from './builtins.mjs';
 import { TECHNIQUE_CATALOG } from './technique-catalog.mjs';
 import { precomputeWhatIf, runWhatIf, whatIfBase, whatIfOptions } from './whatif.mjs';
+import {
+  BASES, PURPOSE_ITEMS, PURPOSE_MAP_VERSION, PURPOSE_MAX_EVIDENCE_LINES, PURPOSE_MAX_SOURCES, PURPOSE_SCHEMA_VERSION, STANCES,
+  adoption, checkPurposeDoc, confirmProfile, loadProfile, profileHash, purposeCandidates, purposeCompactRows, purposeMarkers,
+  purposeRefOf, purposeReportData, purposeTemplate,
+} from './purpose.mjs';
 
-const FLAGS = new Set(['json', 'strict-budget', 'quiet', 'no-sessions', 'no-builtins', 'full-rescan', 'open', 'no-open', 'list']);
+const FLAGS = new Set(['json', 'strict-budget', 'quiet', 'no-sessions', 'no-builtins', 'full-rescan', 'open', 'no-open', 'list', 'confirm']);
 const VALUED = new Set(['project', 'out', 'scope', 'config-dir', 'now', 'run', 'model', 'agent', 'from', 'to', 'snapshot', 'add', 'remove']);
-const COMMANDS = ['check-runtime', 'collect', 'aggregate-sessions', 'prepare', 'validate', 'snapshot', 'diff', 'render', 'finalize', 'whatif'];
+const COMMANDS = ['check-runtime', 'collect', 'aggregate-sessions', 'prepare', 'validate', 'snapshot', 'diff', 'render', 'finalize', 'whatif', 'purpose-prepare', 'purpose-finalize'];
 const NODE_MESSAGE = 'Harness Lens 엔진에는 Node.js 20 이상이 필요합니다. https://nodejs.org 에서 설치한 뒤 다시 요청하세요.';
 
 export function parseArgs(argv) {
@@ -284,7 +289,7 @@ function foldRows(compact) {
 }
 
 // 압축 인벤토리(engine-cli.md §4.4). 예산(BUDGETS.llm_input_inventory_tokens)을 넘으면 근거 fact를 축별 상위 N개로 줄인다.
-export function compactInventory(draft, kbKeys) {
+export function compactInventory(draft, kbKeys, purpose = null) {
   const e = draft.engine;
   const sessions = { ...e.sessions, contextPerTurn: e.sessions.contextPerTurn && { ...e.sessions.contextPerTurn, series: undefined } };
   if (sessions.tokens) sessions.tokens = { ...sessions.tokens, byModel: undefined };
@@ -310,6 +315,8 @@ export function compactInventory(draft, kbKeys) {
         selfCost: { componentId: e.selfCost.componentId, alwaysLoadedTokens: e.selfCost.alwaysLoadedTokens },
       },
       knowledgeBaseKeys: kbKeys,
+      // 목적 대입 표지 요약 행(engine-cli.md §4.11.4). 문서 경로·요약은 넣지 않는다.
+      purpose,
       compaction: { omitted: ['contentHash', ...(e.inventory.components.some((c) => c.ruleHashes) ? ['ruleHashes'] : []), ...(e.inventory.components.some((c) => c.origin === 'builtin') ? ['builtin_component_attributes'] : []), ...(draft.meta.engineInfo?.collectorVersions ? ['meta.engineInfo.collectorVersions'] : []), 'null_and_empty_array_keys'], factLimitPerAxis: factLimit, omittedFacts },
     });
   };
@@ -477,6 +484,16 @@ function cmdPrepare(ctx) {
         limitations: engineLimitations(c.col, ctx, sessions, agg.info),
       },
     };
+    // 목적 프로필(engine-cli.md §4.11.4): 스냅샷에는 참조(purposeRef)만 남기고, 표지 요약은 압축 인벤토리에만 넣는다.
+    let purposeRows = null;
+    const loaded = loadProfile(out, ctx.projectRoot);
+    if (loaded?.profile) {
+      draft.meta.purposeRef = purposeRefOf(loaded.profile, ctx.projectRoot);
+      purposeRows = purposeCompactRows(purposeMarkers(loaded.profile, draft));
+      if (draft.meta.purposeRef.changedEvidence.length) draft.engine.limitations.push({ code: 'purpose_evidence_changed', message: `목적 프로필 근거 줄 범위 ${draft.meta.purposeRef.changedEvidence.length}곳이 확정 이후 바뀌었거나 읽을 수 없습니다. 프로필은 그대로 쓰며, 다시 확인하려면 목적 절차를 다시 실행하세요.` });
+    } else if (loaded?.invalid) {
+      draft.engine.limitations.push({ code: 'purpose_profile_invalid', message: `목적 프로필(purpose/profile.json) 형식이 올바르지 않아 목적 대입을 하지 않았습니다: ${truncate(loaded.invalid.join('; '), 400)}` });
+    }
     if (prevId) {
       ctx.log(`Harness Lens: 이전 스냅샷 ${prevId}과 비교 중…`);
       draft.engine.comparison = ctx.time('diff', () => diffAnalyses(prevSnap, draft));
@@ -515,7 +532,7 @@ function cmdPrepare(ctx) {
     const whatIfTable = rescanAndRedact(precomputeWhatIf(c.whatIf)).value;
     // 압축 인벤토리 크기는 selfCost에 들어가지 않으므로 한 번 재면 고정된다.
     finishSelfCost(null);
-    const compact = compactInventory(draft, c.kbKeys);
+    const compact = compactInventory(draft, c.kbKeys, purposeRows);
     const inventoryTokens = estimateTokens(compact);
     finishSelfCost(inventoryTokens);
 
@@ -642,7 +659,7 @@ function cmdRender(ctx) {
   let html;
   try {
     const whatIf = existsSync(whatIfFile) ? readJson(whatIfFile) : null;
-    html = ctx.time('render', () => renderReport(analysis, { whatIf }));
+    html = ctx.time('render', () => renderReport(analysis, { whatIf, purpose: purposeReportData(ctx.out, analysis) }));
     atomicWrite(path.join(snapshotDir(ctx.out, id), 'report.html'), html);
     atomicWrite(path.join(ctx.out, 'report.html'), html);
   } catch {
@@ -737,6 +754,82 @@ function cmdWhatIf(ctx) {
   return { result: { ok: true, ...runWhatIf(c.whatIf, { add, remove }) } };
 }
 
+// ---------- purpose-prepare / purpose-finalize (engine-cli.md §4.11) ----------
+// 목적 문서 내용을 읽지 않는다. 후보 파일명과 빈 골격만 낸다. 쓰기는 결과 디렉터리의 purpose/ 아래에만 한다.
+const purposeDir = (out) => path.join(out, 'purpose');
+const TRANSMISSION_NOTICE = '고른 목적 문서(최대 3개)는 사용 중인 LLM이 읽으므로 그 LLM 제공자에게 전달됩니다. Harness Lens 엔진은 문서 내용을 저장·전송하지 않고 경로·줄 범위·해시만 남깁니다.';
+
+function cmdPurposePrepare(ctx) {
+  requireRuntime(ctx);
+  const out = ctx.out;
+  ensureOutDir(out);
+  const { candidates, truncated } = ctx.time('purpose-prepare', () => purposeCandidates(ctx.projectRoot));
+  const dir = purposeDir(out);
+  const templatePath = path.join(dir, 'draft.template.json');
+  writeJson(templatePath, purposeTemplate());
+  const profilePath = path.join(dir, 'profile.json');
+  const profileExists = existsSync(profilePath);
+  return {
+    result: {
+      ok: true,
+      purposeSchemaVersion: PURPOSE_SCHEMA_VERSION,
+      purposeMapVersion: PURPOSE_MAP_VERSION,
+      rubricVersion: RUBRIC_VERSION,
+      maxSources: PURPOSE_MAX_SOURCES,
+      maxEvidenceLines: PURPOSE_MAX_EVIDENCE_LINES,
+      candidates,
+      candidatesTruncated: truncated,
+      items: PURPOSE_ITEMS,
+      stances: STANCES,
+      bases: BASES,
+      // 첫 실행(확정 프로필 없음)이면 문서를 읽기 전에 채팅으로 고지하고 동의를 받는다(프로토콜 §4).
+      transmissionNotice: { required: !profileExists, message: TRANSMISSION_NOTICE },
+      templatePath,
+      draftPath: path.join(dir, 'draft.json'),
+      profilePath,
+      profileExists,
+    },
+  };
+}
+
+function cmdPurposeFinalize(ctx) {
+  const out = ctx.out;
+  const dir = purposeDir(out);
+  const draftPath = path.join(dir, 'draft.json');
+  if (!existsSync(draftPath)) throw new EngineError(EXIT.NOT_FOUND, 'purpose/draft.json이 없습니다. purpose-prepare를 먼저 실행하고 초안을 쓰세요.');
+  let draft;
+  try { draft = readJson(draftPath); } catch { throw new EngineError(EXIT.INVALID, 'purpose/draft.json이 올바른 JSON이 아닙니다.'); }
+  const { checks, lineCache } = ctx.time('purpose-finalize', () => checkPurposeDoc(draft, { projectRoot: ctx.projectRoot, mode: 'draft' }));
+  const failed = checks.filter((c) => c.status !== 'pass');
+  if (failed.length) return { result: { ok: false, status: 'invalid', confirmed: false, checks: failed }, exit: EXIT.INVALID };
+  const summary = draft.items.map((it) => ({ id: it.id, stance: it.stance, basis: it.basis, review: it.review, adopted: adoption(it).adopted }));
+  // --confirm 없이는 검증만 한다. 확정은 사용자가 채팅에서 승인한 뒤에만 기록한다(설계 §2.4).
+  if (!ctx.opts.confirm) return { result: { ok: true, status: 'valid', confirmed: false, items: summary, checks: [] } };
+  ensureOutDir(out);
+  const unlock = acquireLock(out);
+  try {
+    const profile = confirmProfile(draft, lineCache, ctx.now);
+    const profilePath = path.join(dir, 'profile.json');
+    let previousProfilePath = null;
+    if (existsSync(profilePath)) {
+      // 이전 확정본은 지우지 않고 이력으로 옮긴다(설계 R3). 이름은 이전 확정 시각과 해시 앞 8자.
+      let prev = null;
+      try { prev = readJson(profilePath); } catch { /* 깨진 파일도 이력으로 보존 */ }
+      const stamp = prev?.confirmedAt ? compactUtc(prev.confirmedAt) : 'unknown';
+      const tag = prev ? profileHash(prev).slice(7, 15) : 'invalid';
+      previousProfilePath = path.join(dir, 'history', `${stamp}-${tag}.json`);
+      atomicWrite(previousProfilePath, readFileSync(profilePath));
+    }
+    writeJson(profilePath, profile);
+    ctx.log(`Harness Lens: 목적 프로필을 확정했습니다 (${profilePath}).`);
+    return {
+      result: { ok: true, status: 'confirmed', confirmed: true, profilePath, profileHash: profileHash(profile), confirmedAt: profile.confirmedAt, previousProfilePath, items: summary, checks: [] },
+    };
+  } finally {
+    unlock();
+  }
+}
+
 const HANDLERS = {
   'check-runtime': (ctx) => {
     const r = checkRuntime(ctx);
@@ -752,6 +845,8 @@ const HANDLERS = {
   render: cmdRender,
   finalize: cmdFinalize,
   whatif: cmdWhatIf,
+  'purpose-prepare': cmdPurposePrepare,
+  'purpose-finalize': cmdPurposeFinalize,
 };
 
 export function main(argv) {
@@ -763,7 +858,7 @@ export function main(argv) {
     ctx = new Ctx(opts);
     const { result, exit = 0 } = HANDLERS[command](ctx);
     if (json) process.stdout.write(`${JSON.stringify(result)}\n`);
-    else if (command === 'diff' || command === 'check-runtime' || command === 'collect' || command === 'aggregate-sessions' || command === 'whatif') process.stdout.write(stableStringify(result));
+    else if (command === 'diff' || command === 'check-runtime' || command === 'collect' || command === 'aggregate-sessions' || command === 'whatif' || command.startsWith('purpose-')) process.stdout.write(stableStringify(result));
     if (!json && exit === EXIT.INVALID) {
       for (const c of result.checks ?? []) process.stderr.write(`${c.checkId}: ${c.status} ${c.message ?? ''}\n`);
     }

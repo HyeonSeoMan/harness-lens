@@ -15,7 +15,8 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 
 // whatIf: 스냅샷의 what-if 조합표(engine-cli.md §4.10.2). 없으면 null. 루브릭·카탈로그 버전이 리포트와 다르면
 // 표 대신 { unavailable, rubricVersion, catalogVersion }만 넣어 화면이 표시를 거부한다.
-export function renderReport(analysis, { whatIf = null } = {}) {
+// purpose: 목적 프로필 표시 데이터(engine-cli.md §4.11.4). 확정 프로필을 쓰지 않은 스냅샷이면 null.
+export function renderReport(analysis, { whatIf = null, purpose = null } = {}) {
   // R7: 출력 직전 재검사
   const { value: safe } = rescanAndRedact(analysis);
   const mismatch = whatIf && whatIfTableMismatch(whatIf, { rubricVersion: safe.rubricVersion });
@@ -36,7 +37,7 @@ export function renderReport(analysis, { whatIf = null } = {}) {
 </head>
 <body>
 <main id="app"><p>이 리포트는 JavaScript로 그립니다. 브라우저에서 스크립트를 허용하면 내용을 볼 수 있습니다. 결과 루트에서 열었다면 원본 데이터는 snapshots/${escapeHtml(safe.meta.snapshotId)}/analysis.json에 있습니다. 스냅샷 폴더에서 열었다면 같은 폴더의 analysis.json을 확인하세요.</p></main>
-<script type="application/json" id="hl-data">${serializeForScript({ analysis: safe, whatIf: wi })}</script>
+<script type="application/json" id="hl-data">${serializeForScript({ analysis: safe, whatIf: wi, purpose: purpose && rescanAndRedact(purpose).value })}</script>
 <script>${script}</script>
 </body>
 </html>

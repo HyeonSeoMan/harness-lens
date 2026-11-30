@@ -144,6 +144,31 @@
             },
             "metricSetVersion": { "type": "string", "pattern": "^[0-9]+$", "description": "실측 집계 정의 버전. 없으면 1이며, 2는 처리 속도·자율성에서 도구 작업 없는 세션을 제외한다." }
           }
+        },
+        "purposeRef": {
+          "description": "이 분석이 쓴 확정 목적 프로필의 참조(engine-cli.md §4.11). 프로필 내용(항목·요약·출처)은 스냅샷에 넣지 않는다. 확정 프로필이 없으면 키가 없다.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["profileHash", "confirmedAt", "purposeMapVersion", "changedEvidence"],
+          "properties": {
+            "profileHash": { "$ref": "#/$defs/sha256" },
+            "confirmedAt": { "$ref": "#/$defs/dateTime" },
+            "purposeMapVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+            "changedEvidence": {
+              "description": "확정 이후 줄 범위 해시가 달라졌거나(changed) 읽을 수 없게 된(missing) 근거. 경로·줄만 둔다.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["path", "lines", "status"],
+                "properties": {
+                  "path": { "$ref": "#/$defs/relPath" },
+                  "lines": { "type": "array", "prefixItems": [{ "type": "integer", "minimum": 1 }, { "type": "integer", "minimum": 1 }], "minItems": 2, "items": false },
+                  "status": { "enum": ["changed", "missing"] }
+                }
+              }
+            }
+          }
         }
       }
     },

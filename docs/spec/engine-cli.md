@@ -66,6 +66,14 @@ prepare  = check-runtime → collect → aggregate-sessions → diff(직전 스�
 finalize = validate → snapshot → render
 ```
 
+목적 프로필 절차(§4.11)는 분석과 따로 돈다. LLM은 `purpose-prepare`와 `purpose-finalize`를 호출하고, 확정 프로필이 있으면 이후 `prepare`가 참조·표지를 함께 만든다.
+
+```text
+purpose-prepare  = 후보 파일명 + 빈 골격(문서 내용 미열람)
+(사용자가 문서 최대 3개 선택·전송 고지 동의 → LLM이 purpose/draft.json 작성 → 사용자 검토)
+purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.json 저장, 이전 확정본은 history/
+```
+
 ### 4.1 `check-runtime`
 
 - 목적: 실행 조건을 확인한다(PRD §5 2단계).
@@ -236,6 +244,7 @@ finalize = validate → snapshot → render
 - 0.6 → 0.7은 척도 자체가 0~3에서 0~5로 바뀌고 내장 근거가 더해지므로 같은 구성이어도 거의 모든 축 수치가 달라진다. 모든 축이 `rubric_version_changed`로 비교 불가다.
 - 0.7 → 0.7.1(엔진 0.7.1)도 패치 자리만 다르지만 다른 버전이다. `comparability: limited`, 모든 축 `comparable: false`, `reason: "rubric_version_changed"`다. 0.7.1은 JS·TS·Python Hook 스크립트의 주석·문자열 리터럴 속 종료 호출 표지와 스크립트 주석 속 `stop_hook_active`를 근거에서 뺀다(루브릭 §1.7, §4.1). 대부분 구성은 수치가 같고, 그런 주석·문자열이 있던 구성만 SB·VG·SC·CE(PreToolUse 차단 귀속)·ES가 낮아질 수 있다. 이 차이는 구성 변경이 아니며 수집 대상·`contentHash` 입력은 같아 `collectorVersions`(hook 3)는 그대로이고 구성 변경 목록에는 나오지 않는다.
 - 엔진 0.7.0으로 `prepare`한 run은 0.7.1로 `finalize`하지 못한다(V-VERSION, 종료 코드 31). `prepare`부터 다시 실행한다.
+- 엔진 0.8.0(목적 프로필, §4.11)은 루브릭·스키마 버전이 같아 0.7.1 스냅샷과의 비교를 제한하지 않는다. `meta.purposeRef`는 선택 필드라 이전 스냅샷도 그대로 읽는다. 0.7.1로 `prepare`한 run은 0.8.0으로 `finalize`하지 못한다(V-VERSION).
 - `origin: builtin` 구성 요소는 사용자 구성이 아니라서 `componentChanges`에 넣지 않는다(내장 포함·제외 실행 사이도 변경으로 보지 않는다).
 - 비교는 수준과 구성만 본다. LLM 해석 텍스트는 비교하지 않는다.
 
@@ -344,6 +353,101 @@ finalize = validate → snapshot → render
 - 같은 결과는 한 번만 저장하고(결과 색인), 축 결과는 `[수준, 규칙 ID, 미확인, 결합, 상한 규칙]` 행으로 접는다. 조합표에는 `rubricVersion`·`catalogVersion`을 적고, 리포트의 루브릭 버전이나 현재 카탈로그 버전과 다르면 표시하지 않는다(`whatIfTableMismatch`).
 - 예산(PRD §11.1): LLM 토큰을 쓰지 않는다(압축 인벤토리에 넣지 않음). 구성 요소 40개 기준 계산 2초 미만, 조합표 64KB 미만을 테스트로 확인한다.
 
+### 4.11 목적 프로필 (`purpose-prepare`·`purpose-finalize`, PRD FR-07(d))
+
+설계·결정: `docs/ideas/project-purpose-profile.md`(오너 확정 2026-11-30). 확정한 목적에 **이미 계산된** 결과(축 수준·판단 불가·긴장·시너지 트리거·실측 대역)를 비춰 보일 뿐이며 새 수준·지표·판정을 만들지 않는다. 적합도 점수, 충족 개수 요약, 목적 기준 순위, 목적 가중치, 변경 추천은 만들지 않는다(PRD §7.2, MVP 5). 형식은 `schemas/purpose.schema.json`(`purposeSchemaVersion` 0.1), 구현은 `engine/src/purpose.mjs`다.
+
+#### 4.11.1 목적 항목과 입장
+
+고정 목록 v0.1 6개. 표시 순서도 이 순서로 고정한다.
+
+| 항목 ID | 표시 이름 | 문서에서 찾을 표지 |
+|---|---|---|
+| `speed` | 속도 | 작업 완료 시간, 반복 주기, 대기 최소화를 우선한다는 문장 |
+| `reliability` | 신뢰성 | 결함 방지, 테스트·리뷰 통과, 실패 복구를 우선한다는 문장 |
+| `spec_fidelity` | 요구사항 충실도 | 명세·수용 기준·완료 정의를 지키는 것을 우선한다는 문장 |
+| `cost` | 비용 | 토큰·모델 비용·호출 수 절감을 우선한다는 문장 |
+| `autonomy` | 자율성 | 사람 개입 없이 오래 진행하는 것을 우선한다는 문장 |
+| `safety` | 안전 | 파괴적 작업·외부 접근·권한을 제한하는 것을 우선한다는 문장 |
+
+- 입장(`stance`): `prioritized`(중시) / `accepted_tradeoff`(감수 가능) / `unstated`(언급 없음, 기본값이며 `items`에 넣지 않는다). 숫자 가중치·항목 간 순위 필드는 스키마에 없다.
+- 근거 종류(`basis`): `document`(문서 근거, 경로·줄 필수) / `inferred`(LLM 추정, `reason` 한 줄과 참고 경로·줄 필수) / `user`(사용자 입력).
+- 사용자 검토(`review`): `accepted` / `edited` / `added`(근거 종류 `user`) / `rejected`(기록만 남고 대입하지 않음).
+- 대입에 쓰는 항목: `rejected`가 아니고, `inferred`면 `accepted`·`edited`(사용자가 명시적으로 채택)인 것만. 리포트는 `inferred` 항목에 "LLM 추정, 사용자 채택"을 붙인다.
+- 자유 메모(`notes`, 최대 10개): 고정 목록 밖 목적. 축에 대입하지 않고 목록으로만 보인다.
+- 근거(`evidence`, 항목당 최대 5개): `path`(루트 기준 상대 경로, `sources` 안), `lines`([시작, 끝], 1부터, 최대 20줄), `summary`(LLM 한 줄 요약 120자 이하, 원문 인용 금지), `rangeHash`(확정 때 엔진이 계산).
+
+#### 4.11.2 `purpose-prepare`
+
+- 입력: 공통 옵션 `--project`, `--out`, `--json`.
+- 처리: 프로젝트 루트에서 목적 문서 **후보 파일명**만 찾는다. 내용은 열지 않는다.
+  - 확장자 `.md`·`.markdown`·`.mdx`·`.txt`·`.rst`·`.adoc`이고 이름(확장자 제외)에 `readme`·`prd`·`spec`·`plan`·`policy`·`requirement`·`roadmap`·`vision`·`goal`·`purpose`·`charter`·`기획`·`명세`·`정책`·`요구`·`계획`·`목표` 중 하나가 들어간 일반 파일.
+  - 깊이 3 미만(루트, 한 단계, 두 단계 아래). 점으로 시작하는 디렉터리·`node_modules`·`dist`·`build`·`out`·`vendor`·`coverage`·`target`·심볼릭 링크·민감한 이름(§7 R1)은 건너뛴다. 방문 항목 5,000개에서 멈춘다.
+  - 얕은 경로 먼저, 같은 깊이는 경로 코드 유닛 순. 최대 20개(`candidatesTruncated`).
+- 출력 파일: `purpose/draft.template.json`(빈 골격: 버전, `status: "draft"`, `transmissionNotice: "pending"`, 빈 배열들).
+- stdout(`--json`): `{ ok, purposeSchemaVersion, purposeMapVersion, rubricVersion, maxSources: 3, maxEvidenceLines: 20, candidates: [{path, bytes}], candidatesTruncated, items: [{id, label, definition}], stances, bases, transmissionNotice: {required, message}, templatePath, draftPath, profilePath, profileExists }`
+- `transmissionNotice.required`는 확정 프로필이 없을 때(첫 실행) `true`다. LLM은 문서를 열기 전에 이 문구를 채팅으로 알리고 동의를 받는다(분석 프로토콜 §4).
+
+#### 4.11.3 `purpose-finalize`
+
+- 입력: `purpose/draft.json`(LLM이 쓴 초안, 이 절차의 유일한 LLM 쓰기 대상), 선택 `--confirm`, `--now`.
+- 처리: 형식 검증(P-*). `--confirm`이 없으면 검증만 하고 아무것도 쓰지 않는다. `--confirm`이면 근거마다 `rangeHash`를 계산하고 `status: "confirmed"`, `confirmedAt`(=`--now`), `confirmation: "chat_approval_recorded_by_agent"`를 붙여 항목을 고정 순서로 `purpose/profile.json`에 쓴다. 기존 `profile.json`은 지우지 않고 `purpose/history/<이전 confirmedAt 압축형>-<해시 앞 8자>.json`으로 옮긴다. 쓰기 중에는 결과 디렉터리 잠금을 잡는다.
+- 엔진은 채팅 승인이 실제로 있었는지 검증할 수 없다. 리포트는 확정 방식을 "채팅 승인(에이전트 기록)"으로 밝히고, 사용자가 파일을 직접 고친 경우와 구분하지 않는다.
+- `rangeHash`: 그 줄 범위만 정규화(CRLF → LF, BOM 제거, 줄 끝 공백·탭 제거)해 줄바꿈으로 이은 sha256(`sha256:<hex>`). 내용은 출력·저장하지 않는다.
+- 검사
+
+  | checkId | 검사 |
+  |---|---|
+  | P-SCHEMA | 스키마 통과(항목 ID는 고정 목록, 출처 최대 3개, 상대 경로) |
+  | P-VERSION | `purposeMapVersion`·`rubricVersion`이 현재 엔진과 같다(다르면 `purpose-prepare`부터 다시) |
+  | P-STATUS | 초안은 `draft`이고 `confirmedAt`·`confirmation`이 없다. 확정본은 `confirmed`·`confirmedAt`·`confirmation`·모든 근거의 `rangeHash`가 있다 |
+  | P-ITEM-UNIQUE | 항목 ID가 한 번씩만 나온다 |
+  | P-BASIS | `document`는 근거 1개 이상, `inferred`는 `reason`과 근거 1개 이상, `reason`은 `inferred`에만, `added`는 `user` |
+  | P-SOURCES | 출처가 중복 없이 루트 안의 읽을 수 있는 텍스트 파일(1MiB 이하)이고 `.git`·`.harness-lens`·민감한 이름이 아니다. 출처가 있으면 `transmissionNotice: "acknowledged"` |
+  | P-EVIDENCE | 근거 경로가 `sources`에 있고, 시작 ≤ 끝 ≤ 파일 줄 수, 20줄 이하 |
+  | P-NO-QUOTE | 요약이 원문을 옮기지 않았다(공백을 접어 20자 이상인 요약이 범위 안에 그대로 있거나, 20자 이상인 범위의 줄이 요약 안에 그대로 있으면 실패) |
+  | P-SECRET | 모든 문자열에 비밀정보 패턴이 없다(§7) |
+
+- stdout(`--json`): 검증 실패 `{ ok: false, status: "invalid", confirmed: false, checks }`(종료 코드 30), 검증만 `{ ok: true, status: "valid", confirmed: false, items: [{id, stance, basis, review, adopted}] }`, 확정 `{ ok: true, status: "confirmed", confirmed: true, profilePath, profileHash, confirmedAt, previousProfilePath, items }`. `draft.json`이 없으면 41이다.
+
+#### 4.11.4 분석과의 연결
+
+- `prepare`는 `purpose/profile.json`이 있으면 형식을 확인한다. P-SCHEMA·P-STATUS·P-ITEM-UNIQUE·P-BASIS·P-SECRET 중 하나라도 실패하면 대입하지 않고 `limitations`에 `purpose_profile_invalid`를 남긴다. 버전 차이·근거 문서 변화는 형식 오류로 보지 않는다.
+- 스냅샷에는 `meta.purposeRef: { profileHash, confirmedAt, purposeMapVersion, changedEvidence }`만 남긴다. 프로필의 항목·요약·출처는 넣지 않는다. `profileHash`는 `profile.json`의 정규화 JSON sha256이다.
+- `changedEvidence`: `prepare`가 근거 줄 범위를 다시 해시해, 확정 때와 다르면 `changed`, 파일·줄을 읽을 수 없으면 `missing`으로 경로·줄만 남긴다(경로·줄 순). 하나라도 있으면 `limitations`에 `purpose_evidence_changed`. 프로필을 자동으로 바꾸거나 무효로 하지 않는다.
+- 압축 인벤토리에는 `purpose: { purposeMapVersion, rows }`만 더한다. 행은 `[항목 ID, 입장, 축, 표지 종류, 참조 ID…]`이고 실측 상태 표지는 `axes`에 이미 있어 뺀다. 문서 경로·요약은 넣지 않는다. 버전이 달라 표지를 끈 경우 `unavailableReason`만 있다.
+- `diff`: 두 문서의 `purposeRef.profileHash`가 다르면 `comparison.limitations`에 `purpose_profile_changed`("목적 프로필이 바뀜(이전 확정일 → 현재 확정일)")를 넣는다. 축 비교 가능성(`comparability`)은 바꾸지 않는다.
+- `render`: 스냅샷의 `purposeRef.profileHash`와 같은 프로필을 `purpose/profile.json` 또는 `purpose/history/`에서 찾아 표지를 다시 계산해 `hl-data`의 `purpose`로 넣는다(같은 입력 → 같은 표지). 찾지 못하면 "사용한 목적 프로필을 찾을 수 없음"만 넣는다. 프로필이 없으면 `null`이고 목적 영역을 숨긴다.
+
+#### 4.11.5 연결표와 상태 표지(`purposeMapVersion` 0.1)
+
+연결표는 엔진 상수(`PURPOSE_MAP`)이며 출처는 PRD §7.1 축 정의와 루브릭 §1.9·§3이다. 트리거 열은 "연결 축이 걸린 루브릭 §3 트리거 전부"와 같아야 하며 테스트가 확인한다.
+
+| 목적 항목 | 연결 축 | 긴장·시너지 트리거 | 실측(루브릭 §1.9) |
+|---|---|---|---|
+| `speed` | 처리 속도(TP) | T1, T8 | TP-M-01 |
+| `reliability` | 검증 게이트 강도(VG), 실행 안정성(ES) | T1, T2, T3, T4, T5, T9, S2 | ES-M-02. VG는 `needs_ci_pr_results` |
+| `spec_fidelity` | 명세 명확성(SC) | T6, T7 | `needs_ci_pr_results` |
+| `cost` | 비용 효율(CE), 컨텍스트 효율(CX) | T2, T5, T6, T7, T8, T9, T10, S1 | CX-M-02. CE는 `band_metric_undefined` |
+| `autonomy` | 자율성(AU) | T3, T4, T5, S3 | AU-M-02 |
+| `safety` | 안전 경계(SB) | T3, T4, T10, S3 | `session_format_unconfirmed` |
+
+상태 표지(대입하는 항목의 연결 축마다, 여러 개 동시 가능, 표지 사이 순서·가중치 없음):
+
+| 표지 `kind` | 표시 | 조건 | 입장 |
+|---|---|---|---|
+| `axis_unknown` | 판단 불가 | 축 `levelStatus: unknown`(COM-01) | 둘 다 |
+| `no_structural_evidence` | 구조 근거 없음 | 축 수준 0(`<PREFIX>-L0-00`) | 중시 |
+| `strong_config_on_tradeoff` | 감수 가능 축에 강제 구성 있음 | 축 수준 4 이상(정보만, 줄이라는 뜻이 아님) | 감수 가능 |
+| `tension_matched` | 긴장 있음 | 연결표의 긴장 트리거가 `tensionCandidates`에 있다 | 둘 다 |
+| `synergy_matched` | 시너지 있음 | 연결표의 시너지 트리거가 `tensionCandidates`에 있다 | 둘 다 |
+| `measured_status` | 실측 상태 | 실측이면 대역·`bandRuleId`·지표, 아니면 `blockedReason` | 둘 다 |
+
+- 항목은 고정 순서, 축은 PRD §7.1 순서로 낸다. 표지 개수·심각도로 정렬하지 않는다. 한 트리거가 한 목적의 연결 축 두 개에 걸리면 앞 축에 한 번만 붙인다(축별로 중복해 세지 않게).
+- 맞지 않은 트리거는 표시하지 않는다. 표지에는 참조(규칙 ID·트리거 ID·근거 ID·지표 ID)를 함께 둔다.
+- 버전 가드: 프로필의 `purposeMapVersion`이 엔진과 다르면 `purpose_map_version_changed`, `rubricVersion`이 분석과 다르면 `rubric_version_changed`로 표지를 모두 끄고 "연결표 버전이 달라 다시 확인 필요"를 보인다.
+- 점수 금지: 출력에 적합도·점수·개수·합계·순위·가중치 필드가 없다(테스트 확인). 해석에는 `V-PURPOSE-NO-SCORE`(§9)가 목적 적합도·충족 개수·목적 기준 순위 표현을 막는다.
+
 ## 5. `.harness-lens/` 구조
 
 ```text
@@ -353,6 +457,11 @@ finalize = validate → snapshot → render
 ├── lock                        # 실행 중 잠금 {pid, startedAt}
 ├── latest.json                 # {"snapshotId": "..."}
 ├── report.html                 # 최신 리포트 사본
+├── purpose/                    # 목적 프로필(§4.11). 스냅샷과 수명이 따로다
+│   ├── draft.template.json     # purpose-prepare 산출(빈 골격)
+│   ├── draft.json              # LLM 작성 초안(목적 절차의 유일한 LLM 쓰기 대상)
+│   ├── profile.json            # purpose-finalize --confirm 산출(확정본)
+│   └── history/<confirmedAt>-<해시 8자>.json  # 이전 확정본
 ├── runs/<runId>/               # 실행 작업 공간. 최근 5개만 남긴다
 │   ├── run.json                # 상태(prepared|validated|failed|snapshotted), 버전, 시간, draftHash
 │   ├── inventory.json          # collect 산출
@@ -416,6 +525,7 @@ finalize = validate → snapshot → render
 | `managed` | OS별 관리형 설정 파일(`managed-settings.json`) | `project_and_user`일 때 |
 | 세션 기록 | `<config-dir>/projects/**/*.jsonl`, `subagents/agent-*.meta.json`의 `agentType` | `--no-sessions`가 아니면(§8) |
 | 귀속 보조 | 세션 `cwd`의 `.git` 파일 한 개(`gitdir:` 줄만) | 세션 집계 시 |
+| 목적 문서(예외) | `purpose-prepare`: 후보 **파일명**만(내용 미열람). `purpose-finalize`·`prepare`: 사용자가 고른 출처(최대 3개)의 근거 줄 범위만 읽어 `rangeHash`·원문 인용 검사에 쓴다. 내용은 출력·저장·전송하지 않고 경로·줄·해시만 남긴다. 루트 경계·심볼릭 링크·민감한 이름 규칙은 같다 | 확정 프로필이 있거나 목적 절차 실행 시(§4.11) |
 
 읽기 경계:
 
@@ -559,6 +669,7 @@ finalize = validate → snapshot → render
 | V-RANGE | 표시 값(실측이면 band, 아니면 level)이 `range` 안에 있고 `min ≤ max`다 |
 | V-MATURITY | 진행도 = min(1, current ÷ required), 상태와 진행도가 맞고, `deltaFromPredicted` = band − predictedLevel이다 |
 | V-TOKEN-SUM | `total` = 위치별 합 = 모델별 합(가중치는 ±0.5 허용)이고 위치별 비중 합이 1(±0.005)이다 |
+| V-PURPOSE-NO-SCORE | 해석 문자열에 목적 적합도·부합도·충족률·점수·순위, `적합도 <숫자>`, `목적에 <숫자>%`, `중시(목적) 항목 N개 중` 표현이 없다(§4.11.5, 검증기 0.5.0) |
 | V-SECRET-RESCAN | `interpretation`의 모든 문자열이 R3에 걸리지 않는다 |
 
 ## 10. 결정론 보장
@@ -601,6 +712,7 @@ finalize = validate → snapshot → render
 - `read_sources_in_components`: status가 read이고 동일 origin의 구성 요소 paths에 있는 출처만 생략한다. **실제 생략한 출처만** `compaction.readSourceRefs`에 `[구성 요소 인덱스, 경로 인덱스]`(0부터 시작)로 기록한다. 각 참조 `[ci, pi]`를 `{origin: components[ci].origin, path: components[ci].paths[pi], status: "read"}`로 복원한다. 목록에 없는 구성 요소 경로(예: 가상 `plugin|harness-lens/SKILL.md`)는 복원하거나 읽지 않는다. 다른 origin·미등록 경로·실패 출처는 보존한다.
 - `comparison_component_duplicates`: 변경 항목 name·paths가 현재 componentId의 구성 요소와 같으면 생략한다. 같은 구성 요소에서 복원하며 name이 없으면 paths[0]이다. 삭제된 구성 요소는 값이 남는다.
 
+- `purpose`(§4.11.4): 확정 목적 프로필이 있으면 표지 요약 행만 더한다. 압축 대상이 아니며 크기는 항목 6개 × 연결 축 수 × 맞은 트리거 수에 묶인다.
 - `axis_delta_rows`(0.7): `comparison.axisDeltas`를 `comparison.axisDeltaRows`의 `[axis, previousLevel, currentLevel, previousState, currentState, comparable, reason]` 행으로 접는다. 값은 그대로다.
 
 위 생략으로도 목표를 넘으면 fact를 줄이기 전에 한 번 더 무손실로 접는다. 이 단계 이후(fact 축소·설명 속성 생략·세션 참고 집계 생략 포함)의 결과에는 모두 적용된다.

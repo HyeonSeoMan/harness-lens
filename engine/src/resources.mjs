@@ -17,3 +17,8 @@ export function skillDir() {
 export function loadSchema() {
   return JSON.parse(readFileSync(path.join(skillDir(), 'schemas', 'analysis.schema.json'), 'utf8'));
 }
+
+// 목적 프로필 형식(engine-cli.md §4.11). 분석 결과 스키마와 따로 둔다(스냅샷에는 purposeRef만 들어간다).
+export function loadPurposeSchema() {
+  return JSON.parse(readFileSync(path.join(skillDir(), 'schemas', 'purpose.schema.json'), 'utf8'));
+}

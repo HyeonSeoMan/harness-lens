@@ -8,9 +8,9 @@ if (Number(process.versions.node.split('.')[0]) < 20) {
 
 // src/cli.mjs
 import { spawn } from "child_process";
-import { accessSync, constants as fsc, existsSync as existsSync6, readdirSync as readdirSync5, realpathSync as realpathSync4, rmSync as rmSync3, statSync as statSync5, writeFileSync as writeFileSync2 } from "fs";
+import { accessSync, constants as fsc, existsSync as existsSync7, readFileSync as readFileSync7, readdirSync as readdirSync6, realpathSync as realpathSync4, rmSync as rmSync3, statSync as statSync5, writeFileSync as writeFileSync2 } from "fs";
 import { homedir as homedir4 } from "os";
-import path8 from "path";
+import path9 from "path";
 import { performance } from "perf_hooks";
 import { pathToFileURL } from "url";
 
@@ -54,8 +54,8 @@ function weightedUnits(model, bucket) {
 var unitsToWeighted = (units) => units / REF_INPUT;
 
 // src/constants.mjs
-var ENGINE_VERSION = "0.7.1";
-var VALIDATOR_VERSION = "0.4.2";
+var ENGINE_VERSION = "0.8.0";
+var VALIDATOR_VERSION = "0.5.0";
 var SCHEMA_VERSION = "0.1";
 var RUBRIC_VERSION = "0.7.1";
 var SESSION_PARSER_VERSION = "6";
@@ -188,6 +188,9 @@ function hashInput(value) {
 }
 function hashJson(value) {
   return sha256tag(hashInput(value));
+}
+function normalizeContent(text) {
+  return text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
 }
 var componentId = (kind, origin, key) => `c_${sha256hex(`${kind}|${origin}|${key}`).slice(0, 12)}`;
 var evidenceId = (cid, keyPath, line, family) => `ev_${sha256hex(`${cid}|${keyPath ?? ""}|${line ?? ""}|${family}`).slice(0, 12)}`;
@@ -694,12 +697,12 @@ function detectSecrets(text) {
   for (const m of text.matchAll(QUOTED_RUN)) if (shannonEntropy(m[2]) >= 4) kinds.push("high_entropy");
   return kinds;
 }
-function mapStrings(value, fn, path9 = "") {
-  if (typeof value === "string") return fn(value, path9);
-  if (Array.isArray(value)) return value.map((v, i) => mapStrings(v, fn, `${path9}/${i}`));
+function mapStrings(value, fn, path10 = "") {
+  if (typeof value === "string") return fn(value, path10);
+  if (Array.isArray(value)) return value.map((v, i) => mapStrings(v, fn, `${path10}/${i}`));
   if (value && typeof value === "object") {
     const out = {};
-    for (const [k, v] of Object.entries(value)) out[k] = mapStrings(v, fn, `${path9}/${k}`);
+    for (const [k, v] of Object.entries(value)) out[k] = mapStrings(v, fn, `${path10}/${k}`);
     return out;
   }
   return value;
@@ -2111,6 +2114,12 @@ function diffAnalyses(prev, cur) {
       limit("session_parser_changed", "세션 파서 버전이 달라 실측 상태 축은 비교할 수 없다.");
     }
   }
+  const pp = prev.meta.purposeRef ?? null;
+  const cp = cur.meta.purposeRef ?? null;
+  if (((pp == null ? void 0 : pp.profileHash) ?? null) !== ((cp == null ? void 0 : cp.profileHash) ?? null)) {
+    const at = (r) => r ? `${r.confirmedAt.slice(0, 10)} 확정` : "없음";
+    limitations.push({ code: "purpose_profile_changed", message: `목적 프로필이 바뀜(${at(pp)} → ${at(cp)}). 축 수준 비교와는 무관하며, 목적에 비춘 표시는 각 스냅샷이 쓴 프로필 기준이다.` });
+  }
   const userComps = (doc) => doc.engine.inventory.components.filter((c) => c.origin !== "builtin");
   const prevComps = new Map(userComps(prev).map((c) => [c.id, c]));
   const curComps = new Map(userComps(cur).map((c) => [c.id, c]));
@@ -2398,7 +2407,7 @@ function reportClient() {
   function stateText(a) {
     return a.maturity.state === "measured" ? "실측" : "예측";
   }
-  function rangeText(a) {
+  function rangeText2(a) {
     var reasons = a.range.reasonCodes.filter(function(c) {
       return c !== "measured_band";
     }).map(reasonText);
@@ -2630,7 +2639,7 @@ function reportClient() {
     var delta = d && d.comparable && d.previousLevel !== d.currentLevel ? " · 이전 " + (d.previousLevel === null ? "?" : d.previousLevel) + " → 현재 " + (d.currentLevel === null ? "?" : d.currentLevel) : "";
     var prog = m.measurable && m.progress !== null ? el("span", { class: "mini", role: "img", "aria-label": "진행도 " + Math.round(m.progress * 100) + "%" }, el("span", { style: "width:" + Math.round(m.progress * 100) + "%" })) : null;
     var shownText = m.state === "measured" ? "실측 대역 " + a.measured.band + " (실측) · " + levelText(a).replace("수준", "구조 수준") : levelText(a) + " (예측)";
-    return el("li", null, [el("b", null, AXIS[a.axis]), " ", shownText, " · " + rangeText(a) + delta, el("br"), prog, el("span", { class: "muted" }, mt)]);
+    return el("li", null, [el("b", null, AXIS[a.axis]), " ", shownText, " · " + rangeText2(a) + delta, el("br"), prog, el("span", { class: "muted" }, mt)]);
   }));
   radarSec.appendChild(el("p", { class: "muted" }, "처리 속도·자율성의 세션 표본은 메인 스레드 도구 호출이 관측된 프로젝트·워커 세션만 셉니다. 도구 작업 없는 대화도 전체 사용량에는 포함됩니다."));
   radarSec.appendChild(el("div", { class: "radar-wrap" }, [
@@ -3185,7 +3194,7 @@ function reportClient() {
       note ? list("반례 가능성", note.counterexamples) : null,
       note ? list("추가 검증 방법", note.validation) : null,
       fs.length ? el("div", null, [el("b", null, "발견"), el("ul", { class: "tight" }, fs.map(findingItem))]) : null,
-      el("details", null, [el("summary", null, "엔진 근거 " + a.source.evidenceIds.length + "개 · " + rangeText(a)), evList(a.source.evidenceIds)])
+      el("details", null, [el("summary", null, "엔진 근거 " + a.source.evidenceIds.length + "개 · " + rangeText2(a)), evList(a.source.evidenceIds)])
     ]));
   });
   function findingItem(f) {
@@ -5624,7 +5633,7 @@ function serializeForScript(value) {
   return JSON.stringify(canonical(value)).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 var escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-function renderReport(analysis, { whatIf = null } = {}) {
+function renderReport(analysis, { whatIf = null, purpose = null } = {}) {
   const { value: safe } = rescanAndRedact(analysis);
   const mismatch = whatIf && whatIfTableMismatch(whatIf, { rubricVersion: safe.rubricVersion });
   const wi = !whatIf ? null : mismatch ? { unavailable: mismatch, rubricVersion: whatIf.rubricVersion ?? null, catalogVersion: whatIf.catalogVersion ?? null } : rescanAndRedact(whatIf).value;
@@ -5644,7 +5653,7 @@ function renderReport(analysis, { whatIf = null } = {}) {
 </head>
 <body>
 <main id="app"><p>이 리포트는 JavaScript로 그립니다. 브라우저에서 스크립트를 허용하면 내용을 볼 수 있습니다. 결과 루트에서 열었다면 원본 데이터는 snapshots/${escapeHtml(safe.meta.snapshotId)}/analysis.json에 있습니다. 스냅샷 폴더에서 열었다면 같은 폴더의 analysis.json을 확인하세요.</p></main>
-<script type="application/json" id="hl-data">${serializeForScript({ analysis: safe, whatIf: wi })}</script>
+<script type="application/json" id="hl-data">${serializeForScript({ analysis: safe, whatIf: wi, purpose: purpose && rescanAndRedact(purpose).value })}</script>
 <script>${script}</script>
 </body>
 </html>
@@ -5665,6 +5674,9 @@ function skillDir() {
 }
 function loadSchema() {
   return JSON.parse(readFileSync4(path5.join(skillDir(), "schemas", "analysis.schema.json"), "utf8"));
+}
+function loadPurposeSchema() {
+  return JSON.parse(readFileSync4(path5.join(skillDir(), "schemas", "purpose.schema.json"), "utf8"));
 }
 
 // src/session-aggregate.mjs
@@ -5873,8 +5885,25 @@ function runSemanticChecks(doc) {
     }
     record("V-TOKEN-SUM", problems);
   }
+  {
+    const problems = [];
+    const walk = (v, at) => {
+      if (typeof v === "string") {
+        if (PURPOSE_SCORE_PATTERNS.some((re) => re.test(v))) problems.push(`interpretation${at}`);
+      } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}[${i}]`));
+      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, `${at}.${k}`);
+    };
+    walk(llm, "");
+    record("V-PURPOSE-NO-SCORE", problems.slice(0, 5).map((p) => `${p}: 목적 적합도·충족 개수·목적 기준 순위 표현`));
+  }
   return results;
 }
+var PURPOSE_SCORE_PATTERNS = [
+  /목적\s*(?:적합도|부합도|충족률|점수|순위)/,
+  /적합도\s*\d/,
+  /목적에\s*\d+(?:\.\d+)?\s*%/,
+  /(?:중시|목적)\s*항목\s*\d+\s*개\s*중/
+];
 
 // src/schema-validator.mjs
 var ANNOTATIONS = /* @__PURE__ */ new Set(["$schema", "$id", "$comment", "title", "description", "$defs"]);
@@ -5942,76 +5971,76 @@ function createValidator(rootSchema) {
     }
     return node;
   }
-  function check(schema, value, path9) {
+  function check(schema, value, path10) {
     if (schema === true) return [];
-    if (schema === false) return [`${path9}: 허용되지 않는 값`];
+    if (schema === false) return [`${path10}: 허용되지 않는 값`];
     const errors = [];
     for (const key of Object.keys(schema)) {
       if (!ANNOTATIONS.has(key) && !SUPPORTED.has(key)) {
-        throw new Error(`지원하지 않는 스키마 키워드 '${key}' (${path9})`);
+        throw new Error(`지원하지 않는 스키마 키워드 '${key}' (${path10})`);
       }
     }
-    if (schema.$ref) errors.push(...check(resolve(schema.$ref), value, path9));
+    if (schema.$ref) errors.push(...check(resolve(schema.$ref), value, path10));
     if (schema.type !== void 0) {
       const types = Array.isArray(schema.type) ? schema.type : [schema.type];
       if (!types.some((t2) => matchesType(value, t2))) {
-        return [...errors, `${path9}: 타입 ${types.join("|")} 필요, 실제 ${typeOf(value)}`];
+        return [...errors, `${path10}: 타입 ${types.join("|")} 필요, 실제 ${typeOf(value)}`];
       }
     }
     if (schema.enum && !schema.enum.some((e) => deepEqual(e, value))) {
-      errors.push(`${path9}: ${JSON.stringify(value)}는 enum ${JSON.stringify(schema.enum)}에 없음`);
+      errors.push(`${path10}: ${JSON.stringify(value)}는 enum ${JSON.stringify(schema.enum)}에 없음`);
     }
     if ("const" in schema && !deepEqual(schema.const, value)) {
-      errors.push(`${path9}: const ${JSON.stringify(schema.const)} 필요`);
+      errors.push(`${path10}: const ${JSON.stringify(schema.const)} 필요`);
     }
     const t = typeOf(value);
     if (t === "string") {
       const len = [...value].length;
-      if (schema.minLength !== void 0 && len < schema.minLength) errors.push(`${path9}: 길이 ${len} < ${schema.minLength}`);
-      if (schema.maxLength !== void 0 && len > schema.maxLength) errors.push(`${path9}: 길이 ${len} > ${schema.maxLength}`);
-      if (schema.pattern !== void 0 && !regex(schema.pattern).test(value)) errors.push(`${path9}: 패턴 ${schema.pattern} 불일치`);
-      if (schema.format === "date-time" && !DATE_TIME.test(value)) errors.push(`${path9}: date-time 형식 아님`);
+      if (schema.minLength !== void 0 && len < schema.minLength) errors.push(`${path10}: 길이 ${len} < ${schema.minLength}`);
+      if (schema.maxLength !== void 0 && len > schema.maxLength) errors.push(`${path10}: 길이 ${len} > ${schema.maxLength}`);
+      if (schema.pattern !== void 0 && !regex(schema.pattern).test(value)) errors.push(`${path10}: 패턴 ${schema.pattern} 불일치`);
+      if (schema.format === "date-time" && !DATE_TIME.test(value)) errors.push(`${path10}: date-time 형식 아님`);
     }
     if (t === "integer" || t === "number") {
-      if (schema.minimum !== void 0 && value < schema.minimum) errors.push(`${path9}: ${value} < ${schema.minimum}`);
-      if (schema.maximum !== void 0 && value > schema.maximum) errors.push(`${path9}: ${value} > ${schema.maximum}`);
+      if (schema.minimum !== void 0 && value < schema.minimum) errors.push(`${path10}: ${value} < ${schema.minimum}`);
+      if (schema.maximum !== void 0 && value > schema.maximum) errors.push(`${path10}: ${value} > ${schema.maximum}`);
     }
     if (t === "array") {
-      if (schema.minItems !== void 0 && value.length < schema.minItems) errors.push(`${path9}: 항목 ${value.length} < ${schema.minItems}`);
-      if (schema.maxItems !== void 0 && value.length > schema.maxItems) errors.push(`${path9}: 항목 ${value.length} > ${schema.maxItems}`);
+      if (schema.minItems !== void 0 && value.length < schema.minItems) errors.push(`${path10}: 항목 ${value.length} < ${schema.minItems}`);
+      if (schema.maxItems !== void 0 && value.length > schema.maxItems) errors.push(`${path10}: 항목 ${value.length} > ${schema.maxItems}`);
       if (schema.uniqueItems) {
         const seen = new Set(value.map((v) => JSON.stringify(canonical2(v))));
-        if (seen.size !== value.length) errors.push(`${path9}: 중복 항목`);
+        if (seen.size !== value.length) errors.push(`${path10}: 중복 항목`);
       }
       const prefix = schema.prefixItems ?? [];
       prefix.forEach((s, i) => {
-        if (i < value.length) errors.push(...check(s, value[i], `${path9}[${i}]`));
+        if (i < value.length) errors.push(...check(s, value[i], `${path10}[${i}]`));
       });
       if (schema.items !== void 0) {
-        for (let i = prefix.length; i < value.length; i++) errors.push(...check(schema.items, value[i], `${path9}[${i}]`));
+        for (let i = prefix.length; i < value.length; i++) errors.push(...check(schema.items, value[i], `${path10}[${i}]`));
       }
     }
     if (t === "object") {
       for (const key of schema.required ?? []) {
-        if (!(key in value)) errors.push(`${path9}: 필수 속성 '${key}' 없음`);
+        if (!(key in value)) errors.push(`${path10}: 필수 속성 '${key}' 없음`);
       }
       const props = schema.properties ?? {};
       for (const [key, v] of Object.entries(value)) {
-        if (key in props) errors.push(...check(props[key], v, `${path9}.${key}`));
-        else if (schema.additionalProperties !== void 0) errors.push(...check(schema.additionalProperties, v, `${path9}.${key}`));
+        if (key in props) errors.push(...check(props[key], v, `${path10}.${key}`));
+        else if (schema.additionalProperties !== void 0) errors.push(...check(schema.additionalProperties, v, `${path10}.${key}`));
       }
     }
-    for (const s of schema.allOf ?? []) errors.push(...check(s, value, path9));
-    if (schema.anyOf && !schema.anyOf.some((s) => check(s, value, path9).length === 0)) {
-      errors.push(`${path9}: anyOf 중 일치하는 스키마 없음`);
+    for (const s of schema.allOf ?? []) errors.push(...check(s, value, path10));
+    if (schema.anyOf && !schema.anyOf.some((s) => check(s, value, path10).length === 0)) {
+      errors.push(`${path10}: anyOf 중 일치하는 스키마 없음`);
     }
-    if (schema.oneOf && schema.oneOf.filter((s) => check(s, value, path9).length === 0).length !== 1) {
-      errors.push(`${path9}: oneOf 중 정확히 하나가 일치해야 함`);
+    if (schema.oneOf && schema.oneOf.filter((s) => check(s, value, path10).length === 0).length !== 1) {
+      errors.push(`${path10}: oneOf 중 정확히 하나가 일치해야 함`);
     }
-    if (schema.not && check(schema.not, value, path9).length === 0) errors.push(`${path9}: not 조건 위반`);
+    if (schema.not && check(schema.not, value, path10).length === 0) errors.push(`${path10}: not 조건 위반`);
     if (schema.if !== void 0) {
-      const branch = check(schema.if, value, path9).length === 0 ? schema.then : schema.else;
-      if (branch !== void 0) errors.push(...check(branch, value, path9));
+      const branch = check(schema.if, value, path10).length === 0 ? schema.then : schema.else;
+      if (branch !== void 0) errors.push(...check(branch, value, path10));
     }
     return errors;
   }
@@ -6088,10 +6117,369 @@ function validateRun({ out, runId, agent, model, now }) {
   return { status, checks, analysis };
 }
 
+// src/purpose.mjs
+import { existsSync as existsSync6, lstatSync as lstatSync2, readdirSync as readdirSync5, readFileSync as readFileSync6 } from "fs";
+import path8 from "path";
+var PURPOSE_SCHEMA_VERSION = "0.1";
+var PURPOSE_MAP_VERSION = "0.1";
+var PURPOSE_MAX_SOURCES = 3;
+var PURPOSE_MAX_EVIDENCE_LINES = 20;
+var PURPOSE_MAX_CANDIDATES = 20;
+var PURPOSE_CONFIRMATION = "chat_approval_recorded_by_agent";
+var PURPOSE_ITEMS = [
+  { id: "speed", label: "속도", definition: "작업 완료 시간, 반복 주기, 대기 최소화를 우선한다는 문장" },
+  { id: "reliability", label: "신뢰성", definition: "결함 방지, 테스트·리뷰 통과, 실패 복구를 우선한다는 문장" },
+  { id: "spec_fidelity", label: "요구사항 충실도", definition: "명세·수용 기준·완료 정의를 지키는 것을 우선한다는 문장" },
+  { id: "cost", label: "비용", definition: "토큰·모델 비용·호출 수 절감을 우선한다는 문장" },
+  { id: "autonomy", label: "자율성", definition: "사람 개입 없이 오래 진행하는 것을 우선한다는 문장" },
+  { id: "safety", label: "안전", definition: "파괴적 작업·외부 접근·권한을 제한하는 것을 우선한다는 문장" }
+];
+var PURPOSE_ITEM_IDS = PURPOSE_ITEMS.map((x) => x.id);
+var STANCES = { prioritized: "중시", accepted_tradeoff: "감수 가능", unstated: "언급 없음" };
+var BASES = { document: "문서 근거", inferred: "LLM 추정", user: "사용자 입력" };
+var PURPOSE_MAP = {
+  speed: { axes: ["throughput"], triggers: ["T1", "T8"] },
+  reliability: { axes: ["verification_gate_strength", "execution_stability"], triggers: ["T1", "T2", "T3", "T4", "T5", "T9", "S2"] },
+  spec_fidelity: { axes: ["spec_clarity"], triggers: ["T6", "T7"] },
+  cost: { axes: ["cost_efficiency", "context_efficiency"], triggers: ["T2", "T5", "T6", "T7", "T8", "T9", "T10", "S1"] },
+  autonomy: { axes: ["autonomy"], triggers: ["T3", "T4", "T5", "S3"] },
+  safety: { axes: ["safety_boundary"], triggers: ["T3", "T4", "T10", "S3"] }
+};
+var MARKER_KINDS = {
+  axis_unknown: "판단 불가",
+  no_structural_evidence: "구조 근거 없음",
+  strong_config_on_tradeoff: "감수 가능 축에 강제 구성 있음",
+  tension_matched: "긴장 있음",
+  synergy_matched: "시너지 있음",
+  measured_status: "실측 상태"
+};
+var MARKER_ORDER = Object.keys(MARKER_KINDS);
+var DOC_EXT = /\.(md|markdown|mdx|txt|rst|adoc)$/i;
+var DOC_NAME = /(readme|prd|spec|plan|policy|policies|requirement|roadmap|vision|goal|purpose|charter|기획|명세|정책|요구|계획|목표)/i;
+var SKIP_DIRS2 = /* @__PURE__ */ new Set(["node_modules", "dist", "build", "out", "vendor", "coverage", "target"]);
+var MAX_DEPTH = 3;
+var MAX_VISITED = 5e3;
+function purposeCandidates(projectRoot) {
+  const found = [];
+  let visited = 0;
+  const walk = (rel, depth) => {
+    let entries;
+    try {
+      entries = readdirSync5(path8.join(projectRoot, rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => compareCodeUnits(a.name, b.name));
+    for (const e of entries) {
+      if (++visited > MAX_VISITED) return;
+      if (e.isSymbolicLink()) continue;
+      const child = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        if (e.name.startsWith(".") || SKIP_DIRS2.has(e.name) || depth + 1 >= MAX_DEPTH) continue;
+        walk(child, depth + 1);
+      } else if (e.isFile() && DOC_EXT.test(e.name) && DOC_NAME.test(e.name.replace(DOC_EXT, "")) && !isSensitiveFile(e.name)) {
+        let bytes = null;
+        try {
+          bytes = lstatSync2(path8.join(projectRoot, child)).size;
+        } catch {
+        }
+        found.push({ path: child, depth, bytes });
+      }
+    }
+  };
+  walk("", 0);
+  found.sort((a, b) => a.depth - b.depth || compareCodeUnits(a.path, b.path));
+  return {
+    candidates: found.slice(0, PURPOSE_MAX_CANDIDATES).map(({ path: p, bytes }) => ({ path: p, bytes })),
+    truncated: found.length > PURPOSE_MAX_CANDIDATES || visited > MAX_VISITED
+  };
+}
+function purposeTemplate() {
+  return {
+    purposeSchemaVersion: PURPOSE_SCHEMA_VERSION,
+    purposeMapVersion: PURPOSE_MAP_VERSION,
+    rubricVersion: RUBRIC_VERSION,
+    status: "draft",
+    transmissionNotice: "pending",
+    sources: [],
+    items: [],
+    notes: [],
+    notices: []
+  };
+}
+function readLines(projectRoot, rel) {
+  const r = readTextInside(projectRoot, rel, TEXT_LIMIT_BYTES);
+  if (r.status !== "ok" || r.text === void 0) return { status: r.status === "ok" ? "unreadable" : r.status, reason: r.reason };
+  const lines = normalizeContent(r.text).split("\n");
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  return { status: "ok", lines };
+}
+var rangeText = (lines, [start, end]) => lines.slice(start - 1, end).map((l) => l.replace(/[ \t]+$/, "")).join("\n");
+var rangeHashOf = (lines, range) => sha256tag(rangeText(lines, range));
+function sourcePathProblem(rel) {
+  const parts = toPosix(rel).split("/");
+  if (parts.includes(".git") || parts.includes(".harness-lens")) return "Harness Lens 결과 디렉터리와 .git 안의 파일은 목적 문서로 쓸 수 없다";
+  if (isSensitiveFile(rel)) return "민감한 이름의 파일은 열지 않는다";
+  return null;
+}
+function checkPurposeDoc(doc, { projectRoot, mode, schema = loadPurposeSchema() }) {
+  const checks = [];
+  const record = (checkId, problems) => checks.push({ checkId, status: problems.length ? "fail" : "pass", message: problems.length ? truncate(problems.join("; "), 600) : null });
+  const schemaErrors = createValidator(schema)(doc);
+  record("P-SCHEMA", schemaErrors.slice(0, 8));
+  if (schemaErrors.length) return { checks };
+  {
+    const p = [];
+    if (doc.purposeMapVersion !== PURPOSE_MAP_VERSION) p.push(`purposeMapVersion ${doc.purposeMapVersion} ≠ 엔진 ${PURPOSE_MAP_VERSION}`);
+    if (doc.rubricVersion !== RUBRIC_VERSION) p.push(`rubricVersion ${doc.rubricVersion} ≠ 엔진 ${RUBRIC_VERSION}`);
+    record("P-VERSION", p);
+  }
+  {
+    const p = [];
+    if (mode === "draft" && doc.status !== "draft") p.push("초안의 status는 draft여야 한다(확정은 purpose-finalize --confirm이 기록한다)");
+    if (mode === "profile") {
+      if (doc.status !== "confirmed" || !doc.confirmedAt || doc.confirmation !== PURPOSE_CONFIRMATION) p.push("확정 프로필에는 status confirmed, confirmedAt, confirmation이 있어야 한다");
+      const evs = [...doc.items.flatMap((it) => it.evidence), ...doc.notes.flatMap((n) => n.evidence)];
+      if (evs.some((ev) => ev.rangeHash === void 0)) p.push("확정 프로필의 근거에는 rangeHash가 있어야 한다");
+    }
+    if (mode === "draft" && (doc.confirmedAt !== void 0 || doc.confirmation !== void 0)) p.push("초안에는 confirmedAt·confirmation을 쓰지 않는다");
+    record("P-STATUS", p);
+  }
+  {
+    const p = [];
+    const ids = doc.items.map((x) => x.id);
+    for (const id of new Set(ids)) if (ids.filter((x) => x === id).length > 1) p.push(`목적 항목 ${id}가 두 번 나온다`);
+    record("P-ITEM-UNIQUE", p);
+  }
+  {
+    const p = [];
+    for (const it of doc.items) {
+      if (it.basis === "document" && !it.evidence.length) p.push(`${it.id}: 문서 근거(document)에는 경로·줄 근거가 1개 이상 필요하다`);
+      if (it.basis === "inferred" && (!it.reason || !it.evidence.length)) p.push(`${it.id}: LLM 추정(inferred)에는 reason과 참고한 경로·줄 근거가 필요하다`);
+      if (it.basis !== "inferred" && it.reason) p.push(`${it.id}: reason은 inferred에만 쓴다`);
+      if (it.review === "added" && it.basis !== "user") p.push(`${it.id}: 사용자가 추가한 항목(added)의 근거 종류는 user다`);
+    }
+    for (const [i, n] of doc.notes.entries()) {
+      if (n.basis === "document" && !n.evidence.length) p.push(`notes[${i}]: 문서 근거 메모에는 경로·줄 근거가 필요하다`);
+    }
+    record("P-BASIS", p);
+  }
+  const lineCache = /* @__PURE__ */ new Map();
+  const sourcePaths = /* @__PURE__ */ new Set();
+  {
+    const p = [];
+    for (const s of doc.sources) {
+      if (sourcePaths.has(s.path)) {
+        p.push(`출처 ${s.path}가 두 번 나온다`);
+        continue;
+      }
+      sourcePaths.add(s.path);
+      const bad = sourcePathProblem(s.path);
+      if (bad) {
+        p.push(`${s.path}: ${bad}`);
+        continue;
+      }
+      const r = readLines(projectRoot, s.path);
+      if (r.status !== "ok") p.push(`${s.path}: 프로젝트 루트 안의 읽을 수 있는 텍스트 파일이 아니다(${r.reason ?? r.status})`);
+      else lineCache.set(s.path, r.lines);
+    }
+    if (mode === "draft" && doc.sources.length && doc.transmissionNotice !== "acknowledged") {
+      p.push("문서를 읽었다면 transmissionNotice는 acknowledged여야 한다(첫 실행 전송 고지와 동의, 프로토콜 §4)");
+    }
+    record("P-SOURCES", p);
+  }
+  {
+    const p = [];
+    const verbatim = [];
+    const each = (where, ev) => {
+      const tag = `${where} ${ev.path}:${ev.lines[0]}-${ev.lines[1]}`;
+      if (!sourcePaths.has(ev.path)) {
+        p.push(`${tag}: sources에 없는 경로다`);
+        return;
+      }
+      const lines = lineCache.get(ev.path);
+      if (!lines) return;
+      const [start, end] = ev.lines;
+      if (start > end) {
+        p.push(`${tag}: 시작 줄이 끝 줄보다 크다`);
+        return;
+      }
+      if (end - start + 1 > PURPOSE_MAX_EVIDENCE_LINES) p.push(`${tag}: 근거당 ${PURPOSE_MAX_EVIDENCE_LINES}줄을 넘는다`);
+      if (end > lines.length) {
+        p.push(`${tag}: 파일은 ${lines.length}줄이다`);
+        return;
+      }
+      if (quotesRange(ev.summary, lines.slice(start - 1, end))) verbatim.push(`${tag}: summary가 원문 줄을 그대로 옮겼다. 한 줄 요약으로 다시 쓴다`);
+    };
+    doc.items.forEach((it) => it.evidence.forEach((ev) => each(it.id, ev)));
+    doc.notes.forEach((n, i) => n.evidence.forEach((ev) => each(`notes[${i}]`, ev)));
+    record("P-EVIDENCE", p);
+    record("P-NO-QUOTE", verbatim);
+  }
+  {
+    const hits = [];
+    mapStrings(doc, (s, at) => {
+      const kinds = detectSecrets(s);
+      if (kinds.length) hits.push(`${at}: ${kinds.join(",")}`);
+      return s;
+    });
+    record("P-SECRET", hits);
+  }
+  return { checks, lineCache };
+}
+function quotesRange(summary, rangeLines) {
+  const squash = (s) => s.replace(/\s+/g, " ").trim();
+  const sum = squash(summary);
+  const joined = squash(rangeLines.join(" "));
+  if ([...sum].length >= 20 && joined.includes(sum)) return true;
+  return rangeLines.some((l) => {
+    const t = squash(l.replace(/^[#>*\-\d.\s|]+/, ""));
+    return [...t].length >= 20 && sum.includes(t);
+  });
+}
+function confirmProfile(draft, lineCache, confirmedAt) {
+  const withHash = (ev) => ({ ...ev, rangeHash: rangeHashOf(lineCache.get(ev.path), ev.lines) });
+  return {
+    ...draft,
+    status: "confirmed",
+    confirmedAt,
+    confirmation: PURPOSE_CONFIRMATION,
+    items: [...draft.items].sort((a, b) => PURPOSE_ITEM_IDS.indexOf(a.id) - PURPOSE_ITEM_IDS.indexOf(b.id)).map((it) => ({ ...it, evidence: it.evidence.map(withHash) })),
+    notes: draft.notes.map((n) => ({ ...n, evidence: n.evidence.map(withHash) }))
+  };
+}
+var profileHash = (profile) => hashJson(profile);
+function adoption(item) {
+  if (item.review === "rejected") return { adopted: false, reason: "rejected_by_user" };
+  if (item.basis === "inferred" && item.review !== "accepted" && item.review !== "edited") return { adopted: false, reason: "inferred_not_adopted" };
+  return { adopted: true, reason: null };
+}
+function changedEvidence(profile, projectRoot) {
+  const out = [];
+  const cache = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Set();
+  const evs = [...profile.items.flatMap((it) => it.evidence), ...profile.notes.flatMap((n) => n.evidence)];
+  for (const ev of evs) {
+    const key = `${ev.path}:${ev.lines[0]}-${ev.lines[1]}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!cache.has(ev.path)) cache.set(ev.path, sourcePathProblem(ev.path) ? { status: "escape" } : readLines(projectRoot, ev.path));
+    const r = cache.get(ev.path);
+    if (r.status !== "ok" || ev.lines[1] > r.lines.length) out.push({ path: ev.path, lines: ev.lines, status: "missing" });
+    else if (rangeHashOf(r.lines, ev.lines) !== ev.rangeHash) out.push({ path: ev.path, lines: ev.lines, status: "changed" });
+  }
+  return out.sort((a, b) => compareCodeUnits(a.path, b.path) || a.lines[0] - b.lines[0] || a.lines[1] - b.lines[1]);
+}
+function loadProfile(out, projectRoot) {
+  const file = path8.join(out, "purpose", "profile.json");
+  if (!existsSync6(file)) return null;
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync6(file, "utf8"));
+  } catch {
+    return { invalid: ["profile.json이 올바른 JSON이 아니다"] };
+  }
+  const { checks } = checkPurposeDoc(doc, { projectRoot, mode: "profile" });
+  const tolerated = /* @__PURE__ */ new Set(["P-EVIDENCE", "P-SOURCES", "P-NO-QUOTE", "P-VERSION"]);
+  const fails = checks.filter((c) => c.status === "fail" && !tolerated.has(c.checkId));
+  if (fails.length) return { invalid: fails.map((c) => `${c.checkId}: ${c.message}`) };
+  return { profile: doc };
+}
+function purposeRefOf(profile, projectRoot) {
+  return {
+    profileHash: profileHash(profile),
+    confirmedAt: profile.confirmedAt,
+    purposeMapVersion: profile.purposeMapVersion,
+    changedEvidence: changedEvidence(profile, projectRoot)
+  };
+}
+function findProfileByHash(out, hash) {
+  const dir = path8.join(out, "purpose");
+  const files = [path8.join(dir, "profile.json")];
+  try {
+    for (const f of readdirSync5(path8.join(dir, "history")).sort(compareCodeUnits).reverse()) files.push(path8.join(dir, "history", f));
+  } catch {
+  }
+  for (const f of files) {
+    try {
+      const doc = JSON.parse(readFileSync6(f, "utf8"));
+      if (profileHash(doc) === hash) return doc;
+    } catch {
+    }
+  }
+  return null;
+}
+function purposeMarkers(profile, analysis) {
+  const versionProblem = profile.purposeMapVersion !== PURPOSE_MAP_VERSION ? "purpose_map_version_changed" : profile.rubricVersion !== analysis.rubricVersion ? "rubric_version_changed" : null;
+  const axisById = new Map(analysis.engine.axes.map((a) => [a.axis, a]));
+  const byItem = new Map(profile.items.map((it) => [it.id, it]));
+  const items = PURPOSE_ITEMS.map(({ id }) => {
+    const it = byItem.get(id);
+    if (!it) return { id, stance: "unstated", adopted: false, axes: [] };
+    const { adopted, reason } = adoption(it);
+    const base = { id, stance: it.stance, basis: it.basis, review: it.review, adopted, excludedReason: reason };
+    if (!adopted || versionProblem) return { ...base, axes: [] };
+    const linked = AXES.filter((a) => PURPOSE_MAP[id].axes.includes(a));
+    const attached = /* @__PURE__ */ new Set();
+    const axes = linked.map((axis) => {
+      const a = axisById.get(axis);
+      const markers = [];
+      if (a.levelStatus === "unknown") markers.push({ kind: "axis_unknown", refs: ["COM-01"] });
+      if (it.stance === "prioritized" && a.levelStatus === "assessed" && a.level === 0) markers.push({ kind: "no_structural_evidence", refs: [a.source.ruleId ?? `${AXIS_PREFIX[axis]}-L0-00`] });
+      if (it.stance === "accepted_tradeoff" && a.levelStatus === "assessed" && a.level >= 4) markers.push({ kind: "strong_config_on_tradeoff", level: a.level, refs: [a.source.ruleId] });
+      for (const t of analysis.engine.tensionCandidates) {
+        if (!PURPOSE_MAP[id].triggers.includes(t.tensionId) || !t.axes.includes(axis) || attached.has(t.tensionId)) continue;
+        attached.add(t.tensionId);
+        markers.push({ kind: t.kind === "synergy" ? "synergy_matched" : "tension_matched", tensionId: t.tensionId, axes: t.axes, refs: [t.tensionId, ...t.evidenceIds] });
+      }
+      markers.push(measuredMarker(a));
+      markers.sort((x, y) => MARKER_ORDER.indexOf(x.kind) - MARKER_ORDER.indexOf(y.kind) || compareCodeUnits(x.tensionId ?? "", y.tensionId ?? ""));
+      return { axis, level: a.level, levelStatus: a.levelStatus, ruleId: a.source.ruleId, markers };
+    });
+    return { ...base, axes };
+  });
+  return { purposeMapVersion: PURPOSE_MAP_VERSION, available: !versionProblem, unavailableReason: versionProblem, items };
+}
+function measuredMarker(a) {
+  var _a, _b, _c;
+  if (((_a = a.maturity) == null ? void 0 : _a.state) === "measured" && a.measured) {
+    return { kind: "measured_status", state: "measured", band: a.measured.band, bandRuleId: a.measured.bandRuleId, heuristic: a.measured.heuristic, refs: [a.measured.bandRuleId, ...a.measured.metrics.map((m) => m.metricId)] };
+  }
+  return { kind: "measured_status", state: "predicted", blockedReason: ((_b = a.maturity) == null ? void 0 : _b.blockedReason) ?? null, refs: ((_c = a.maturity) == null ? void 0 : _c.blockedReason) ? [a.maturity.blockedReason] : [] };
+}
+function purposeCompactRows(markers) {
+  if (!markers.available) return { purposeMapVersion: markers.purposeMapVersion, unavailableReason: markers.unavailableReason, rows: [] };
+  const rows = [];
+  for (const it of markers.items) {
+    if (!it.adopted) continue;
+    for (const ax of it.axes) for (const m of ax.markers) if (m.kind !== "measured_status") rows.push([it.id, it.stance, ax.axis, m.kind, ...m.refs]);
+  }
+  return { purposeMapVersion: markers.purposeMapVersion, rows };
+}
+function purposeReportData(out, analysis) {
+  const ref = analysis.meta.purposeRef;
+  if (!ref) return null;
+  const profile = findProfileByHash(out, ref.profileHash);
+  if (!profile) return { missing: true, ref };
+  const evs = (list) => list.map((e) => ({ path: e.path, lines: e.lines, summary: e.summary }));
+  return {
+    ref,
+    profile: {
+      confirmedAt: profile.confirmedAt,
+      confirmation: profile.confirmation,
+      sources: profile.sources.map((s) => s.path),
+      items: profile.items.map((it) => ({ id: it.id, stance: it.stance, basis: it.basis, review: it.review, reason: it.reason ?? null, evidence: evs(it.evidence) })),
+      notes: profile.notes.map((n) => ({ text: n.text, basis: n.basis, evidence: evs(n.evidence) })),
+      notices: profile.notices
+    },
+    markers: purposeMarkers(profile, analysis)
+  };
+}
+
 // src/cli.mjs
-var FLAGS = /* @__PURE__ */ new Set(["json", "strict-budget", "quiet", "no-sessions", "no-builtins", "full-rescan", "open", "no-open", "list"]);
+var FLAGS = /* @__PURE__ */ new Set(["json", "strict-budget", "quiet", "no-sessions", "no-builtins", "full-rescan", "open", "no-open", "list", "confirm"]);
 var VALUED = /* @__PURE__ */ new Set(["project", "out", "scope", "config-dir", "now", "run", "model", "agent", "from", "to", "snapshot", "add", "remove"]);
-var COMMANDS = ["check-runtime", "collect", "aggregate-sessions", "prepare", "validate", "snapshot", "diff", "render", "finalize", "whatif"];
+var COMMANDS = ["check-runtime", "collect", "aggregate-sessions", "prepare", "validate", "snapshot", "diff", "render", "finalize", "whatif", "purpose-prepare", "purpose-finalize"];
 var NODE_MESSAGE = "Harness Lens 엔진에는 Node.js 20 이상이 필요합니다. https://nodejs.org 에서 설치한 뒤 다시 요청하세요.";
 function parseArgs(argv) {
   const [command, ...rest] = argv;
@@ -6131,15 +6519,15 @@ var Ctx = class {
     if (this._root) return this._root;
     let root;
     if (this.opts.project) {
-      root = path8.resolve(this.opts.project);
+      root = path9.resolve(this.opts.project);
     } else {
       let dir = process.cwd();
       for (; ; ) {
-        if (existsSync6(path8.join(dir, ".git"))) {
+        if (existsSync7(path9.join(dir, ".git"))) {
           root = dir;
           break;
         }
-        const up = path8.dirname(dir);
+        const up = path9.dirname(dir);
         if (up === dir) break;
         dir = up;
       }
@@ -6154,13 +6542,13 @@ var Ctx = class {
     return root;
   }
   get out() {
-    return path8.resolve(this.opts.out ?? path8.join(this.projectRoot, ".harness-lens"));
+    return path9.resolve(this.opts.out ?? path9.join(this.projectRoot, ".harness-lens"));
   }
   get scope() {
     return this.opts.scope ?? "project";
   }
   get configDir() {
-    return path8.resolve(this.opts["config-dir"] ?? process.env.CLAUDE_CONFIG_DIR ?? path8.join(homedir4(), ".claude"));
+    return path9.resolve(this.opts["config-dir"] ?? process.env.CLAUDE_CONFIG_DIR ?? path9.join(homedir4(), ".claude"));
   }
 };
 function checkRuntime(ctx) {
@@ -6168,7 +6556,7 @@ function checkRuntime(ctx) {
   if (major < MIN_NODE_MAJOR) return { ok: false, code: "node_too_old", message: NODE_MESSAGE };
   if (!SUPPORTED_PLATFORMS.includes(process.platform)) return { ok: false, code: "platform_unsupported", message: `지원하지 않는 플랫폼입니다: ${process.platform}` };
   let dir = ctx.out;
-  while (!existsSync6(dir)) dir = path8.dirname(dir);
+  while (!existsSync7(dir)) dir = path9.dirname(dir);
   try {
     accessSync(dir, fsc.W_OK);
   } catch {
@@ -6226,7 +6614,7 @@ function configSinceMs(ctx, col) {
   for (const src of col.sources) {
     if (src.status !== "read" || src.origin !== "project_shared" && src.origin !== "project_local") continue;
     try {
-      const m = Math.floor(statSync5(path8.join(ctx.projectRoot, src.path)).mtimeMs / 1e3) * 1e3;
+      const m = Math.floor(statSync5(path9.join(ctx.projectRoot, src.path)).mtimeMs / 1e3) * 1e3;
       if (best === null || m > best) best = m;
     } catch {
     }
@@ -6256,7 +6644,7 @@ function runCollect(ctx) {
       analysisType: "static",
       scope: { preset: ctx.scope, sources: col.origins },
       configurationHash: col.configurationHash,
-      project: { displayName: truncate(path8.basename(rootReal) || "project", 200), rootPathHash: sha256tag(rootReal.split(path8.sep).join("/")) },
+      project: { displayName: truncate(path9.basename(rootReal) || "project", 200), rootPathHash: sha256tag(rootReal.split(path9.sep).join("/")) },
       analyzer: { agent: "unknown", model: null, modelSource: "unknown" },
       engineInfo: { version: ENGINE_VERSION, nodeVersion: process.version, platform: process.platform, sessionParserVersion: SESSION_PARSER_VERSION, pricingTableVersion: PRICING_TABLE_VERSION, collectorVersions: COLLECTOR_VERSIONS, metricSetVersion: "2" }
     };
@@ -6329,7 +6717,7 @@ function foldRows(compact) {
   }
   return compact;
 }
-function compactInventory(draft, kbKeys) {
+function compactInventory(draft, kbKeys, purpose = null) {
   var _a;
   const e = draft.engine;
   const sessions = { ...e.sessions, contextPerTurn: e.sessions.contextPerTurn && { ...e.sessions.contextPerTurn, series: void 0 } };
@@ -6357,6 +6745,8 @@ function compactInventory(draft, kbKeys) {
         selfCost: { componentId: e.selfCost.componentId, alwaysLoadedTokens: e.selfCost.alwaysLoadedTokens }
       },
       knowledgeBaseKeys: kbKeys,
+      // 목적 대입 표지 요약 행(engine-cli.md §4.11.4). 문서 경로·요약은 넣지 않는다.
+      purpose,
       compaction: { omitted: ["contentHash", ...e.inventory.components.some((c) => c.ruleHashes) ? ["ruleHashes"] : [], ...e.inventory.components.some((c) => c.origin === "builtin") ? ["builtin_component_attributes"] : [], ...((_a2 = draft.meta.engineInfo) == null ? void 0 : _a2.collectorVersions) ? ["meta.engineInfo.collectorVersions"] : [], "null_and_empty_array_keys"], factLimitPerAxis: factLimit, omittedFacts }
     });
   };
@@ -6525,6 +6915,15 @@ function cmdPrepare(ctx) {
         limitations: engineLimitations(c.col, ctx, sessions, agg.info)
       }
     };
+    let purposeRows = null;
+    const loaded = loadProfile(out, ctx.projectRoot);
+    if (loaded == null ? void 0 : loaded.profile) {
+      draft.meta.purposeRef = purposeRefOf(loaded.profile, ctx.projectRoot);
+      purposeRows = purposeCompactRows(purposeMarkers(loaded.profile, draft));
+      if (draft.meta.purposeRef.changedEvidence.length) draft.engine.limitations.push({ code: "purpose_evidence_changed", message: `목적 프로필 근거 줄 범위 ${draft.meta.purposeRef.changedEvidence.length}곳이 확정 이후 바뀌었거나 읽을 수 없습니다. 프로필은 그대로 쓰며, 다시 확인하려면 목적 절차를 다시 실행하세요.` });
+    } else if (loaded == null ? void 0 : loaded.invalid) {
+      draft.engine.limitations.push({ code: "purpose_profile_invalid", message: `목적 프로필(purpose/profile.json) 형식이 올바르지 않아 목적 대입을 하지 않았습니다: ${truncate(loaded.invalid.join("; "), 400)}` });
+    }
     if (prevId) {
       ctx.log(`Harness Lens: 이전 스냅샷 ${prevId}과 비교 중…`);
       draft.engine.comparison = ctx.time("diff", () => diffAnalyses(prevSnap, draft));
@@ -6559,11 +6958,11 @@ function cmdPrepare(ctx) {
     }
     const whatIfTable = rescanAndRedact(precomputeWhatIf(c.whatIf)).value;
     finishSelfCost(null);
-    const compact = compactInventory(draft, c.kbKeys);
+    const compact = compactInventory(draft, c.kbKeys, purposeRows);
     const inventoryTokens = estimateTokens(compact);
     finishSelfCost(inventoryTokens);
     const { axes: _ignored, ...engineNoAxes } = draft.engine;
-    writeJson(path8.join(dir, "inventory.json"), {
+    writeJson(path9.join(dir, "inventory.json"), {
       meta: draft.meta,
       inventory: engineNoAxes.inventory,
       evidence: engineNoAxes.evidence,
@@ -6572,12 +6971,12 @@ function cmdPrepare(ctx) {
       limitations: draft.engine.limitations,
       knowledgeBaseKeys: c.kbKeys
     });
-    writeJson(path8.join(dir, "sessions.json"), sessions);
-    writeJson(path8.join(dir, "whatif.json"), whatIfTable);
-    writeJson(path8.join(dir, "draft.json"), draft);
-    atomicWrite(path8.join(dir, "inventory.compact.json"), compact);
-    writeJson(path8.join(dir, "interpretation.template.json"), interpretationTemplate(axes, draft.engine.comparison));
-    writeJson(path8.join(dir, "run.json"), {
+    writeJson(path9.join(dir, "sessions.json"), sessions);
+    writeJson(path9.join(dir, "whatif.json"), whatIfTable);
+    writeJson(path9.join(dir, "draft.json"), draft);
+    atomicWrite(path9.join(dir, "inventory.compact.json"), compact);
+    writeJson(path9.join(dir, "interpretation.template.json"), interpretationTemplate(axes, draft.engine.comparison));
+    writeJson(path9.join(dir, "run.json"), {
       runId: c.runId,
       status: "prepared",
       startedAt: ctx.now,
@@ -6596,9 +6995,9 @@ function cmdPrepare(ctx) {
     const result = {
       ok: true,
       runId: c.runId,
-      compactInventoryPath: path8.join(dir, "inventory.compact.json"),
-      interpretationTemplatePath: path8.join(dir, "interpretation.template.json"),
-      interpretationPath: path8.join(dir, "interpretation.json"),
+      compactInventoryPath: path9.join(dir, "inventory.compact.json"),
+      interpretationTemplatePath: path9.join(dir, "interpretation.template.json"),
+      interpretationPath: path9.join(dir, "interpretation.json"),
       hasComparison: draft.engine.comparison !== null,
       sessionsStatus: sessions.status,
       estimatedInventoryTokens: inventoryTokens
@@ -6614,7 +7013,7 @@ function cmdCollect(ctx) {
   requireRuntime(ctx);
   ensureOutDir(ctx.out);
   const c = runCollect(ctx);
-  writeJson(path8.join(runDir(ctx.out, c.runId), "inventory.json"), {
+  writeJson(path9.join(runDir(ctx.out, c.runId), "inventory.json"), {
     meta: c.meta,
     inventory: c.inventory,
     evidence: c.evidence,
@@ -6642,22 +7041,22 @@ function cmdValidate(ctx) {
 function cmdSnapshot(ctx) {
   var _a;
   if (!ctx.opts.run) throw new EngineError(EXIT.USAGE, "--run <runId>가 필요합니다.");
-  const file = path8.join(runDir(ctx.out, ctx.opts.run), "analysis.json");
-  if (!existsSync6(file)) throw new EngineError(EXIT.NOT_FOUND, `run ${ctx.opts.run}의 analysis.json이 없습니다. validate를 먼저 실행하세요.`);
+  const file = path9.join(runDir(ctx.out, ctx.opts.run), "analysis.json");
+  if (!existsSync7(file)) throw new EngineError(EXIT.NOT_FOUND, `run ${ctx.opts.run}의 analysis.json이 없습니다. validate를 먼저 실행하세요.`);
   const analysis = readJson(file);
   if (((_a = analysis.validation) == null ? void 0 : _a.status) !== "valid") throw new EngineError(EXIT.INVALID, "검증을 통과하지 못한 결과는 스냅샷으로 저장하지 않습니다.");
   const { value: safe } = rescanAndRedact(analysis);
-  const whatIfFile = path8.join(runDir(ctx.out, ctx.opts.run), "whatif.json");
-  const extra = existsSync6(whatIfFile) ? { "whatif.json": readJson(whatIfFile) } : {};
+  const whatIfFile = path9.join(runDir(ctx.out, ctx.opts.run), "whatif.json");
+  const extra = existsSync7(whatIfFile) ? { "whatif.json": readJson(whatIfFile) } : {};
   ctx.time("snapshot", () => commitSnapshot(ctx.out, safe, extra));
   try {
     promoteState(ctx.out, sessionsStagingDir(runDir(ctx.out, ctx.opts.run)));
   } catch {
     ctx.log("경고: 세션 누적 집계를 확정하지 못했습니다. 다음 분석에서 같은 구간을 다시 읽습니다.");
   }
-  const runFile = path8.join(runDir(ctx.out, ctx.opts.run), "run.json");
-  if (existsSync6(runFile)) writeJson(runFile, { ...readJson(runFile), status: "snapshotted" });
-  return { result: { ok: true, snapshotId: safe.meta.snapshotId, analysisPath: path8.join(snapshotDir(ctx.out, safe.meta.snapshotId), "analysis.json") } };
+  const runFile = path9.join(runDir(ctx.out, ctx.opts.run), "run.json");
+  if (existsSync7(runFile)) writeJson(runFile, { ...readJson(runFile), status: "snapshotted" });
+  return { result: { ok: true, snapshotId: safe.meta.snapshotId, analysisPath: path9.join(snapshotDir(ctx.out, safe.meta.snapshotId), "analysis.json") } };
 }
 function browserCommand(platform, target) {
   if (platform === "darwin") return ["open", [target]];
@@ -6681,23 +7080,23 @@ function cmdRender(ctx) {
   const id = ctx.opts.snapshot ?? latestSnapshotId(ctx.out);
   if (!id) throw new EngineError(EXIT.NOT_FOUND, "렌더링할 스냅샷이 없습니다.");
   const analysis = loadSnapshot(ctx.out, id);
-  const whatIfFile = path8.join(snapshotDir(ctx.out, id), "whatif.json");
+  const whatIfFile = path9.join(snapshotDir(ctx.out, id), "whatif.json");
   let html;
   try {
-    const whatIf = existsSync6(whatIfFile) ? readJson(whatIfFile) : null;
-    html = ctx.time("render", () => renderReport(analysis, { whatIf }));
-    atomicWrite(path8.join(snapshotDir(ctx.out, id), "report.html"), html);
-    atomicWrite(path8.join(ctx.out, "report.html"), html);
+    const whatIf = existsSync7(whatIfFile) ? readJson(whatIfFile) : null;
+    html = ctx.time("render", () => renderReport(analysis, { whatIf, purpose: purposeReportData(ctx.out, analysis) }));
+    atomicWrite(path9.join(snapshotDir(ctx.out, id), "report.html"), html);
+    atomicWrite(path9.join(ctx.out, "report.html"), html);
   } catch {
     throw new EngineError(EXIT.RENDER, "리포트를 만들지 못했습니다. 스냅샷은 저장돼 있습니다.");
   }
-  const reportPath = path8.join(ctx.out, "report.html");
+  const reportPath = path9.join(ctx.out, "report.html");
   const opened = ctx.opts.open ? openInBrowser(reportPath) : false;
   return { result: { ok: true, snapshotId: id, reportPath, opened } };
 }
 function cmdFinalize(ctx) {
   const out = ctx.out;
-  if (!existsSync6(out)) throw new EngineError(EXIT.NOT_FOUND, "결과 디렉터리가 없습니다. prepare를 먼저 실행하세요.");
+  if (!existsSync7(out)) throw new EngineError(EXIT.NOT_FOUND, "결과 디렉터리가 없습니다. prepare를 먼저 실행하세요.");
   const unlock = acquireLock(out);
   try {
     const v = cmdValidate(ctx);
@@ -6724,12 +7123,12 @@ function resolveTo(ctx) {
   if (to && !to.startsWith("run:")) return loadSnapshot(ctx.out, to);
   let runId = to == null ? void 0 : to.slice(4);
   if (!runId) {
-    const dir = path8.join(ctx.out, "runs");
-    const runs = existsSync6(dir) ? readdirSync5(dir).filter((d) => existsSync6(path8.join(dir, d, "draft.json"))).sort() : [];
+    const dir = path9.join(ctx.out, "runs");
+    const runs = existsSync7(dir) ? readdirSync6(dir).filter((d) => existsSync7(path9.join(dir, d, "draft.json"))).sort() : [];
     runId = runs[runs.length - 1];
   }
-  const file = runId && path8.join(runDir(ctx.out, runId), "draft.json");
-  if (!file || !existsSync6(file)) throw new EngineError(EXIT.NOT_FOUND, "비교할 run이 없습니다.");
+  const file = runId && path9.join(runDir(ctx.out, runId), "draft.json");
+  if (!file || !existsSync7(file)) throw new EngineError(EXIT.NOT_FOUND, "비교할 run이 없습니다.");
   return readJson(file);
 }
 function cmdDiff(ctx) {
@@ -6780,6 +7179,82 @@ function cmdWhatIf(ctx) {
   if (badRemove.length) throw new EngineError(EXIT.USAGE, `끌 수 없는 componentId: ${badRemove.join(", ")}. 내장·Harness Lens 자신·근거 없는 구성 요소는 끌 수 없습니다. 목록은 --list로 봅니다.`);
   return { result: { ok: true, ...runWhatIf(c.whatIf, { add, remove }) } };
 }
+var purposeDir = (out) => path9.join(out, "purpose");
+var TRANSMISSION_NOTICE = "고른 목적 문서(최대 3개)는 사용 중인 LLM이 읽으므로 그 LLM 제공자에게 전달됩니다. Harness Lens 엔진은 문서 내용을 저장·전송하지 않고 경로·줄 범위·해시만 남깁니다.";
+function cmdPurposePrepare(ctx) {
+  requireRuntime(ctx);
+  const out = ctx.out;
+  ensureOutDir(out);
+  const { candidates, truncated } = ctx.time("purpose-prepare", () => purposeCandidates(ctx.projectRoot));
+  const dir = purposeDir(out);
+  const templatePath = path9.join(dir, "draft.template.json");
+  writeJson(templatePath, purposeTemplate());
+  const profilePath = path9.join(dir, "profile.json");
+  const profileExists = existsSync7(profilePath);
+  return {
+    result: {
+      ok: true,
+      purposeSchemaVersion: PURPOSE_SCHEMA_VERSION,
+      purposeMapVersion: PURPOSE_MAP_VERSION,
+      rubricVersion: RUBRIC_VERSION,
+      maxSources: PURPOSE_MAX_SOURCES,
+      maxEvidenceLines: PURPOSE_MAX_EVIDENCE_LINES,
+      candidates,
+      candidatesTruncated: truncated,
+      items: PURPOSE_ITEMS,
+      stances: STANCES,
+      bases: BASES,
+      // 첫 실행(확정 프로필 없음)이면 문서를 읽기 전에 채팅으로 고지하고 동의를 받는다(프로토콜 §4).
+      transmissionNotice: { required: !profileExists, message: TRANSMISSION_NOTICE },
+      templatePath,
+      draftPath: path9.join(dir, "draft.json"),
+      profilePath,
+      profileExists
+    }
+  };
+}
+function cmdPurposeFinalize(ctx) {
+  const out = ctx.out;
+  const dir = purposeDir(out);
+  const draftPath = path9.join(dir, "draft.json");
+  if (!existsSync7(draftPath)) throw new EngineError(EXIT.NOT_FOUND, "purpose/draft.json이 없습니다. purpose-prepare를 먼저 실행하고 초안을 쓰세요.");
+  let draft;
+  try {
+    draft = readJson(draftPath);
+  } catch {
+    throw new EngineError(EXIT.INVALID, "purpose/draft.json이 올바른 JSON이 아닙니다.");
+  }
+  const { checks, lineCache } = ctx.time("purpose-finalize", () => checkPurposeDoc(draft, { projectRoot: ctx.projectRoot, mode: "draft" }));
+  const failed = checks.filter((c) => c.status !== "pass");
+  if (failed.length) return { result: { ok: false, status: "invalid", confirmed: false, checks: failed }, exit: EXIT.INVALID };
+  const summary = draft.items.map((it) => ({ id: it.id, stance: it.stance, basis: it.basis, review: it.review, adopted: adoption(it).adopted }));
+  if (!ctx.opts.confirm) return { result: { ok: true, status: "valid", confirmed: false, items: summary, checks: [] } };
+  ensureOutDir(out);
+  const unlock = acquireLock(out);
+  try {
+    const profile = confirmProfile(draft, lineCache, ctx.now);
+    const profilePath = path9.join(dir, "profile.json");
+    let previousProfilePath = null;
+    if (existsSync7(profilePath)) {
+      let prev = null;
+      try {
+        prev = readJson(profilePath);
+      } catch {
+      }
+      const stamp = (prev == null ? void 0 : prev.confirmedAt) ? compactUtc(prev.confirmedAt) : "unknown";
+      const tag = prev ? profileHash(prev).slice(7, 15) : "invalid";
+      previousProfilePath = path9.join(dir, "history", `${stamp}-${tag}.json`);
+      atomicWrite(previousProfilePath, readFileSync7(profilePath));
+    }
+    writeJson(profilePath, profile);
+    ctx.log(`Harness Lens: 목적 프로필을 확정했습니다 (${profilePath}).`);
+    return {
+      result: { ok: true, status: "confirmed", confirmed: true, profilePath, profileHash: profileHash(profile), confirmedAt: profile.confirmedAt, previousProfilePath, items: summary, checks: [] }
+    };
+  } finally {
+    unlock();
+  }
+}
 var HANDLERS = {
   "check-runtime": (ctx) => {
     const r = checkRuntime(ctx);
@@ -6794,7 +7269,9 @@ var HANDLERS = {
   diff: cmdDiff,
   render: cmdRender,
   finalize: cmdFinalize,
-  whatif: cmdWhatIf
+  whatif: cmdWhatIf,
+  "purpose-prepare": cmdPurposePrepare,
+  "purpose-finalize": cmdPurposeFinalize
 };
 function main(argv) {
   let ctx = null;
@@ -6806,7 +7283,7 @@ function main(argv) {
     const { result, exit = 0 } = HANDLERS[command](ctx);
     if (json) process.stdout.write(`${JSON.stringify(result)}
 `);
-    else if (command === "diff" || command === "check-runtime" || command === "collect" || command === "aggregate-sessions" || command === "whatif") process.stdout.write(stableStringify(result));
+    else if (command === "diff" || command === "check-runtime" || command === "collect" || command === "aggregate-sessions" || command === "whatif" || command.startsWith("purpose-")) process.stdout.write(stableStringify(result));
     if (!json && exit === EXIT.INVALID) {
       for (const c of result.checks ?? []) process.stderr.write(`${c.checkId}: ${c.status} ${c.message ?? ""}
 `);
@@ -6817,8 +7294,8 @@ function main(argv) {
     let message = err instanceof EngineError ? err.message : "내부 오류가 발생했습니다.";
     if (code === EXIT.INTERNAL && ctx) {
       try {
-        const file = path8.join(ctx.out, ctx.opts.run ? path8.join("runs", ctx.opts.run) : "", "error.json");
-        if (existsSync6(path8.dirname(file))) {
+        const file = path9.join(ctx.out, ctx.opts.run ? path9.join("runs", ctx.opts.run) : "", "error.json");
+        if (existsSync7(path9.dirname(file))) {
           writeFileSync2(file, stableStringify({ message: String((err == null ? void 0 : err.message) ?? err).slice(0, 300), engineVersion: ENGINE_VERSION, at: ctx.now }));
           message = `${message} ${file}`;
         }

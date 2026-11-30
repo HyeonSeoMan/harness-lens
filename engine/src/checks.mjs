@@ -185,5 +185,26 @@ export function runSemanticChecks(doc) {
     record('V-TOKEN-SUM', problems);
   }
 
+  // V-PURPOSE-NO-SCORE: 해석에 목적 적합도·충족 개수·목적 기준 순위를 쓰지 않는다(engine-cli.md §4.11.5, 프로토콜 §4).
+  // 목적에 비춘 표시는 엔진 표지만 리포트에 보인다.
+  {
+    const problems = [];
+    const walk = (v, at) => {
+      if (typeof v === 'string') {
+        if (PURPOSE_SCORE_PATTERNS.some((re) => re.test(v))) problems.push(`interpretation${at}`);
+      } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}[${i}]`));
+      else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${at}.${k}`);
+    };
+    walk(llm, '');
+    record('V-PURPOSE-NO-SCORE', problems.slice(0, 5).map((p) => `${p}: 목적 적합도·충족 개수·목적 기준 순위 표현`));
+  }
+
   return results;
 }
+
+const PURPOSE_SCORE_PATTERNS = [
+  /목적\s*(?:적합도|부합도|충족률|점수|순위)/,
+  /적합도\s*\d/,
+  /목적에\s*\d+(?:\.\d+)?\s*%/,
+  /(?:중시|목적)\s*항목\s*\d+\s*개\s*중/,
+];
