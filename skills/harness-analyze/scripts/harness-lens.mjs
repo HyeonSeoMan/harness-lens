@@ -2944,9 +2944,9 @@ function reportClient() {
   })));
   var pu = data.purpose;
   var PURPOSE = [["speed", "속도"], ["reliability", "신뢰성"], ["spec_fidelity", "요구사항 충실도"], ["cost", "비용"], ["autonomy", "자율성"], ["safety", "안전"]];
-  var PURPOSE_NAME = {};
+  var PURPOSE_NAME2 = {};
   PURPOSE.forEach(function(x) {
-    PURPOSE_NAME[x[0]] = x[1];
+    PURPOSE_NAME2[x[0]] = x[1];
   });
   var STANCE = { prioritized: "중시", accepted_tradeoff: "감수 가능", unstated: "언급 없음" };
   var BASIS = { document: "문서 근거", inferred: "LLM 추정, 사용자 채택", user: "사용자 입력" };
@@ -3441,6 +3441,12 @@ var REPORT_CSS = `
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
 main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+#static-axis-summary { display: none; max-width: 1080px; margin: 0 auto; padding: 24px 16px; }
+@media print {
+  #static-axis-summary { display: block; }
+  #static-axis-summary .tablewrap { overflow: visible; }
+  #static-axis-summary tr { break-inside: avoid; }
+}
 h1 { font-size: 24px; margin: 0 0 4px; }
 h2 { font-size: 19px; margin: 32px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 h3 { font-size: 16px; margin: 18px 0 8px; }
@@ -5781,10 +5787,52 @@ function serializeForScript(value) {
   return JSON.stringify(canonical(value)).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 var escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var AXIS_NAME = {
+  spec_clarity: "명세 명확성",
+  verification_gate_strength: "검증 게이트 강도",
+  execution_stability: "실행 안정성",
+  throughput: "처리 속도",
+  cost_efficiency: "비용 효율",
+  context_efficiency: "컨텍스트 효율",
+  autonomy: "자율성",
+  safety_boundary: "안전 경계"
+};
+var PURPOSE_NAME = { speed: "속도", reliability: "신뢰성", spec_fidelity: "요구사항 충실도", cost: "비용", autonomy: "자율성", safety: "안전" };
+function staticPurposeStatus(purpose, axis) {
+  if (purpose.missing) return "목적 프로필 없음";
+  if (!purpose.markers.available) return "연결표·루브릭 버전이 달라 다시 확인 필요";
+  const labels = purpose.markers.items.filter((it) => it.adopted).flatMap((it) => it.axes.filter((a) => a.axis === axis).map((a) => {
+    const markers = a.markers.map((m) => {
+      if (m.kind === "axis_unknown") return "판단 불가";
+      if (m.kind === "no_structural_evidence") return "구조 근거 없음(수준 0)";
+      if (m.kind === "strong_config_on_tradeoff") return `감수 가능 축에 강제 구성 있음(수준 ${m.level})`;
+      if (m.kind === "tension_matched") return `긴장 트리거 ${m.tensionId} 맞음`;
+      if (m.kind === "synergy_matched") return `시너지 트리거 ${m.tensionId} 맞음`;
+      return m.state === "measured" ? `실측 대역 ${m.band}` : "실측 없음";
+    });
+    return `${PURPOSE_NAME[it.id]}(${it.stance === "prioritized" ? "중시" : "감수 가능"}): ${markers.join(" · ")}`;
+  }));
+  return labels.join(" / ") || "연결된 목적 항목 없음";
+}
+function staticAxisSummary(analysis, purpose) {
+  const axes = analysis.engine.axes;
+  const assessed = axes.filter((a) => a.levelStatus === "assessed" && a.level !== null).length;
+  const rows = axes.map((a) => `<tr><th scope="row">${escapeHtml(AXIS_NAME[a.axis])}</th><td>${a.levelStatus === "assessed" && a.level !== null ? escapeHtml(a.level) : "판단 불가"}</td><td>${a.maturity.state === "measured" && a.measured ? escapeHtml(a.measured.band) : "실측 없음"}</td><td>${a.source.evidenceIds.length}</td>${purpose ? `<td>${escapeHtml(staticPurposeStatus(purpose, a.axis))}</td>` : ""}</tr>`).join("\n");
+  return `<section id="static-axis-summary" aria-labelledby="static-axis-title">
+<h1 id="static-axis-title">축별 정적 요약</h1>
+<p>구조 수준을 평가한 축 ${assessed}개, 판단 불가 축 ${axes.length - assessed}개입니다. 구조 수준(0~5)과 실측 대역(0~3)은 다른 척도이며, 종합 점수나 순위가 아닙니다.</p>
+${purpose ? "<p>목적 상태 표지는 확정한 목적에 기존 분석 결과를 비춘 것이며, 적합도 평가나 변경 추천이 아닙니다.</p>" : ""}
+<div class="tablewrap"><table><caption>8개 축의 구조 수준·실측 대역·구조 근거 수${purpose ? "·목적 상태 표지" : ""}</caption><thead><tr><th scope="col">축</th><th scope="col">구조 수준 (0~5)</th><th scope="col">실측 대역 (0~3)</th><th scope="col">구조 근거 수</th>${purpose ? '<th scope="col">목적 상태 표지</th>' : ""}</tr></thead><tbody>
+${rows}
+</tbody></table></div>
+<p>결과 루트에서 열었다면 원본 데이터는 snapshots/${escapeHtml(analysis.meta.snapshotId)}/analysis.json에 있습니다. 스냅샷 폴더에서 열었다면 같은 폴더의 analysis.json을 확인하세요.</p>
+</section>`;
+}
 function renderReport(analysis, { whatIf = null, purpose = null } = {}) {
   const { value: safe } = rescanAndRedact(analysis);
   const mismatch = whatIf && whatIfTableMismatch(whatIf, { rubricVersion: safe.rubricVersion });
   const wi = !whatIf ? null : mismatch ? { unavailable: mismatch, rubricVersion: whatIf.rubricVersion ?? null, catalogVersion: whatIf.catalogVersion ?? null } : rescanAndRedact(whatIf).value;
+  const safePurpose = purpose && rescanAndRedact(purpose).value;
   const script = `(${reportClient.toString()})();`;
   const hash = createHash3("sha256").update(script, "utf8").digest("base64");
   const csp = `default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; img-src data:`;
@@ -5800,8 +5848,10 @@ function renderReport(analysis, { whatIf = null, purpose = null } = {}) {
 <style>${REPORT_CSS}</style>
 </head>
 <body>
-<main id="app"><p>이 리포트는 JavaScript로 그립니다. 브라우저에서 스크립트를 허용하면 내용을 볼 수 있습니다. 결과 루트에서 열었다면 원본 데이터는 snapshots/${escapeHtml(safe.meta.snapshotId)}/analysis.json에 있습니다. 스냅샷 폴더에서 열었다면 같은 폴더의 analysis.json을 확인하세요.</p></main>
-<script type="application/json" id="hl-data">${serializeForScript({ analysis: safe, whatIf: wi, purpose: purpose && rescanAndRedact(purpose).value })}</script>
+<noscript><style>#static-axis-summary { display: block; }</style></noscript>
+${staticAxisSummary(safe, safePurpose)}
+<main id="app"></main>
+<script type="application/json" id="hl-data">${serializeForScript({ analysis: safe, whatIf: wi, purpose: safePurpose })}</script>
 <script>${script}</script>
 </body>
 </html>

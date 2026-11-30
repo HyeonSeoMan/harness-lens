@@ -20,6 +20,12 @@ export const REPORT_CSS = `
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
 main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+#static-axis-summary { display: none; max-width: 1080px; margin: 0 auto; padding: 24px 16px; }
+@media print {
+  #static-axis-summary { display: block; }
+  #static-axis-summary .tablewrap { overflow: visible; }
+  #static-axis-summary tr { break-inside: avoid; }
+}
 h1 { font-size: 24px; margin: 0 0 4px; }
 h2 { font-size: 19px; margin: 32px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 h3 { font-size: 16px; margin: 18px 0 8px; }
