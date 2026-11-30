@@ -348,7 +348,7 @@ export function reportClient() {
     var winLines = [
       '① 스캔한 세션 기록 범위(무관·미귀속 포함): ' + (win ? win.from + ' ~ ' + win.to + ' (' + tokSpan + ')' : '—'),
       cov.configSince
-        ? '② 축별 실측 지표(집계 창 ‘현재 구성 이후’): ' + cov.configSince + ' 이후' + (axisSpanMs === null ? '' : ' (분석 시각까지 ' + spanText(axisSpanMs) + (axisSessions === null ? '' : ', 프로젝트·워커 세션 ' + num(axisSessions) + '개') + ')')
+        ? '② 축별 실측 지표(집계 창 ‘현재 구성 이후’): ' + cov.configSince + ' 이후' + (axisSpanMs === null ? '' : ' (분석 시각까지 ' + spanText(axisSpanMs) + (axisSessions === null ? '' : ', 도구 호출이 있는 프로젝트·워커 세션 ' + num(axisSessions) + '개') + ')')
         : '② 축별 실측 지표: 구성 기준 시각 제한 없이 귀속된 프로젝트·워커 표본을 씁니다.',
     ];
     var shortWin = axisSpanMs !== null && axisSpanMs < 7 * 86400000;
