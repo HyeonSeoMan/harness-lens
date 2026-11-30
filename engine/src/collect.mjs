@@ -1105,6 +1105,8 @@ export class Collector {
       selfComponentId: self.id,
       selfAlwaysLoadedTokens: this.selfAlwaysLoadedTokens,
       gateLimitations: this.gateLimitations,
+      // what-if 재계산이 가상 Hook 근거에 COM-03을 같게 적용하도록 유효 설정의 Hook 무력화 여부를 넘긴다.
+      hooksDisabled: this.disableAllHooks.length > 0,
     };
   }
 }

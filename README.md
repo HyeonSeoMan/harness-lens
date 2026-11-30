@@ -17,7 +17,7 @@ Harness Lens는 AI 코딩 에이전트 하네스(Hooks, Skills, MCP, Subagents, 
 
 ## 상태
 
-**alpha (엔진 v0.6.1, 루브릭 0.7, 스키마 0.1).** MVP 1 범위가 동작한다: 정적 구성 분석, 스냅샷 비교, 오프라인 HTML 리포트, Claude Code 세션 기록 실측 집계(FR-10), 근거 성숙도 표시(FR-11). 규격과 리포트는 아직 자주 바뀐다. 공개 저장소는 [HyeonSeoMan/harness-lens](https://github.com/HyeonSeoMan/harness-lens)다.
+**alpha (엔진 v0.7.0, 루브릭 0.7, 스키마 0.1).** MVP 1 범위가 동작한다: 정적 구성 분석, 스냅샷 비교, 오프라인 HTML 리포트, Claude Code 세션 기록 실측 집계(FR-10), 근거 성숙도 표시(FR-11), 구조 수준 what-if CLI(FR-07(c)). 규격과 리포트는 아직 자주 바뀐다. 공개 저장소는 [HyeonSeoMan/harness-lens](https://github.com/HyeonSeoMan/harness-lens)다.
 
 ## 무엇을 보여주는가
 
@@ -115,6 +115,16 @@ node $E finalize --project <프로젝트> --run <runId> --agent claude-code --js
 
 - `--agent`는 해석을 쓴 주체로 `meta.analyzer.agent`에 기록된다. 빼면 `unknown`으로 남는다. Claude Code가 아니라 사람이나 다른 도구가 해석을 썼다면 실제 주체를 적는다.
 - `--out`으로 결과 디렉터리를 바꿨다면 `prepare`와 `finalize`에 같은 값을 준다.
+
+구조 수준 what-if(가상 구성에 루브릭을 다시 적용, 성능 예측 아님):
+
+```sh
+node $E whatif --project <프로젝트> --list                       # 켤 수 있는 기술 묶음과 끌 수 있는 구성 요소(componentId)
+node $E whatif --project <프로젝트> --add sandbox,review-subagent --remove <componentId>
+```
+
+- 결과는 축별 `현재 → 가상` 수준(규칙 ID), 새로 맞거나 해소된 긴장 트리거, 끈 구성 요소에만 있던 근거다. 여러 항목을 고르면 조합 결과와 항목별 단독 결과를 함께 내며, 단독 합은 조합 결과가 아니다.
+- 아무 파일도 쓰지 않는다. 실제 효과는 구성을 적용하고 세션이 쌓인 뒤 다시 분석해 이전 스냅샷과 비교한다.
 
 서브커맨드·옵션·종료 코드·`.harness-lens/` 구조는 [엔진 CLI 명세](./docs/spec/engine-cli.md)에 있다.
 

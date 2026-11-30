@@ -101,7 +101,7 @@ test('prepare가 해석 골격과 압축 인벤토리를 만든다', (t) => {
   t.after(p.cleanup);
   const prep = engine(['prepare', '--project', p.project, '--out', p.out, '--now', T1, '--json']);
   const dir = path.dirname(prep.json.compactInventoryPath);
-  assert.deepEqual(readdirSync(dir).sort(), ['draft.json', 'interpretation.template.json', 'inventory.compact.json', 'inventory.json', 'run.json', 'sessions.json', 'sessions.staging']);
+  assert.deepEqual(readdirSync(dir).sort(), ['draft.json', 'interpretation.template.json', 'inventory.compact.json', 'inventory.json', 'run.json', 'sessions.json', 'sessions.staging', 'whatif.json']);
   const tpl = readJson(prep.json.interpretationTemplatePath);
   assert.equal(tpl.axisNotes.length, 8);
   // 0.7: 처리 속도는 내장 /batch(TP-L1-90)로 1이라 빈 영역이 아니다.
