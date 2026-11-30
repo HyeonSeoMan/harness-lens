@@ -7,6 +7,7 @@ import { collect } from '../engine/src/collect.mjs';
 import { computeAxes, computeTensions, knowledgeBaseKeys } from '../engine/src/rubric.mjs';
 import { diffAnalyses } from '../engine/src/diff.mjs';
 import { reportClient } from '../engine/src/report/client.mjs';
+import { compactInventory } from '../engine/src/cli.mjs';
 import { bundle, engine, readJson, tempDir } from './helpers.mjs';
 
 function setup(t) {
@@ -235,4 +236,69 @@ test('리포트: 0~5 눈금, 여섯 단계 이름, 내장(사용자 구성 아�
   assert.match(text, /내장\(사용자 구성 아님\)/);
   assert.match(text, /구조 수준\(0~5\)/);
   assert.doesNotMatch(text, /\(최대 2\)/);
+});
+
+test('검수 권고 ①: 읽지 못한 출처가 있으면 내장 근거로 수준을 정하지 않고 판정 불가를 유지한다(COM-01)', () => {
+  const b = (id, axis, rule) => ev(id, axis, rule, { builtin: true, origin: 'builtin', cap: { max: 2, ruleId: 'COM-12' } });
+  const run = (evidence, sources) => Object.fromEntries(computeAxes({ evidence: structuredClone(evidence), sources, alwaysLoaded: { lines: 0 } }, { scope: 'all' }).map((a) => [a.axis, a]));
+  const evidence = [b('a', 'autonomy', 'AU-L1-90'), ev('u', 'verification_gate_strength', 'VG-L4-51')];
+  const axes = run(evidence, [{ path: '.claude/settings.json', status: 'unreadable' }]);
+  assert.equal(axes.autonomy.levelStatus, 'unknown');
+  assert.equal(axes.autonomy.level, null);
+  assert.equal(axes.autonomy.source.ruleId, null);
+  assert.deepEqual(axes.autonomy.source.evidenceIds, ['a'], '내장 근거는 참고로 남는다');
+  assert.equal(axes.autonomy.range.max, 5);
+  // 사용자 근거로 정해진 축은 그대로 평가한다.
+  assert.deepEqual([axes.verification_gate_strength.levelStatus, axes.verification_gate_strength.level], ['assessed', 4]);
+  // 읽지 못한 출처가 없으면 내장 근거로 1이다.
+  assert.deepEqual([run(evidence, []).autonomy.level, run(evidence, []).autonomy.source.ruleId], [1, 'AU-L1-90']);
+});
+
+test('검수 권고 ④: CX-CAP-01은 내장 자동 압축(CX-L2-90)도 1로 낮추고, 400줄 이하면 2를 유지한다', () => {
+  const cx = (lines, evidence) => computeAxes({ evidence: structuredClone(evidence), sources: [], alwaysLoaded: { lines } }, { scope: 'all' }).find((a) => a.axis === 'context_efficiency');
+  const builtin = [ev('c', 'context_efficiency', 'CX-L2-90', { builtin: true, origin: 'builtin', cap: { max: 2, ruleId: 'COM-12' } })];
+  const capped = cx(401, builtin);
+  assert.deepEqual([capped.level, capped.source.ruleId, capped.source.capRuleIds], [1, 'CX-L2-90', ['CX-CAP-01']]);
+  const free = cx(400, builtin);
+  assert.deepEqual([free.level, free.source.capRuleIds], [2, []]);
+  // 사용자 근거 3이 함께 있어도 상한 1이다.
+  assert.equal(cx(401, [...builtin, ev('u', 'context_efficiency', 'CX-L3-52')]).level, 1);
+});
+
+// 공개한 복원 규칙(engine-cli.md §12 `builtin_rows`)으로 내장 구성 요소·근거를 되살린다.
+function restoreBuiltinRows(compact) {
+  const prefixAxis = { SC: 'spec_clarity', VG: 'verification_gate_strength', ES: 'execution_stability', TP: 'throughput', CE: 'cost_efficiency', CX: 'context_efficiency', AU: 'autonomy', SB: 'safety_boundary' };
+  return (compact.engine.builtinRows ?? []).map(([componentId, id, ruleId, fact]) => ({
+    componentId, id, ruleIds: [ruleId], primaryAxis: prefixAxis[ruleId.split('-')[0]], levelCap: { max: 2, ruleId: 'COM-12' }, ...(fact === undefined ? {} : { fact }),
+  }));
+}
+
+test('검수 권고 ④: builtinRows는 원래 내장 근거로 복원되고, builtin_row_facts 단계에서는 fact만 빠진다', (t) => {
+  const p = setup(t);
+  const prep = engine(['prepare', '--project', p.project, '--out', p.out, '--now', '2026-11-30T09:00:00Z', '--no-sessions', '--json']);
+  assert.equal(prep.code, 0, prep.stderr);
+  const draft = readJson(path.join(path.dirname(prep.json.compactInventoryPath), 'draft.json'));
+  const builtinIds = new Set(draft.engine.inventory.components.filter((c) => c.origin === 'builtin').map((c) => c.id));
+  const expected = draft.engine.evidence.filter((e) => builtinIds.has(e.componentId))
+    .map((e) => ({ componentId: e.componentId, id: e.id, ruleIds: e.ruleIds, primaryAxis: e.primaryAxis, levelCap: e.levelCap, fact: e.fact }));
+  assert.ok(expected.length > 0);
+  const pick = (list) => list.map(({ componentId, id, ruleIds, primaryAxis, levelCap, fact }) => ({ componentId, id, ruleIds, primaryAxis, levelCap, fact }));
+
+  // 무손실 단계에서 줄어드는 중복(이름 = 첫 경로)으로만 목표를 넘겨 fact 축소 없이 builtin_rows를 적용시킨다.
+  const padded = structuredClone(draft);
+  const longPath = `docs/${'p'.repeat(12000)}.md`;
+  padded.engine.inventory.components.push({ id: 'c_pad', kind: 'instruction', origin: 'project_shared', name: longPath, paths: [longPath] });
+  const compact = JSON.parse(compactInventory(padded, []));
+  assert.ok(compact.compaction.omitted.includes('builtin_rows'));
+  assert.ok(!compact.compaction.omitted.includes('builtin_row_facts'));
+  assert.ok(!(compact.engine.inventory.components ?? []).some((c) => builtinIds.has(c.id)));
+  assert.deepEqual(pick(restoreBuiltinRows(compact)), expected);
+
+  // 비판정 설명으로 예산을 넘기면 마지막 단계에서 내장 행의 fact도 뺀다. 나머지 열은 그대로 복원된다.
+  const big = structuredClone(draft);
+  big.engine.inventory.components.push({ id: 'c_big', kind: 'instruction', origin: 'project_shared', paths: ['CLAUDE.md'], attributes: { description: '설명'.repeat(12000) } });
+  const lean = JSON.parse(compactInventory(big, []));
+  assert.ok(lean.compaction.omitted.includes('builtin_row_facts'));
+  assert.ok(lean.engine.builtinRows.every((r) => r.length === 3));
+  assert.deepEqual(pick(restoreBuiltinRows(lean)), expected.map((e) => ({ ...e, fact: undefined })));
 });

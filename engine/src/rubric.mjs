@@ -101,7 +101,8 @@ export function computeAxes(col, { scope }) {
   return AXES.map((axis) => {
     const prefix = AXIS_PREFIX[axis];
     const prim = allEvidence.filter((e) => e.primaryAxis === axis && !e.void);
-    const cands = axisCandidates(axis, prim, ctx);
+    // COM-01: 읽지 못한 출처가 있으면 내장 근거로 수준을 정하지 않는다. 내장은 evidenceIds에 참고로만 남는다.
+    const cands = axisCandidates(axis, unreadable ? prim.filter((e) => !e._tags.builtin) : prim, ctx);
     let level = null;
     let ruleId = null;
     let levelStatus = 'assessed';
