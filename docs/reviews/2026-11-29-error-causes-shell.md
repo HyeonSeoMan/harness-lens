@@ -4,15 +4,15 @@
 
 ## 실제 기록 확인과 분류 한계
 
-`~/.claude/projects`의 JSONL을 읽어 필드·접두사만 확인했다. 원본·도구 입력·사용자 지시·Hook 사유·도구 출력 사본은 저장소에 넣지 않았다. 다음 위치는 조사 시점의 로컬 원본이며 외부에서 접근할 수 있는 테스트 픽스처가 아니다. 실제 내용 대신 필드와 고정 접두사만 합성 테스트로 재현했다.
+`~/.claude/projects`의 JSONL을 읽어 필드·접두사만 확인했다. 원본·도구 입력·사용자 지시·Hook 사유·도구 출력 사본은 저장소에 넣지 않았다. 다음 위치는 조사 시점의 로컬 원본이며 외부에서 접근할 수 있는 테스트 픽스처가 아니다. 사용자명·프로젝트명·세션 UUID는 합성 식별자로 바꿨다. 실제 내용 대신 필드와 고정 접두사만 합성 테스트로 재현했다.
 
-| 원본(`~/.claude/projects/` 기준):줄 | 확인한 필드·판정 |
+| 원본(`~/.claude/projects/` 기준, 식별자는 합성) | 확인한 필드·판정 |
 |---|---|
-| `-Users-hsjeong-orca-workspaces-ddallang-harness-governance/3eea0cd7-68dc-4bf6-909c-2b99093e19a6.jsonl:1958` | `message.content[].type=tool_result`, `is_error=true`, 문자열 `content`의 `The user doesn't want to proceed… The tool use was rejected` 접두사. 사용자 거절 표지 |
-| `-private-tmp-claude-501--Users-hsjeong-orca-workspaces-ddallang-harness-governance-66d257b7-367a-4013-a941-74a04c6c13d0-scratchpad-rt/0b2fa66f-1185-4493-a0e5-f29087b9d534.jsonl:22` | `content`는 `PreToolUse:Bash hook error: `, `toolUseResult`는 같은 문구 앞에 `Error: `가 붙은 문자열. 별도 차단·실행 오류 원인 필드는 없으므로 Hook 오류 표지로만 집계 |
-| `-Users-hsjeong-orca-workspaces-DiceForge-starfish/c199cf82-3ba4-4f20-a3d2-4babca945e1d.jsonl:78` | `Permission to use Bash has been denied because…` 접두사. dontAsk 정책 거부를 사용자 거절로 세지 않음 |
-| `-Users-hsjeong-orca-workspaces-DiceForge-flatback/e18f43fd-c8d5-4159-a4bb-1679b30779e4/subagents/agent-ace4a6fd2baf76ee9.jsonl:110` | `File does not exist.` 접두사. 확인한 파일 없음 실패만 tool_failure로 분류 |
-| `-Users-hsjeong-orca-workspaces-DiceForge-bowfin/ae3128d4-02d8-459f-98d4-8ee212194288.jsonl:231` | `Exit code 1`은 테스트 실패·도구 자체 실패·프로그램 의도 종료를 구분하지 못하므로 unknown |
+| `<project-A>/<session-id>.jsonl` (주 세션 기록) | `message.content[].type=tool_result`, `is_error=true`, 문자열 `content`의 `The user doesn't want to proceed… The tool use was rejected` 접두사. 사용자 거절 표지 |
+| `<scratchpad-project>/<session-id>.jsonl` (임시 scratchpad 작업 디렉터리 세션) | `content`는 `PreToolUse:Bash hook error: `, `toolUseResult`는 같은 문구 앞에 `Error: `가 붙은 문자열. 별도 차단·실행 오류 원인 필드는 없으므로 Hook 오류 표지로만 집계 |
+| `<project-B>/<session-id>.jsonl` (dontAsk 권한 모드 세션) | `Permission to use Bash has been denied because…` 접두사. dontAsk 정책 거부를 사용자 거절로 세지 않음 |
+| `<project-C>/<session-id>/subagents/agent-<agent-id>.jsonl` (서브에이전트 기록) | `File does not exist.` 접두사. 확인한 파일 없음 실패만 tool_failure로 분류 |
+| `<project-D>/<session-id>.jsonl` (주 세션 기록) | `Exit code 1`은 테스트 실패·도구 자체 실패·프로그램 의도 종료를 구분하지 못하므로 unknown |
 
 다섯 원인은 `user_rejected`, `hook_reported_error`, `permission_denied`, `tool_failure`, `unknown`이다. 각 원인의 전체·non-Bash 건수를 `axisMetrics`에 싣는다. 다른 문구·배열·임의 MCP 오류는 unknown이며, Hook 차단을 Hook 실행 오류와 나눴다고 주장하지 않는다. attachment의 차단 이벤트와 tool_result 사이의 안정적인 연결도 확인하지 못했다. 문자열 표지는 인증된 구조 필드가 아니어서 출력이 클라이언트 문구를 모방하면 오분류될 수 있다.
 
