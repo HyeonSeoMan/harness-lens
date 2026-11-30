@@ -255,7 +255,7 @@ test('사전 계산: 단독은 모두, 기술 묶음 조합은 모두, 구성 �
   assert.equal(small.coverage.componentPairsIncluded, 0);
 });
 
-test('사전 계산은 구성 요소가 많아도 성능 예산 안에서 끝난다', (t) => {
+test('구성 요소 40개의 사전 계산은 2초·조합표 64KB 미만이다', (t) => {
   const files = {};
   for (let i = 0; i < 40; i++) files[`.claude/agents/a${i}.md`] = `---\nname: a${i}\ndescription: reviewer ${i}\nmodel: sonnet\n---\nbody\n`;
   const p = setup(t, files);
@@ -263,8 +263,11 @@ test('사전 계산은 구성 요소가 많아도 성능 예산 안에서 끝난
   const t0 = performance.now();
   const pre = precomputeWhatIf(wb);
   const ms = performance.now() - t0;
+  assert.equal(pre.options.components.length, 40);
   assert.equal(pre.coverage.included, WHATIF_COMBINATION_LIMIT);
   assert.ok(ms < 2000, `${ms}ms`);
+  const bytes = Buffer.byteLength(JSON.stringify(pre));
+  assert.ok(bytes < 64 * 1024, `${bytes} bytes`);
 });
 
 test('CLI whatif: --list, 조합 재계산, 잘못된 ID는 사용법 오류이며 아무 파일도 쓰지 않는다', (t) => {

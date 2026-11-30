@@ -1,10 +1,82 @@
 // 성능 예산(PRD §11.1, engine-cli.md §12). 예산 초과는 테스트 실패다(--strict-budget → 종료 코드 60).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { alignedInterpretation, analyze, engine, exampleInterpretation, makeProject, readJson, repoRoot, swapFixture } from './helpers.mjs';
 import { appendResponse, writeDenseLogs, writeSyntheticLogs } from './support/synth-sessions.mjs';
+
+function analysisBudgetProject(t) {
+  const p = makeProject('harness-before');
+  t.after(p.cleanup);
+  const configDir = path.join(p.base, 'budget-config');
+  const dir = path.join(configDir, 'projects', '-analysis');
+  mkdirSync(dir, { recursive: true });
+  const prepare = (...extra) => {
+    const r = engine(['prepare', '--project', p.project, '--out', p.out, '--now', '2026-11-27T09:00:00Z', '--json', ...extra], { configDir });
+    assert.ok(r.json?.compactInventoryPath, r.stdout || r.stderr);
+    const draft = readJson(path.join(path.dirname(r.json.compactInventoryPath), 'draft.json'));
+    return { r, draft, budget: draft.engine.selfCost.budgets.find((b) => b.budgetId === 'llm_tokens_per_analysis') };
+  };
+  const first = engine(['prepare', '--project', p.project, '--out', p.out, '--now', '2026-11-26T10:00:00Z', '--strict-budget', '--json'], { configDir });
+  assert.equal(first.code, 0, first.stdout);
+  const draft = readJson(path.join(path.dirname(first.json.compactInventoryPath), 'draft.json'));
+  assert.equal(draft.engine.selfCost.previousAnalysis, null);
+  assert.deepEqual(draft.engine.selfCost.budgets.find((b) => b.budgetId === 'llm_tokens_per_analysis'), {
+    budgetId: 'llm_tokens_per_analysis', target: 120000, unit: 'tokens', observed: null, status: 'unmeasured',
+  });
+  writeFileSync(first.json.interpretationPath, readFileSync(exampleInterpretation('harness-before')));
+  const fin = engine(['finalize', '--project', p.project, '--out', p.out, '--run', first.json.runId, '--now', '2026-11-26T10:10:00Z', '--no-open', '--json'], { configDir });
+  assert.equal(fin.code, 0, fin.stdout);
+  return { p, prepare, file: path.join(dir, 'budget.jsonl') };
+}
+
+test('분석 1회 예산: 120k까지 통과하고 1토큰 초과는 strict-budget에서만 종료 60이다', (t) => {
+  const { p, prepare, file } = analysisBudgetProject(t);
+  for (const output of [20000, 20001]) {
+    writeFileSync(file, '');
+    appendResponse(file, { sid: 'budget', project: p.project, id: 'msg_budget', t: Date.parse('2026-11-26T10:03:00Z'), usage: {
+      input_tokens: 40000, cache_creation_input_tokens: 60000, cache_read_input_tokens: 200000, output_tokens: output,
+    } });
+    for (const strict of [false, true]) {
+      const { r, draft, budget } = prepare(...(strict ? ['--strict-budget'] : []));
+      const exceeded = output === 20001;
+      assert.equal(r.code, exceeded && strict ? 60 : 0, r.stdout);
+      assert.equal(r.json.ok, !(exceeded && strict));
+      assert.deepEqual(budget, {
+        budgetId: 'llm_tokens_per_analysis', target: 120000, unit: 'tokens',
+        observed: 100000 + output, status: exceeded ? 'exceeded' : 'within',
+      });
+      assert.equal(draft.engine.selfCost.previousAnalysis.method, 'session_window');
+      assert.equal(draft.engine.selfCost.previousAnalysis.llmTokens.cacheRead, 200000, '캐시 읽기는 측정하되 120k 예산 합계에서 제외한다');
+      if (exceeded && strict) assert.deepEqual(r.json.exceededBudgets, ['llm_tokens_per_analysis']);
+    }
+  }
+});
+
+test('분석 토큰 미측정: 첫 실행·세션 미수집·집계 비활성·분석 구간 응답 없음은 0으로 간주하지 않는다', (t) => {
+  const { p, prepare, file } = analysisBudgetProject(t);
+  const check = (extra, status, reason) => {
+    const { r, draft, budget } = prepare('--strict-budget', ...extra);
+    assert.equal(r.code, 0, r.stdout);
+    assert.equal(r.json.ok, true);
+    assert.equal(draft.engine.sessions.status, status);
+    assert.equal(budget.observed, null);
+    assert.equal(budget.status, 'unmeasured');
+    assert.equal(draft.engine.selfCost.previousAnalysis.llmTokens, null);
+    assert.equal(draft.engine.selfCost.previousAnalysis.method, 'unknown');
+    const limitation = draft.engine.limitations.find((l) => l.code === 'analysis_tokens_unmeasured');
+    assert.ok(limitation);
+    assert.match(limitation.message, reason);
+  };
+  check([], 'unavailable', /세션 기록을 수집하지 못했다/);
+  check(['--no-sessions'], 'disabled', /세션 집계가 꺼져 있다/);
+  // 기록 수집이 가능해도 직전 분석 구간 밖의 응답은 분석 비용의 근거가 아니다.
+  appendResponse(file, { sid: 'outside', project: p.project, id: 'msg_outside', t: Date.parse('2026-11-26T11:00:00Z'), usage: {
+    input_tokens: 120001, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0,
+  } });
+  check([], 'available', /분석 구간.*응답 기록이 없다/);
+});
 
 test('재분석 엔진 시간·메모리·LLM 입력 인벤토리가 예산 안에 있다', (t) => {
   const p = makeProject('harness-before');
