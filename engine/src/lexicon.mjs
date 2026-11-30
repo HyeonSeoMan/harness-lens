@@ -25,7 +25,7 @@ export const SPEC_CMD = ['spec', 'prd', 'acceptance', 'requirements', '명세'];
 // 0.3: 언어별 종료 관례와 따옴표 없는·작은따옴표 키(JS 객체, Python dict)를 더했다.
 const BLOCK_KEYS = [['decision', 'block'], ['permissionDecision', 'deny']];
 // 0.7.1: 종료 호출 표지와 출력 표지를 나눈다. 출력 표지는 JSON 문자열로 내보내는 경우가 많아 문자열 안도 본다.
-const BLOCK_EXIT = ['exit 2', 'process.exit(2)', 'process.exitCode = 2', 'sys.exit(2)', 'os.Exit(2)'];
+const BLOCK_EXIT = ['exit 2', 'exit(2)', 'process.exit(2)', 'process.exitCode = 2', 'sys.exit(2)', 'os.Exit(2)'];
 const BLOCK_OUTPUT = [
   ...BLOCK_KEYS.flatMap(([k, v]) => [`"${k}": "${v}"`, `'${k}': '${v}'`, `${k}: "${v}"`, `${k}: '${v}'`]),
   '"continue": false', "'continue': False", 'continue: false',
@@ -52,15 +52,29 @@ export const hasBlockMarker = (text) => hasMarker(text, BLOCK);
 const SCRIPT_TOKENS = {
   js: /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/g,
   py: /"{3}[\s\S]*?"{3}|'{3}[\s\S]*?'{3}|#[^\n]*|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'/g,
+  // 0.7.3: Ruby는 `#`·`=begin … =end` 주석과 따옴표 문자열. `#{…}` 보간 안 코드는 해석하지 않는다.
+  rb: /^=begin\b[\s\S]*?^=end\b[^\n]*|#[^\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/gm,
+  go: /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`[^`]*`/g,
 };
-const COMMENT = { js: /^\/[/*]/, py: /^#/ };
+const COMMENT = { js: /^\/[/*]/, go: /^\/[/*]/, py: /^#/, rb: /^(?:#|=begin)/ };
 const blank = (s) => s.replace(/[^\n]/g, ' ');
 
-// 확장자로 언어를 정한다. 셸·그 밖의 언어는 null(셸은 collect.mjs가 명령 단위로 따로 본다).
-export function scriptLanguage(rel) {
+// 확장자로 언어를 정하고, 확장자로 모르면 첫 줄 shebang(0.7.3)으로 정한다.
+// 'sh'는 collect.mjs가 명령 단위로 따로 본다. 그 밖의 언어는 null(원문 전체를 본다).
+const SHEBANG = [[/^(?:ba|z|da|k)?sh$/, 'sh'], [/^(?:node|deno|bun|tsx|ts-node)$/, 'js'], [/^python[\d.]*$/, 'py'], [/^ruby[\d.]*$/, 'rb']];
+export function scriptLanguage(rel, text = '') {
   if (/\.(?:[cm]?[jt]s|[jt]sx)$/.test(rel ?? '')) return 'js';
   if (/\.py$/.test(rel ?? '')) return 'py';
-  return null;
+  if (/\.rb$/.test(rel ?? '')) return 'rb';
+  if (/\.go$/.test(rel ?? '')) return 'go';
+  if (/\.(?:sh|bash|zsh)$/.test(rel ?? '')) return 'sh';
+  if (/\.[\w-]+$/.test((rel ?? '').split('/').pop())) return null;
+  const m = /^#!\s*(\S+)(?:[ \t]+(.*))?/.exec(text ?? '');
+  if (!m) return null;
+  // `#!/usr/bin/env [-S] node …`은 env 뒤의 첫 실행 파일 이름을 본다.
+  const argv = m[1].split('/').pop() === 'env' ? (m[2] ?? '').split(/\s+/).filter((a) => a && !a.startsWith('-') && !a.includes('=')) : [m[1]];
+  const name = (argv[0] ?? '').split('/').pop();
+  return SHEBANG.find(([re]) => re.test(name))?.[1] ?? null;
 }
 
 // code: 주석만 지운 원문, syntax: 주석과 문자열 리터럴을 모두 지운 원문.

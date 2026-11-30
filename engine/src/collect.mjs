@@ -20,7 +20,7 @@ import {
 
 const ORIGIN_RANK = { managed: 0, project_local: 1, project_shared: 2, user: 3, plugin: 4 };
 const HIGH_COST_TOOLS = new Set(['WebSearch', 'WebFetch', 'Task', 'Agent']);
-const INTERPRETERS = new Set(['bash', 'sh', 'zsh', 'node', 'python', 'python3', 'deno', 'bun']);
+const INTERPRETERS = new Set(['bash', 'sh', 'zsh', 'node', 'python', 'python3', 'deno', 'bun', 'ruby', 'go']);
 const A_MODES = new Set(['acceptEdits', 'auto', 'dontAsk', 'bypassPermissions']);
 const SKIP_DIRS = new Set(['node_modules', 'vendor', 'dist', 'build', 'target', 'coverage']);
 const CX_ENV = ['MAX_MCP_OUTPUT_TOKENS', 'BASH_MAX_OUTPUT_LENGTH', 'CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS'];
@@ -165,20 +165,32 @@ function shellWithoutComments(text) {
   return out;
 }
 
+// 종료 표지는 셸 명령 위치에서만 인정한다. 인자 문자열 속 exit 2는 데이터다.
+function shellBlockMarker(text) {
+  return shellCommands(text).some(([, cmd]) => /^(?:exec\s+)?exit\s+2(?:\s|$)/.test(cmd))
+    || hasCodeBlockMarker({ code: shellWithoutComments(text), syntax: '' });
+}
+
 // Hook 명령에서 스크립트 경로를 찾는다. 인라인 명령이면 null(루브릭 §1.7 Hook 스크립트 해석).
 export function hookScriptPath(command) {
   const tokens = splitCommand(command).filter((t) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t));
   let i = 0;
-  if (tokens[0] && INTERPRETERS.has(path.basename(tokens[0]))) {
-    i = 1;
-    while (tokens[i] && tokens[i].startsWith('-')) i++;
+  const interpreter = tokens[0] && INTERPRETERS.has(path.basename(tokens[0]));
+  const shell = /^(?:bash|sh|zsh)$/.test(path.basename(tokens[0] ?? ''));
+  if (path.basename(tokens[0] ?? '') === 'go' && tokens[1] !== 'run') return null;
+  if (interpreter) {
+    i = path.basename(tokens[0]) === 'go' ? 2 : 1;
+    while (tokens[i] && tokens[i].startsWith('-')) {
+      if ((shell ? /^(?:-c|--command)$/ : /^(?:-[ce]|--eval)$/).test(tokens[i])) return null;
+      i++;
+    }
   }
   const raw = tokens[i];
   if (!raw) return null;
   const sub = raw
     .replace(/\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR/g, '.')
     .replace(/\$\{CLAUDE_PLUGIN_ROOT\}|\$CLAUDE_PLUGIN_ROOT/g, '.');
-  if (!sub.includes('/') && !/\.(sh|bash|js|mjs|cjs|ts|py|rb)$/.test(sub)) return null;
+  if (!interpreter && !sub.includes('/') && !/\.(sh|bash|zsh|js|mjs|cjs|ts|py|rb|go)$/.test(sub)) return null;
   return sub;
 }
 
@@ -605,13 +617,14 @@ export class Collector {
         if (f.status === 'ok') { script = f.text; scriptRaw = f.raw; }
       }
     }
-    const shellScript = /\.(?:sh|bash)$/.test(scriptRel ?? '');
-    let text = `${command}\n${shellScript ? shellCommands(script ?? '').map(([, cmd]) => cmd).join('\n') : script ?? ''}\n${promptText}`;
-    // 0.7.1: JS·TS·Python 스크립트는 주석·문자열 리터럴 속 표지를 차단·재진입으로 보지 않는다(§1.7).
-    const lang = script !== null ? scriptLanguage(scriptRel) : null;
-    const parsed = lang ? scriptCode(script, lang) : null;
-    let block = parsed ? hasBlockMarker(`${command}\n${promptText}`) || hasCodeBlockMarker(parsed) : hasBlockMarker(text);
-    const reentryText = parsed ? parsed.code : shellScript ? shellWithoutComments(script ?? '') : script;
+    const lang = script !== null ? scriptLanguage(scriptRel, script) : null;
+    const shellScript = lang === 'sh';
+    const parsed = lang && !shellScript ? scriptCode(script, lang) : null;
+    const commandCode = shellWithoutComments(command);
+    const scriptText = parsed ? parsed.code : shellScript ? shellCommands(script).map(([, cmd]) => cmd).join('\n') : script ?? '';
+    let text = `${commandCode}\n${scriptText}\n${promptText}`;
+    let block = shellBlockMarker(command) || hasBlockMarker(promptText) || (parsed ? hasCodeBlockMarker(parsed) : shellScript ? shellBlockMarker(script) : hasBlockMarker(script ?? ''));
+    const reentryText = parsed ? parsed.code : shellScript ? shellWithoutComments(script) : script;
     // 0.3: 스크립트가 같은 루트 안에서 상대 경로로 불러오는 파일을 1단계까지 본다(실행하지 않음, 256KB 한도).
     // ESM 이름 import는 그 이름의 export 안에 표지가 있고 스크립트가 그 이름을 호출할 때만 차단으로 본다.
     const imports = [];
@@ -655,7 +668,7 @@ export class Collector {
     imports.push(...delegated);
     const verify = hasAny(text, VERIFY_CMD);
     const spec = hasAny(text, SPEC_CMD);
-    const reentry = hasAny(`${command}\n${reentryText ?? ''}`, REENTRY);
+    const reentry = hasAny(`${commandCode}\n${reentryText ?? ''}`, REENTRY);
     const matchers = (matcher ?? '').split('|').map((m) => m.trim()).filter(Boolean);
     const writeEdit = matchers.some((m) => /^(Write|Edit|MultiEdit)$/.test(m));
     const highCostOnly = matchers.length > 0 && matchers.every((m) => HIGH_COST_TOOLS.has(m));

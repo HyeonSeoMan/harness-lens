@@ -63,7 +63,7 @@ test('--no-builtins는 내장 근거를 빼고 0이 그대로 나오며 한계�
   const withBuiltins = engine(['prepare', '--project', p.project, '--out', p.out, '--now', '2026-11-30T09:00:01Z', '--no-sessions', '--json']);
   const d2 = readJson(path.join(path.dirname(withBuiltins.json.compactInventoryPath), 'draft.json'));
   assert.ok(d2.engine.limitations.some((l) => l.code === 'builtin_evidence_included' && l.message.includes('내장(사용자 구성 아님)')));
-  assert.equal(d2.rubricVersion, '0.7.2');
+  assert.equal(d2.rubricVersion, '0.7.3');
   assert.ok(d2.meta.scope.sources.includes('builtin'));
 });
 
