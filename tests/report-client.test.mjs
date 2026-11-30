@@ -308,3 +308,15 @@ test('모바일 폭: 표는 열마다 최소 폭과 keep-all을 둬 한글이 �
     assert.equal(t.attrs.style, `min-width: ${cols * 80}px; word-break: keep-all`);
   }
 });
+
+test('N11 한계 문장 속 구성 요소 ID는 종류·이름 라벨로 보이고 원래 ID는 title과 code로 남긴다', () => {
+  const a = example();
+  const comp = a.engine.inventory.components[0];
+  a.interpretation.limitations = [`생략 후보 ${comp.id}: 근거 부족. 없는 c_000000000000은 그대로 둔다`];
+  const root = render(a);
+  const ref = findAll(root, byClass('cref'))[0];
+  assert.equal(ref.attrs.title, comp.id);
+  assert.ok(ref.textContent.startsWith(comp.name) || ref.textContent.includes(' ' + comp.name + ' '));
+  assert.equal(findAll(ref, (n) => n.tag === 'code')[0].textContent, comp.id);
+  assert.match(allText(root), /없는 c_000000000000은 그대로/);
+});
