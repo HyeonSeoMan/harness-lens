@@ -176,7 +176,7 @@ test('B14·E 전체 스캔 범위와 축 표본을 구분하고, 귀속 칸에 �
   const notice = findAll(root, byClass('windows'))[0];
   assert.ok(notice && byClass('notice')(notice));
   assert.match(notice.textContent, /① 스캔한 세션 기록 범위\(무관·미귀속 포함\): 2026-10-29 ~ 2026-11-27 \(30일\(날짜 기준\)\)/);
-  assert.match(notice.textContent, /② 축별 실측 지표.*2026-11-20T09:00:00Z 이후 \(분석 시각까지 7일 0시간, 프로젝트·워커 세션 12개\)/);
+  assert.match(notice.textContent, /② 축별 실측 지표.*2026-11-20T09:00:00Z 이후 \(분석 시각까지 7일 0시간, 도구 호출이 있는 프로젝트·워커 세션 12개\)/);
   assert.doesNotMatch(notice.textContent, /축 실측 창이 짧아/);
   const attrib = findAll(root, (n) => n.tag === 'div' && n.children[0]?.tag === 'b' && n.children[0].textContent === '귀속')[0];
   assert.doesNotMatch(attrib.textContent, /현재 구성 이후/);
