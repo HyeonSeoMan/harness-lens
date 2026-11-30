@@ -102,6 +102,9 @@ test('목적 영역: 고정 머리말·확정 방식, 6개 항목 고정 순서,
   assert.match(t, /사용자 입력/);
   assert.match(t, /PRD\.md:2-4/);
   assert.match(t, /사용자가 거절해 대입하지 않았습니다/);
+  const rejected = findAll(sec, (x) => x.attrs.class?.includes('purpose-item')).find((x) => x.textContent.startsWith('비용'));
+  assert.match(rejected.textContent, /LLM 추정, 사용자 거절/);
+  assert.ok(!rejected.textContent.includes('사용자 채택'), '거절한 동일 항목 안에 채택 라벨이 없어야 한다');
   assert.match(t, /목록 밖 목적\(대입하지 않음\)/);
   assert.match(t, /오프라인에서 열리는 리포트/);
   assert.match(t, /분석 도구를 겨냥한 지시문/);

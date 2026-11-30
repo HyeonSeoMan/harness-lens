@@ -597,7 +597,8 @@ export function reportClient() {
       PURPOSE.forEach(function (pair) {
         var id = pair[0], it = profItem[id], mk = markItem[id];
         if (!it) { pSec.appendChild(el('p', { class: 'purpose-item muted' }, pair[1] + ' · 언급 없음')); return; }
-        var head = [el('b', null, pair[1]), ' · ', el('span', { class: 'tag' }, STANCE[it.stance]), el('span', { class: 'tag' }, BASIS[it.basis])];
+        var basisLabel = it.basis === 'inferred' && it.review === 'rejected' ? 'LLM 추정, 사용자 거절' : BASIS[it.basis];
+        var head = [el('b', null, pair[1]), ' · ', el('span', { class: 'tag' }, STANCE[it.stance]), el('span', { class: 'tag' }, basisLabel)];
         it.evidence.forEach(function (e) { head.push(code(evRef(e))); head.push(' '); });
         var body = [el('div', null, head)];
         if (it.reason) body.push(el('p', { class: 'muted' }, '추정 이유: ' + it.reason));

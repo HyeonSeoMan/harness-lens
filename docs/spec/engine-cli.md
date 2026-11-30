@@ -246,6 +246,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 - 0.6 → 0.7은 척도 자체가 0~3에서 0~5로 바뀌고 내장 근거가 더해지므로 같은 구성이어도 거의 모든 축 수치가 달라진다. 모든 축이 `rubric_version_changed`로 비교 불가다.
 - 0.7 → 0.7.1(엔진 0.7.1)도 패치 자리만 다르지만 다른 버전이다. `comparability: limited`, 모든 축 `comparable: false`, `reason: "rubric_version_changed"`다. 0.7.1은 JS·TS·Python Hook 스크립트의 주석·문자열 리터럴 속 종료 호출 표지와 스크립트 주석 속 `stop_hook_active`를 근거에서 뺀다(루브릭 §1.7, §4.1). 대부분 구성은 수치가 같고, 그런 주석·문자열이 있던 구성만 SB·VG·SC·CE(PreToolUse 차단 귀속)·ES가 낮아질 수 있다. 이 차이는 구성 변경이 아니며 수집 대상·`contentHash` 입력은 같아 `collectorVersions`(hook 3)는 그대로이고 구성 변경 목록에는 나오지 않는다.
 - 엔진 0.7.0으로 `prepare`한 run은 0.7.1로 `finalize`하지 못한다(V-VERSION, 종료 코드 31). `prepare`부터 다시 실행한다.
+- 엔진 0.8.3은 목적 전송 동의·원문 인용 검증·거절 라벨을 정정한다. 루브릭은 0.7.3으로 유지하며 축 비교 가능성은 바뀌지 않는다. 0.8.2로 prepare한 run은 0.8.3으로 finalize하지 못한다(V-VERSION).
 - 엔진 0.8.0(목적 프로필, §4.11)은 루브릭·스키마 버전이 같아 0.7.1 스냅샷과의 비교를 제한하지 않는다. `meta.purposeRef`는 선택 필드라 이전 스냅샷도 그대로 읽는다. 0.7.1로 `prepare`한 run은 0.8.0으로 `finalize`하지 못한다(V-VERSION).
 - 0.7.2 → 0.7.3(엔진 0.8.2)는 Hook 언어·셸 종료 표지·주석 근거 판정 정정으로 모든 축 `rubric_version_changed`다. Ruby·Go·확장자 없는 shebang 파일을 읽으므로 수집기 hook은 4다. 대상 파일은 실행하지 않으며 주석이나 인자 문자열만 있던 구성의 하락은 구성 악화가 아니다.
 
@@ -377,8 +378,9 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
 
 - 입장(`stance`): `prioritized`(중시) / `accepted_tradeoff`(감수 가능) / `unstated`(언급 없음, 기본값이며 `items`에 넣지 않는다). 숫자 가중치·항목 간 순위 필드는 스키마에 없다.
 - 근거 종류(`basis`): `document`(문서 근거, 경로·줄 필수) / `inferred`(LLM 추정, `reason` 한 줄과 참고 경로·줄 필수) / `user`(사용자 입력).
+- 추정은 기본 미채택이다. LLM은 inferred 항목마다 채택·수정·거절을 묻고, 명시 채택 후에만 accepted·edited로 쓴다. 답이 없으면 rejected로 두며 전체 초안 확정으로 대신하지 않는다.
 - 사용자 검토(`review`): `accepted` / `edited` / `added`(근거 종류 `user`) / `rejected`(기록만 남고 대입하지 않음).
-- 대입에 쓰는 항목: `rejected`가 아니고, `inferred`면 `accepted`·`edited`(사용자가 명시적으로 채택)인 것만. 리포트는 `inferred` 항목에 "LLM 추정, 사용자 채택"을 붙인다.
+- 대입에 쓰는 항목: `rejected`가 아니고, `inferred`면 `accepted`·`edited`(사용자가 명시적으로 채택)인 것만. 리포트는 채택한 `inferred` 항목에 "LLM 추정, 사용자 채택", 거절한 항목에는 "LLM 추정, 사용자 거절"을 붙인다.
 - 자유 메모(`notes`, 최대 10개): 고정 목록 밖 목적. 축에 대입하지 않고 목록으로만 보인다.
 - 근거(`evidence`, 항목당 최대 5개): `path`(루트 기준 상대 경로, `sources` 안), `lines`([시작, 끝], 1부터, 최대 20줄), `summary`(LLM 한 줄 요약 120자 이하, 원문 인용 금지), `rangeHash`(확정 때 엔진이 계산).
 
@@ -391,7 +393,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
   - 얕은 경로 먼저, 같은 깊이는 경로 코드 유닛 순. 최대 20개(`candidatesTruncated`).
 - 출력 파일: `purpose/draft.template.json`(빈 골격: 버전, `status: "draft"`, `transmissionNotice: "pending"`, 빈 배열들).
 - stdout(`--json`): `{ ok, purposeSchemaVersion, purposeMapVersion, rubricVersion, maxSources: 3, maxEvidenceLines: 20, candidates: [{path, bytes}], candidatesTruncated, items: [{id, label, definition}], stances, bases, transmissionNotice: {required, message}, templatePath, draftPath, profilePath, profileExists }`
-- `transmissionNotice.required`는 확정 프로필이 없을 때(첫 실행) `true`다. LLM은 문서를 열기 전에 이 문구를 채팅으로 알리고 동의를 받는다(분석 프로토콜 §4).
+- `transmissionNotice.required`는 정상 확정 프로필에 `transmissionNotice: acknowledged`가 기록되지 않았으면 `true`다. 문서 없이 사용자 입력만 확정한 `pending` 프로필과 깨진 프로필은 동의 이력으로 보지 않는다. 후보 제시 단계에서는 문서 내용을 열지 않는다. LLM은 문서를 열기 전에 이 문구를 채팅으로 알리고 동의를 받는다(분석 프로토콜 §4).
 
 #### 4.11.3 `purpose-finalize`
 
@@ -410,7 +412,7 @@ purpose-finalize = 형식 검증 → (--confirm) rangeHash 계산 → profile.js
   | P-BASIS | `document`는 근거 1개 이상, `inferred`는 `reason`과 근거 1개 이상, `reason`은 `inferred`에만, `added`는 `user` |
   | P-SOURCES | 출처가 중복 없이 루트 안의 읽을 수 있는 텍스트 파일(1MiB 이하)이고 `.git`·`.harness-lens`·민감한 이름이 아니다. 출처가 있으면 `transmissionNotice: "acknowledged"` |
   | P-EVIDENCE | 근거 경로가 `sources`에 있고, 시작 ≤ 끝 ≤ 파일 줄 수, 20줄 이하 |
-  | P-NO-QUOTE | 요약이 원문을 옮기지 않았다(공백을 접어 20자 이상인 요약이 범위 안에 그대로 있거나, 20자 이상인 범위의 줄이 요약 안에 그대로 있으면 실패) |
+  | P-NO-QUOTE | `evidence.summary`·`items[].reason`·`notes[].text`가 각 항목의 근거 범위 원문을 옮기지 않았다(공백을 접어 20자 이상인 해당 문자열이 범위 안에 그대로 있거나, 20자 이상인 범위의 줄이 해당 문자열 안에 그대로 있으면 실패) |
   | P-SECRET | 모든 문자열에 비밀정보 패턴이 없다(§7) |
 
 - stdout(`--json`): 검증 실패 `{ ok: false, status: "invalid", confirmed: false, checks }`(종료 코드 30), 검증만 `{ ok: true, status: "valid", confirmed: false, items: [{id, stance, basis, review, adopted}] }`, 확정 `{ ok: true, status: "confirmed", confirmed: true, profilePath, profileHash, confirmedAt, previousProfilePath, items }`. `draft.json`이 없으면 41이다.

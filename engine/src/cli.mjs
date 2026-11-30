@@ -30,7 +30,7 @@ import { precomputeWhatIf, runWhatIf, whatIfBase, whatIfOptions } from './whatif
 import {
   BASES, PURPOSE_ITEMS, PURPOSE_MAP_VERSION, PURPOSE_MAX_EVIDENCE_LINES, PURPOSE_MAX_SOURCES, PURPOSE_SCHEMA_VERSION, STANCES,
   adoption, checkPurposeDoc, confirmProfile, loadProfile, profileHash, purposeCandidates, purposeCompactRows, purposeMarkers,
-  purposeRefOf, purposeReportData, purposeTemplate,
+  purposeRefOf, purposeReportData, purposeTemplate, purposeTransmissionAcknowledged,
 } from './purpose.mjs';
 
 const FLAGS = new Set(['json', 'strict-budget', 'quiet', 'no-sessions', 'no-builtins', 'full-rescan', 'open', 'no-open', 'list', 'confirm']);
@@ -822,8 +822,8 @@ function cmdPurposePrepare(ctx) {
       items: PURPOSE_ITEMS,
       stances: STANCES,
       bases: BASES,
-      // 첫 실행(확정 프로필 없음)이면 문서를 읽기 전에 채팅으로 고지하고 동의를 받는다(프로토콜 §4).
-      transmissionNotice: { required: !profileExists, message: TRANSMISSION_NOTICE },
+      // 사용자 입력 전용 확정본이나 깨진 파일의 존재는 문서 전송 동의를 뜻하지 않는다.
+      transmissionNotice: { required: !purposeTransmissionAcknowledged(out), message: TRANSMISSION_NOTICE },
       templatePath,
       draftPath: path.join(dir, 'draft.json'),
       profilePath,

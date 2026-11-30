@@ -106,6 +106,17 @@ export function purposeTemplate() {
   };
 }
 
+// 후보 제시 단계에서는 문서 내용을 열지 않고, 정상 확정본에 기록된 전송 동의만 확인한다.
+export function purposeTransmissionAcknowledged(out) {
+  try {
+    const doc = JSON.parse(readFileSync(path.join(out, 'purpose', 'profile.json'), 'utf8'));
+    if (createValidator(loadPurposeSchema())(doc).length) return false;
+    const evs = [...doc.items.flatMap((it) => it.evidence), ...doc.notes.flatMap((n) => n.evidence)];
+    return doc.status === 'confirmed' && !!doc.confirmedAt && doc.confirmation === PURPOSE_CONFIRMATION
+      && evs.every((ev) => ev.rangeHash !== undefined) && doc.transmissionNotice === 'acknowledged';
+  } catch { return false; }
+}
+
 // ---------- 근거 줄 범위(설계 §2.3) ----------
 // 정규화: CRLF → LF, BOM 제거, 줄 끝 공백 제거. 해시만 내고 내용은 돌려주지 않는다(호출자가 저장하지 않게).
 function readLines(projectRoot, rel) {
@@ -197,7 +208,7 @@ export function checkPurposeDoc(doc, { projectRoot, mode, schema = loadPurposeSc
   {
     const p = [];
     const verbatim = [];
-    const each = (where, ev) => {
+    const each = (where, ev, fields = []) => {
       const tag = `${where} ${ev.path}:${ev.lines[0]}-${ev.lines[1]}`;
       if (!sourcePaths.has(ev.path)) { p.push(`${tag}: sources에 없는 경로다`); return; }
       const lines = lineCache.get(ev.path);
@@ -206,10 +217,12 @@ export function checkPurposeDoc(doc, { projectRoot, mode, schema = loadPurposeSc
       if (start > end) { p.push(`${tag}: 시작 줄이 끝 줄보다 크다`); return; }
       if (end - start + 1 > PURPOSE_MAX_EVIDENCE_LINES) p.push(`${tag}: 근거당 ${PURPOSE_MAX_EVIDENCE_LINES}줄을 넘는다`);
       if (end > lines.length) { p.push(`${tag}: 파일은 ${lines.length}줄이다`); return; }
-      if (quotesRange(ev.summary, lines.slice(start - 1, end))) verbatim.push(`${tag}: summary가 원문 줄을 그대로 옮겼다. 한 줄 요약으로 다시 쓴다`);
+      for (const [field, value] of [['summary', ev.summary], ...fields]) {
+        if (value && quotesRange(value, lines.slice(start - 1, end))) verbatim.push(`${tag}: ${field}가 원문 줄을 그대로 옮겼다. 한 줄 요약으로 다시 쓴다`);
+      }
     };
-    doc.items.forEach((it) => it.evidence.forEach((ev) => each(it.id, ev)));
-    doc.notes.forEach((n, i) => n.evidence.forEach((ev) => each(`notes[${i}]`, ev)));
+    doc.items.forEach((it) => it.evidence.forEach((ev) => each(it.id, ev, [['reason', it.reason]])));
+    doc.notes.forEach((n, i) => n.evidence.forEach((ev) => each(`notes[${i}]`, ev, [['text', n.text]])));
     record('P-EVIDENCE', p);
     record('P-NO-QUOTE', verbatim);
   }

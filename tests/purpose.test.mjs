@@ -104,6 +104,8 @@ test('purpose-finalize는 잘못된 초안을 거부하고 프로필을 쓰지 �
     ['P-EVIDENCE', { items: [{ ...base.items[0], evidence: [ev({ lines: [29, 31] })] }] }],
     ['P-EVIDENCE', { items: [{ ...base.items[0], evidence: [ev({ path: 'README.md' })] }] }],
     ['P-NO-QUOTE', { items: [{ ...base.items[0], evidence: [ev({ summary: '신뢰성: 결함을 막는 것이 속도보다 우선한다' })] }] }],
+    ['P-NO-QUOTE', { items: [{ ...base.items[1], reason: '신뢰성: 결함을 막는 것이 속도보다 우선한다' }] }],
+    ['P-NO-QUOTE', { notes: [{ text: '신뢰성: 결함을 막는 것이 속도보다 우선한다', basis: 'document', evidence: [ev()] }] }],
     ['P-SOURCES', { transmissionNotice: 'pending' }],
     ['P-SOURCES', { sources: [{ path: 'missing.md', selectedBy: 'user' }], items: [], notes: [] }],
     ['P-SOURCES', { sources: [{ path: '.harness-lens/x.md', selectedBy: 'user' }], items: [], notes: [] }],
@@ -117,6 +119,25 @@ test('purpose-finalize는 잘못된 초안을 거부하고 프로필을 쓰지 �
     assert.equal(r.code, 30, `${checkId}: ${JSON.stringify(over).slice(0, 80)} → ${r.stdout}`);
     assert.ok(r.json.checks.some((c) => c.checkId === checkId && c.status === 'fail'), `${checkId} 실패가 있어야 한다: ${r.stdout}`);
     assert.equal(existsSync(profilePath(p)), false);
+  }
+});
+
+test('문서 전송 고지는 사용자 입력 전용 확정이나 깨진 프로필로 생략하지 않는다', (t) => {
+  const p = purposeProject();
+  t.after(p.cleanup);
+  assert.equal(prepare(p).json.transmissionNotice.required, true);
+  writeDraft(p, validDraft({ sources: [], transmissionNotice: 'pending', items: [
+    { id: 'speed', stance: 'prioritized', basis: 'user', review: 'added', evidence: [] },
+  ], notes: [], notices: ['no_purpose_documents'] }));
+  assert.equal(finalize(p, '--confirm').code, 0);
+  assert.equal(prepare(p).json.transmissionNotice.required, true, '문서 없이 확정했어도 첫 문서 전송 동의가 필요하다');
+  writeDraft(p, validDraft());
+  assert.equal(finalize(p, '--confirm').code, 0);
+  assert.equal(prepare(p).json.transmissionNotice.required, false, '정상 확정본의 동의는 재사용한다');
+  const profile = readJson(profilePath(p));
+  for (const broken of ['{', JSON.stringify({ transmissionNotice: 'acknowledged' }), JSON.stringify({ ...profile, status: 'draft' })]) {
+    writeFileSync(profilePath(p), broken);
+    assert.equal(prepare(p).json.transmissionNotice.required, true, '깨진 프로필은 동의 이력이 아니다');
   }
 });
 

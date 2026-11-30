@@ -1,6 +1,6 @@
 # 도구 오류 원인·sh 위임 후속 검증 (2026-11-29)
 
-최신 main `3ef5a0e`에서 시작했다. 근거는 단계 5 최종 확인 기록의 #6/B7(`sessions.mjs:721`, `session-metrics.mjs:339`)과 sh 위임·오류 원인 후보(`collect.mjs:812`, DiceForge `.githooks/pre-commit:6`)다. 변경 구현은 `engine/src/sessions.mjs:549`, `session-metrics.mjs:342`, `collect.mjs:76`, `collect.mjs:517`, `collect.mjs:842`에 있다.
+최신 main `3ef5a0e`에서 시작했다. 근거는 단계 5 최종 확인 기록의 #6/B7(`sessions.mjs:721`, `session-metrics.mjs:339`)과 sh 위임·오류 원인 후보(`collect.mjs:812`, Project A `.githooks/pre-commit:6`)다. 변경 구현은 `engine/src/sessions.mjs:549`, `session-metrics.mjs:342`, `collect.mjs:76`, `collect.mjs:517`, `collect.mjs:842`에 있다.
 
 ## 실제 기록 확인과 분류 한계
 
@@ -22,13 +22,15 @@ ES-M-02의 기존 포괄 오류율(차단·거절 포함), 표본 500회·임계
 
 Hook·Git Hook의 실행 명령 위치에서 명시적 프로젝트 상대 `.sh`만 한 단계 읽는다. 256KiB·16개 제한, 프로젝트 밖 경로·심볼릭 링크 이탈 제외, 실행 금지다. `sh scripts/verify.sh`, `./scripts/verify.sh`, `$CLAUDE_PROJECT_DIR/…`를 지원한다. 부모의 작업 디렉터리가 프로젝트 루트라는 정적 해석이며 `cd`에 따른 실행 경로 변화는 확인하지 못한다. 자식 내용·경로·해시가 구성에 반영되고 Git Hook 근거는 자식 파일·줄을 가리킨다. Git Hook 자식은 실패 전파를 증명하지 못하므로 L2 절차 근거까지만 반영한다.
 
-`tests/followup-shell.test.mjs`는 실제 실행 방지, 한 단계 제한, 내용 변경 해시, 주석·echo·printf·here-doc, 외부 경로·심볼릭 링크, 사용자 거절과 Hook 오류 혼동 방지를 확인한다. `if false` 안의 검증·exit 2도 탐지되는 반례를 **한계로 통과시킨다**. 도달성·실제 차단·우회 불가능성을 주장하지 않는다. 임의 `$root` 변수는 확장하지 않으므로 DiceForge `.githooks/pre-commit:6`의 위임은 계속 미인식이다. 이름만으로 check-forbidden.sh를 검증 명령으로 추측하지 않는다.
+`tests/followup-shell.test.mjs`는 실제 실행 방지, 한 단계 제한, 내용 변경 해시, 주석·echo·printf·here-doc, 외부 경로·심볼릭 링크, 사용자 거절과 Hook 오류 혼동 방지를 확인한다. `if false` 안의 검증·exit 2도 탐지되는 반례를 **한계로 통과시킨다**. 도달성·실제 차단·우회 불가능성을 주장하지 않는다. 임의 `$root` 변수는 확장하지 않으므로 Project A `.githooks/pre-commit:6`의 위임은 계속 미인식이다. 이름만으로 check-forbidden.sh를 검증 명령으로 추측하지 않는다.
 
 루브릭 0.5→0.6, 엔진 0.4.2→0.5.0, 수집기 hook 2→3·git_hook 1→2다. 이전 해시 ruleHashes도 보존해 비교 가능한 실제 수정은 유지한다. 루브릭 버전이 다른 축은 모두 `rubric_version_changed`로 비교 불가이며 구조 수준 차이를 구성 개선으로 해석하지 않는다.
 
-## DiceForge 읽기 전용 전후 비교
+## Project A 읽기 전용 전후 비교
 
-대상 `~/Documents/DiceForge` HEAD `9b35cfa`, project 범위. 변경 전 커밋 번들과 변경 후 재생성 번들의 prepare만 실행했다. 결과는 `/tmp/hl-followup-before`, `/tmp/hl-followup-final`에만 작성했고 finalize·대상 스크립트·Hook·Git Hook은 실행하지 않았다. 대상 `.git`을 포함한 파일 1,772개의 SHA-256·크기·mtime(ns) 목록이 변경 작업 전후 동일하고 추가·삭제 0, git status는 빈 출력이다. 기존 확정 스냅샷은 입력으로 수정하지 않았다.
+대상 프로젝트명·로컬 경로·대상 HEAD는 합성 식별자다. Harness Lens 자체 변경의 커밋 식별자는 그대로 둔다.
+
+대상 `<project-A-root>` HEAD `<project-A-head>`, project 범위. 변경 전 커밋 번들과 변경 후 재생성 번들의 prepare만 실행했다. 결과는 `/tmp/hl-followup-before`, `/tmp/hl-followup-final`에만 작성했고 finalize·대상 스크립트·Hook·Git Hook은 실행하지 않았다. 대상 `.git`을 포함한 파일 1,772개의 SHA-256·크기·mtime(ns) 목록이 변경 작업 전후 동일하고 추가·삭제 0, git status는 빈 출력이다. 기존 확정 스냅샷은 입력으로 수정하지 않았다.
 
 | 관측 | 전(0.4.2 / 0.5 / parser 5) | 후(0.5.0 / 0.6 / parser 6) |
 |---|---|---|
