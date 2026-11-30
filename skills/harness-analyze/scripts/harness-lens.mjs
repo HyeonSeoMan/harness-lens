@@ -2976,7 +2976,7 @@ var REPORT_CSS = `
   --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1b; --muted: #5f5f5a; --line: #d8d8d2;
   --grid: #c9c9c2; --current: #1f5fbf; --previous: #7a7a72; --band: rgba(31, 95, 191, 0.16);
   --warn-bg: #fff4dc; --warn-line: #c98a00; --added: #1d7a3a; --removed: #b3261e; --modified: #8a5a00;
-  --code-bg: #efefea;
+  --code-bg: #efefea; --warn-text: #8a5a00;
   --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
 }
 @media (prefers-color-scheme: dark) {
@@ -2984,7 +2984,7 @@ var REPORT_CSS = `
     --bg: #161615; --panel: #1f1f1d; --text: #ecece6; --muted: #a3a39b; --line: #3a3a36;
     --grid: #4a4a45; --current: #7fb0ff; --previous: #9c9c94; --band: rgba(127, 176, 255, 0.20);
     --warn-bg: #3a2f14; --warn-line: #e0a830; --added: #6fcf8a; --removed: #ff8a80; --modified: #e6b450;
-    --code-bg: #2a2a27;
+    --code-bg: #2a2a27; --warn-text: #e0a830;
     --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
   }
 }
@@ -3047,7 +3047,7 @@ svg.radar .pt-pred.faded { opacity: 0.45; }
 svg.radar .pt-meas { fill: var(--current); stroke: var(--current); }
 svg.radar .pt-prev { fill: var(--previous); }
 svg.radar .unknown { fill: none; stroke: var(--warn-line); stroke-width: 2; stroke-dasharray: 3 3; }
-svg.radar .unknown-label { fill: var(--warn-line); font-weight: 700; }
+svg.radar .unknown-label { fill: var(--warn-text); font-weight: 700; }
 .legend { list-style: none; padding: 0; margin: 0; font-size: 13px; }
 .legend li { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 .legend svg { flex: none; }
@@ -3061,7 +3061,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 .chg-added { color: var(--added); font-weight: 700; }
 .chg-removed { color: var(--removed); font-weight: 700; }
 .chg-modified { color: var(--modified); font-weight: 700; }
-.chg-unknown { color: var(--warn-line); font-weight: 700; }
+.chg-unknown { color: var(--warn-text); font-weight: 700; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
 ul.tight { margin: 4px 0; padding-left: 20px; }
