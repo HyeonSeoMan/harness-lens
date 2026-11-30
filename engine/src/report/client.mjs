@@ -128,8 +128,8 @@ export function reportClient() {
     var reasons = a.range.reasonCodes.filter(function (c) { return c !== 'measured_band'; }).map(reasonText);
     return (a.maturity.state === 'measured' ? '실측 대역 범위 ' : '가능 범위 ') + a.range.min + '–' + a.range.max + (reasons.length ? ' (' + reasons.join(', ') + ')' : '');
   }
-  // 구조 수준과 실측 대역은 다른 척도라 빼서 비교하지 않고 두 값을 나란히 적는다(deltaFromPredicted는 쓰지 않음).
-  function deltaText(me) {
+  // 구조 수준과 실측 대역은 다른 척도라 빼서 비교하지 않고 두 값을 나란히 적는다.
+  function measuredContextText(me) {
     if (me.predictedLevel === null) return '';
     return ' · 구조 수준 ' + me.predictedLevel + ' / 실측 대역 ' + me.band + '(다른 척도라 차이를 계산하지 않음)';
   }
@@ -269,7 +269,7 @@ export function reportClient() {
       svg.appendChild(s('text', { class: 'unknown-label', x: q[0], y: q[1] + 4, 'text-anchor': 'middle' }, '?'));
     } else {
       var p = pt(i, a.level);
-      // 실측 축의 구조 수준은 직전 예측이라 흐리게 겹친다(PRD §8.1).
+      // 실측 축의 구조 수준은 같은 현재 구성에서 계산한 값이라 흐리게 겹친다(PRD §8.1).
       svg.appendChild(s('circle', { class: isMeasured(a) ? 'pt-pred faded' : 'pt-pred', cx: p[0], cy: p[1], r: 5.5 }, s('title', null, AXIS[a.axis] + ' ' + levelText(a) + ' (구조 예측)')));
     }
     if (isMeasured(a)) {
@@ -289,7 +289,7 @@ export function reportClient() {
     return g;
   }
   var legend = el('ul', { class: 'legend' }, [
-    el('li', null, [legendIcon('pred'), '구조 수준(구성 기반 예측, 모든 축): 점선, 빈 원. 실측 축에서는 직전 예측이라 흐리게']),
+    el('li', null, [legendIcon('pred'), '구조 수준(구성 기반 예측, 모든 축): 점선, 빈 원. 실측 축에서는 같은 현재 구성에서 계산한 값이라 흐리게']),
     measuredCount ? el('li', null, [legendIcon('meas'), '실측 대역(세션 지표, 구조 수준과 다른 척도): 채운 점. 이웃 축도 실측일 때만 실선으로 잇습니다']) : null,
     showPrev ? el('li', null, [legendIcon('prev'), '이전 스냅샷 ' + cmp.previousSnapshotId + ' 구조 수준: 점 무늬 선, 네모']) : null,
     el('li', null, [legendIcon('band'), '가능 범위: 예측 축은 수집 범위 밖·미확인 출처가 바꿀 수 있는 구조 수준, 실측 축은 실측 대역이 있을 수 있는 구간(표본이 쌓일수록 좁아짐)']),
@@ -303,7 +303,7 @@ export function reportClient() {
     else if (m.state === 'measured') {
       var me = a.measured;
       mt = '실측 대역 ' + me.band + ' (' + me.bandRuleId + ', 휴리스틱) · ' + me.metrics.map(function (x) { return (METRIC[x.metricId] || x.metricId) + ' ' + metricValue(x); }).join(', ')
-        + ' · 표본 ' + unitName + num(me.sampleSize) + '회' + deltaText(me);
+        + ' · 표본 ' + unitName + num(me.sampleSize) + '회' + measuredContextText(me);
     } else if (m.current === null) mt = '실측까지: ' + unitName + m.requirement.required + '회 · ' + (BLOCKED[m.blockedReason] || m.blockedReason);
     else mt = '실측 표본: ' + unitName + num(m.current) + ' / ' + num(m.requirement.required) + '회 · ' + Math.round(m.progress * 100) + '% (기준은 휴리스틱) · ' + (BLOCKED[m.blockedReason] || m.blockedReason);
     var d = prevLevel[a.axis];

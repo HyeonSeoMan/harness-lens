@@ -10,7 +10,7 @@
     "project": { "displayName": "sample-app", "rootPathHash": "sha256:8c49bcb1ba0e1b86ae74186edd519afedd44aee9d91210184504fa774ce3e311" },
     "analyzer": { "agent": "claude-code", "model": "claude-opus-5-5", "modelSource": "reported_by_agent" },
     "engineInfo": {
-      "version": "0.1.0",
+      "version": "0.8.4",
       "nodeVersion": "v22.22.1",
       "platform": "darwin",
       "sessionParserVersion": "5",
@@ -188,7 +188,7 @@
             { "metricId": "non_bash_tool_error_rate", "value": 0.031, "unit": "ratio" },
             { "metricId": "tool_error_recovery_rate", "value": 0.9, "unit": "ratio" }
           ],
-          "predictedLevel": 4, "deltaFromPredicted": -2, "sampleSize": 640
+          "predictedLevel": 4, "sampleSize": 640
         }
       },
       {
@@ -238,7 +238,7 @@
             { "metricId": "tool_calls_between_prompts_p50", "value": 6, "unit": "count" },
             { "metricId": "human_prompts_per_session", "value": 8.2, "unit": "per_session" }
           ],
-          "predictedLevel": 4, "deltaFromPredicted": -3, "sampleSize": 640
+          "predictedLevel": 4, "sampleSize": 640
         }
       },
       {
