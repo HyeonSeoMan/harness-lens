@@ -359,13 +359,13 @@ finalize = validate → snapshot → render
 
 ## 8. 세션 기록 집계
 
-근거: `docs/research/02-session-logs.md`. 형식이 공식 계약이 아니므로 파서 규칙에 `sessionParserVersion`(정수 문자열)을 붙인다. `"1"`은 PR #8 초안이며 현재 `SESSION_PARSER_VERSION`은 `"5"`다. 현재 규칙은 캐시 분할 병합·이벤트 중복 제거·세대 보존·archive 키 보존 등을 반영한다. 버전이 바뀌면 누적 상태를 처음부터 다시 만든다.
+근거: `docs/research/02-session-logs.md`. 형식이 공식 계약이 아니므로 파서 규칙에 `sessionParserVersion`(정수 문자열)을 붙인다. `"1"`은 PR #8 초안이며 현재 `SESSION_PARSER_VERSION`은 `"6"`다. 현재 규칙은 캐시 분할 병합·이벤트 중복 제거·세대 보존·archive 키 보존·오류 원인 참고 집계를 반영한다. 버전이 바뀌면 누적 상태를 처음부터 다시 만든다.
 
 ### 8.1 읽는 필드(허용 목록)
 
 - 공통: `type`, `uuid`, `sessionId`, `isSidechain`, `agentId`, `timestamp`, `cwd`, `version`, `origin.kind`
 - `assistant`: `message.id`, `requestId`, `message.model`, `isApiErrorMessage`, `message.usage`의 `input_tokens`, `cache_creation_input_tokens`, `cache_creation.ephemeral_5m_input_tokens`, `cache_creation.ephemeral_1h_input_tokens`, `cache_read_input_tokens`, `output_tokens`, `message.content[].type`, `tool_use`의 `name`·`id`
-- `user`: `message.content[]`의 `tool_result.is_error`·`tool_use_id`, 사람 입력 여부(`origin.kind`)
+- `user`: `message.content[]`의 `tool_result.is_error`·`tool_use_id`, 사람 입력 여부(`origin.kind`). `tool_result.content`는 `is_error == true`이고 문자열일 때만 알려진 접두사를 판독해 오류 원인 참고 카운터로 분류한다(evaluation-rubric.md §1.9). 원문은 보존하지 않으며 배열·미확인 접두사는 `unknown`으로 남긴다
 - `system`: `subtype`, `durationMs`(turn_duration), `compactMetadata.preTokens`·`postTokens`·`trigger`, `retryAttempt`
 - `attachment`: `attachment.type`, `attachment.hookEvent`, `attachment.exitCode`
 - 봇 자동 귀속(§8.3 규칙 4)에서만 `tool_use.input`의 문자열 값에 프로젝트 루트 경로가 들어 있는지 부분 문자열로 확인한다. 결과는 불리언 하나만 남기고 값을 저장하지 않는다.
@@ -424,6 +424,7 @@ finalize = validate → snapshot → render
   - 원본 파일이 사라져도 카운터는 남긴다(`present: false`).
 - 파서 버전 4: 세대 합치기·coverage 정의 변경 때문에 이전 버전 상태를 재사용하지 않는다. v1 archive도 버리고 현재 원본에서 재집계하며 `session_state_reset` 한계를 남긴다. 원본이 이미 삭제된 기간은 복구할 수 없다. `events.bin`·`archived-keys.bin`에는 90일 만료를 적용하지 않는다. 원시 응답이 archive로 접힌 후에도 재등장한 이벤트·응답을 정확히 한 번만 세기 위해 누적 상태 수명 동안 보존한다(전체 재스캔·버전 변경·손상 시 재생성).
 - 파서 버전 5: 봇 세션의 경로 언급 판정이 Windows 경로(드라이브 문자·UNC)에서 역슬래시·대소문자를 구분하지 않게 바뀌었다. 이전 상태의 `botMention`은 다시 계산되지 않으므로 버전 4 상태를 재사용하지 않고 현재 원본에서 재집계한다(`session_state_reset`, 직전 스냅샷과의 실측 비교는 `session_parser_changed`로 제한). POSIX 경로의 역슬래시는 파일명 문자로 그대로 둔다.
+- 파서 버전 6(엔진 0.5.0): `is_error` 결과의 확인된 문자열 접두사로 사용자 거절·Hook 오류 표지·권한 거부·파일 없음·미확인 건수를 참고 집계한다. 원문은 상태·산출물에 저장하지 않는다. Hook 차단과 Hook 실행 오류는 확인한 포맷으로 분리할 수 없다. 세부 정의는 evaluation-rubric.md §1.9를 따른다. ES-M-02 포괄 오류율 정의는 유지하므로 metricSetVersion 2를 유지한다.
 - 응답 맵(`responses/<YYYY-MM>.jsonl`): 한 줄에 `[키 해시, freshInput, cacheCreation 총량, 1시간 쓰기(병합 최댓값), cacheRead, output, model, 세션 해시, 사이드체인(0|1), 시각(ms)]`. 메모리에서는 응답마다 객체를 만들지 않고 열 단위 typed array에 두며, 쓰기·읽기도 줄 단위로 나눠 한다(메모리 예산 200MiB). `--now`보다 90일 넘게 오래된 응답은 `archive.json`의 일별·위치별·모델별 토큰과 일별 컨텍스트 요약(`requests`, `p50`, `max`)으로 접고 키를 `archived-keys.bin`에 남긴다. 축 지표는 응답 맵(최근 90일)만 쓴다.
 - 귀속은 저장하지 않고 실행마다 다시 정한다. 파일마다 첫 `cwd`의 분류(`direct`·`worktree`·`inferred`·`bot`(봇 이름 해시)·`none`)와 봇 세션의 프로젝트 경로 언급 여부(불리언)만 저장하므로, `config.json`의 봇 매핑을 바꾸면 다음 실행에 바로 반영된다. cwd 분류는 `attribution-cache.json`에 남겨 워크트리가 지워져도 같은 결과를 낸다.
 - 스테이징과 확정: `prepare`는 확정 상태(`sessions/`)를 읽어 새 바이트를 더한 상태를 `runs/<runId>/sessions.staging/`에 쓴다. `snapshot`이 성공하면 `sessions/`를 그것으로 바꾼다(이름 바꾸기). 검증이 실패하면 커서가 전진하지 않으므로 다음 실행에서 같은 구간을 다시 읽는다.

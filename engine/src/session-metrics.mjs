@@ -339,6 +339,18 @@ export function summarize(state, env, { configSinceMs, incremental, scan }) {
   push('execution_stability', 'non_bash_tool_error_rate', nbCalls ? r4(nbErr / nbCalls) : NaN, 'ratio', nbCalls);
   push('execution_stability', 'bash_error_rate', bash[0] ? r4(bash[1] / bash[0]) : NaN, 'ratio', bash[0]);
   push('execution_stability', 'tool_error_rate', allTool ? r4(allErr / allTool) : NaN, 'ratio', allTool);
+  // 원인 참고 집계. ES-M-02의 포괄 오류율·표본·임계값은 유지한다.
+  for (const cause of ['user_rejected', 'hook_reported_error', 'permission_denied', 'tool_failure', 'unknown']) {
+    let total = 0, nonBash = 0;
+    for (const f of [...sinceFiles, ...sinceSubs.map(([, x]) => x)]) {
+      for (const [cat, counts] of Object.entries(f.toolErrorCauses ?? {})) {
+        total += counts[cause] ?? 0;
+        if (cat !== 'Bash') nonBash += counts[cause] ?? 0;
+      }
+    }
+    push('execution_stability', `tool_error_${cause}_count`, total, 'count', allTool);
+    push('execution_stability', `non_bash_tool_error_${cause}_count`, nonBash, 'count', nbCalls);
+  }
   const mainErr = fsum(sinceFiles, 'toolErrors');
   push('execution_stability', 'tool_error_recovery_rate', mainErr ? r4(fsum(sinceFiles, 'recovered') / mainErr) : NaN, 'ratio', mainErr);
   push('execution_stability', 'hook_errors_per_session', r4(fsum(sinceFiles, 'hookErrors') / n), 'per_session', n);

@@ -42,6 +42,21 @@ function setup(t) {
 const metric = (s, id) => s.axisMetrics.find((m) => m.metricId === id);
 const direct = (s) => s.tokens.byLocation.find((l) => l.location === 'direct');
 
+test('원인별 참고 집계는 중복·증분·회전 뒤에도 포괄 오류 수와 일치한다', (t) => {
+  const p = setup(t);
+  const texts = ['PreToolUse:Read hook error: stop', "The user doesn't want to proceed with this tool use. The tool use was rejected", 'File does not exist.', 'ambiguous'];
+  const rows = texts.flatMap((content, i) => [p.row(`cause-${i}`), { type: 'user', sessionId: 'S', cwd: p.projectRoot, message: { content: [{ type: 'tool_result', tool_use_id: `tu-cause-${i}`, is_error: true, content }] } }]);
+  p.write([...rows, ...rows]);
+  const a = p.agg(true);
+  assert.equal(metric(a, 'non_bash_tool_error_rate').value, 1);
+  for (const cause of ['hook_reported_error', 'user_rejected', 'tool_failure', 'unknown']) assert.equal(metric(a, `non_bash_tool_error_${cause}_count`).value, 1);
+  assert.deepEqual(p.agg().axisMetrics, a.axisMetrics);
+  p.replace([p.row('next')]);
+  const b = p.agg(true);
+  assert.equal(metric(b, 'non_bash_tool_error_unknown_count').value, 1);
+  assert.equal(metric(b, 'non_bash_tool_error_rate').sampleSize, 5);
+});
+
 test('N3. 같은 파일·세션을 반복 교체해도 보존 세대는 하나이며 coverage 줄은 최신 세대만 센다', (t) => {
   const p = setup(t);
   for (let i = 0; i < 12; i++) {

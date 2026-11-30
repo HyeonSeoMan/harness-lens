@@ -54,21 +54,21 @@ function weightedUnits(model, bucket) {
 var unitsToWeighted = (units) => units / REF_INPUT;
 
 // src/constants.mjs
-var ENGINE_VERSION = "0.4.2";
+var ENGINE_VERSION = "0.5.0";
 var VALIDATOR_VERSION = "0.4.2";
 var SCHEMA_VERSION = "0.1";
-var RUBRIC_VERSION = "0.5";
-var SESSION_PARSER_VERSION = "5";
+var RUBRIC_VERSION = "0.6";
+var SESSION_PARSER_VERSION = "6";
 var COLLECTOR_VERSIONS = {
   instructions: "1",
   settings: "1",
-  hook: "2",
+  hook: "3",
   skill: "1",
   agent: "1",
   mcp_server: "1",
   plugin: "1",
   ci: "1",
-  git_hook: "1",
+  git_hook: "2",
   harness_lens: "1"
 };
 var MIN_NODE_MAJOR = 20;
@@ -644,12 +644,25 @@ function managedSettingsPath(platform) {
   if (platform === "win32") return "C:\\Program Files\\ClaudeCode\\managed-settings.json";
   return "/etc/claude-code/managed-settings.json";
 }
-function splitCommand(command) {
+function splitCommand(command, expandProjectDir = false) {
   const out = [];
-  for (const m of command.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"']+)+/g)) out.push(m[0].replace(/["']/g, ""));
+  for (const m of command.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"']+)+/g)) {
+    if (!expandProjectDir) {
+      out.push(m[0].replace(/["']/g, ""));
+      continue;
+    }
+    const parts = [...m[0].matchAll(/"[^"]*"|'[^']*'|[^"']+/g)].map(([part]) => ({
+      text: /^["']/.test(part) ? part.slice(1, -1) : part,
+      expandable: !part.startsWith("'")
+    }));
+    const first = parts.find((part) => part.text);
+    const token = parts.map((part) => part.text).join("");
+    const rootPrefix = /^\$(?:\{CLAUDE_PROJECT_DIR\}|CLAUDE_PROJECT_DIR)(?=\/|$)/;
+    out.push((first == null ? void 0 : first.expandable) && rootPrefix.test(first.text) ? token.replace(/^\$(?:\{CLAUDE_PROJECT_DIR\}|CLAUDE_PROJECT_DIR)\//, "./") : token);
+  }
   return out;
 }
-function gateCommands(command) {
+function gateCommands(command, withOffsets = false) {
   const parts = [];
   let start = 0;
   let quote = null;
@@ -687,17 +700,75 @@ function gateCommands(command) {
       }
     }
     if (ch === "#" && (i === 0 || /\s/.test(command[i - 1]))) {
-      parts.push(command.slice(start, i));
+      parts.push([start, command.slice(start, i)]);
       start = command.length;
       break;
     }
     if (/[;&|]/.test(ch)) {
-      parts.push(command.slice(start, i));
+      parts.push([start, command.slice(start, i)]);
       start = i + 1;
     }
   }
-  parts.push(command.slice(start));
-  return parts.map((part) => part.trim().replace(/^-\s+/, "").replace(/^(?:(?:if|elif|while|until|then|do|else)\s+|!\s*)+/, "").trim()).filter((part) => part && !/^(?:echo|printf|export|test|\[{1,2})(?:\s|$)|^[\w]+\s*=/.test(part));
+  parts.push([start, command.slice(start)]);
+  return parts.map(([offset, part]) => {
+    const stripped = part.trimStart().replace(/^-\s+/, "").replace(/^(?:(?:if|elif|while|until|then|do|else)\s+|!\s*)+/, "").trimStart();
+    return [offset + part.length - stripped.length, stripped.trimEnd()];
+  }).filter(([, part]) => part && !/^(?:echo|printf|export|test|\[{1,2})(?:\s|$)|^[\w]+\s*=/.test(part)).map(([offset, part]) => withOffsets ? [offset, part] : part);
+}
+function shellDelegates(text) {
+  if (/<<|\\\n/.test(text)) return [];
+  const out = [];
+  for (const [, cmd] of shellCommands(text)) {
+    const tokens = splitCommand(cmd, true);
+    let i = tokens[0] === "exec" ? 1 : 0;
+    const interpreter = ["sh", "bash", "zsh"].includes(tokens[i]);
+    if (interpreter) i++;
+    const rel = tokens[i] ?? "";
+    if (!/^(?:\.\/)?[\w.][\w./-]*\.sh$/.test(rel) || rel.split("/").includes("..") || !interpreter && !rel.includes("/")) continue;
+    const target = rel.startsWith("./") ? rel : `./${rel}`;
+    if (!out.includes(target)) out.push(target);
+    if (out.length >= MAX_HOOK_IMPORTS) return out;
+  }
+  return out;
+}
+function shellCommands(text) {
+  if (/<<|\\\n/.test(text)) return [];
+  const out = [];
+  let quote = null;
+  let comment = false;
+  let start = 0;
+  let line = 1;
+  let startLine = 1;
+  const append = (chunk) => {
+    let cursor = 0;
+    let commandLine = startLine;
+    for (const [offset, cmd] of gateCommands(chunk, true)) {
+      for (; cursor < offset; cursor++) if (chunk[cursor] === "\n") commandLine++;
+      out.push([commandLine, cmd]);
+    }
+  };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (!comment && ch === "\\" && quote !== "'") {
+      i++;
+      continue;
+    }
+    if (!comment) {
+      if (quote) {
+        if (ch === quote) quote = null;
+      } else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === "#" && (i === 0 || /\s/.test(text[i - 1]))) comment = true;
+    }
+    if (ch !== "\n") continue;
+    line++;
+    comment = false;
+    if (quote) continue;
+    append(text.slice(start, i));
+    start = i + 1;
+    startLine = line;
+  }
+  if (!quote) append(text.slice(start));
+  return out;
 }
 function hookScriptPath(command) {
   const tokens = splitCommand(command).filter((t) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t));
@@ -1117,8 +1188,9 @@ var Collector = class {
         }
       }
     }
-    const text = `${command}
-${script ?? ""}
+    const shellScript = /\.(?:sh|bash)$/.test(scriptRel ?? "");
+    let text = `${command}
+${shellScript ? shellCommands(script ?? "").map(([, cmd]) => cmd).join("\n") : script ?? ""}
 ${promptText}`;
     let block = hasBlockMarker(text);
     const imports = [];
@@ -1150,6 +1222,20 @@ ${promptText}`;
         }
       }
     }
+    const delegated = [];
+    if (scriptRoot === this.projectRoot) for (const rel of shellDelegates(script ?? command)) {
+      const f = this.readFile(this.projectRoot, rel, origin, SCRIPT_LIMIT_BYTES);
+      if (f.status !== "ok") continue;
+      delegated.push({ disp: f.disp, hash: sha256hex(f.raw) });
+      const cmds = shellCommands(f.text).map(([, cmd]) => cmd);
+      text += `
+${cmds.join("\n")}`;
+      if (!block && cmds.some((cmd) => /^exit\s+2(?:\s|$)/.test(cmd))) {
+        block = true;
+        blockVia = f.disp;
+      }
+    }
+    imports.push(...delegated);
     const verify = hasAny(text, VERIFY_CMD);
     const spec = hasAny(text, SPEC_CMD);
     const reentry = hasAny(`${command}
@@ -1211,17 +1297,20 @@ ${script ?? ""}`, REENTRY);
       origin,
       key: `${event}|${matcher ?? ""}|${ord}`,
       name: `${event}${matcher ? `(${this.clean(matcher, 60)})` : ""} ${label}`,
-      paths: [settingsDisp, ...scriptDisp ? [scriptDisp] : [], ...blockVia && blockVia !== "script" ? [blockVia] : []],
+      paths: [.../* @__PURE__ */ new Set([settingsDisp, ...scriptDisp ? [scriptDisp] : [], ...delegated.map((f) => f.disp), ...blockVia && blockVia !== "script" ? [blockVia] : []])],
       contentHash: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw), ...imports.length ? { imports: imports.map((x) => x.hash) } : {} })),
       // 규칙 1(import 해시 없음)의 해시도 남겨 이전 스냅샷과 비교한다. import가 없어도 실제 수정은 비교 가능하다.
-      ruleHashes: { 1: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw) })) },
+      ruleHashes: {
+        1: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw) })),
+        2: sha256tag(hashInput({ event, matcher, handler: h, script: scriptRaw === null ? null : sha256hex(scriptRaw), ...imports.length > delegated.length ? { imports: imports.slice(0, imports.length - delegated.length).map((x) => x.hash) } : {} }))
+      },
       attributes: {
         event,
         matcher: matcher && this.clean(matcher, 120),
         type,
         timeoutSec: typeof h.timeout === "number" ? h.timeout : null,
         blockingMarker: block,
-        blockingMarkerVia: blockVia === null ? null : blockVia === "script" ? "script" : "import",
+        blockingMarkerVia: blockVia === null ? null : blockVia === "script" ? "script" : delegated.some((f) => f.disp === blockVia) ? "shell" : "import",
         verifyCommand: verify,
         specCommand: spec,
         reentryGuard: reentry,
@@ -1232,7 +1321,8 @@ ${script ?? ""}`, REENTRY);
     const keyBase = pointer("hooks", event, g, "hooks", hi);
     const verifyEvent = event === "PreToolUse" || event === "PostToolUse" || event === "Stop" || event === "SubagentStop";
     const describe = [
-      block ? blockVia && blockVia !== "script" ? `차단 표지(문자열 패턴) 있음(import ${path2.posix.basename(blockVia)})` : "차단 표지(문자열 패턴) 있음" : "차단 표지(문자열 패턴) 없음",
+      block ? blockVia && blockVia !== "script" ? `차단 표지(문자열 패턴) 있음(${delegated.some((f) => f.disp === blockVia) ? "sh 위임" : "import"} ${path2.posix.basename(blockVia)})` : "차단 표지(문자열 패턴) 있음" : "차단 표지(문자열 패턴) 없음",
+      ...delegated.length ? ["sh 본문 1단계 정적 스캔: 도달성·부모 실패 전파 미확인"] : [],
       verify ? verifyEvent ? "검증 명령 어휘" : "검증 명령 어휘 있음(이 이벤트는 검증 판정에 쓰지 않음)" : null,
       levelCap ? "스크립트 확인 불가" : null
     ].filter(Boolean).join(", ");
@@ -1554,13 +1644,21 @@ ${script ?? ""}`, REENTRY);
         if (/^[|>][-+]?\s*(?:#.*)?$/.test(m[4]) || !m[4] && m[3] === "script") blockIndent = m[1].length + (((_b = m[2]) == null ? void 0 : _b.length) ?? 0);
         else if (m[4]) commands.push([i + 1, m[4]]);
       });
+      const delegated = [];
+      if (kind === "git_hook") for (const target of shellDelegates(f.text)) {
+        const child = this.readFile(root, target, origin, SCRIPT_LIMIT_BYTES);
+        if (child.status !== "ok") continue;
+        delegated.push(child);
+        for (const [line, cmd] of shellCommands(child.text)) commands.push([line, cmd, child.disp]);
+      }
       const comp = this.addComponent({
         kind,
         origin,
         key: f.disp,
         name: f.disp,
-        paths: [f.disp],
-        contentHash: kind === "git_hook" ? hashJson({ content: sha256tag(f.raw), active }) : sha256tag(f.raw),
+        paths: [f.disp, ...delegated.map((d) => d.disp)],
+        contentHash: kind === "git_hook" ? hashJson({ content: sha256tag(f.raw), active, ...delegated.length ? { delegated: delegated.map((d) => sha256tag(d.raw)) } : {} }) : sha256tag(f.raw),
+        ...kind === "git_hook" ? { ruleHashes: { 1: hashJson({ content: sha256tag(f.raw), active }) } } : {},
         attributes: { active, executionResultsCollected: false }
       });
       if (kind === "git_hook") this.hashEntries.set(f.disp, comp.contentHash);
@@ -1584,11 +1682,11 @@ ${script ?? ""}`, REENTRY);
         const before = commands.filter(([line]) => line < hit[0]).map(([, cmd]) => cmd).join("\n");
         const linkedFailure = /\|\|\s*exit\s+[1-9]\d*\s*$/.test(hit[1]);
         const standaloneWithErrexit = /^\s*set\s+-[a-z]*e[a-z]*\s*$/m.test(before) && !/\bset\s+\+[a-z]*e/.test(before) && !/[;&|]/.test(hit[1]) && !/^\s*(?:if|elif|while|until|then|do|else|!)(?:\s|$)/.test(hit[1]);
-        const enforced = kind === "git_hook" && active && (linkedFailure || standaloneWithErrexit);
+        const enforced = kind === "git_hook" && active && !hit[2] && (linkedFailure || standaloneWithErrexit);
         const ruleId = enforced ? axis === "spec_clarity" ? "SC-L3-02" : "VG-L3-04" : rule;
         this.addEvidence({
           comp,
-          path: f.disp,
+          path: hit[2] ?? f.disp,
           line: hit[0],
           family: `repository:${axis}`,
           primaryAxis: axis,
@@ -1971,7 +2069,7 @@ function reportClient() {
   var METHOD = { direct: "작업 경로 일치", worktree: "워크트리 gitdir", inferred: "추정(삭제된 워크트리)", configured: "설정 매핑", auto: "자동 귀속" };
   var TOKTYPE = [["freshInput", "새 입력"], ["cacheWrite", "캐시 쓰기"], ["cacheRead", "캐시 읽기"], ["output", "출력"]];
   var METRIC = {
-    non_bash_tool_error_rate: "도구 오류율(Bash 제외)",
+    non_bash_tool_error_rate: "is_error 비율(Bash 제외·차단/거절 포함)",
     bash_error_rate: "Bash 비정상 종료율(참고)",
     tool_error_rate: "도구 오류율(전체, 참고)",
     tool_error_recovery_rate: "오류 뒤 회복률",
@@ -1990,6 +2088,10 @@ function reportClient() {
     bot_weighted_share: "봇 채팅 환산값 비중(참고)",
     worker_weighted_share: "워커 환산값 비중(참고)"
   };
+  Object.entries({ user_rejected: "사용자 거절", hook_reported_error: "Hook 오류 표지(차단/실행 오류 구분 불가)", permission_denied: "권한 거부(사용자 거절 여부 미확인)", tool_failure: "도구 실패(파일 없음)", unknown: "원인 미확인" }).forEach(function(entry) {
+    METRIC["tool_error_" + entry[0] + "_count"] = entry[1] + " 건수(전체·참고)";
+    METRIC["non_bash_tool_error_" + entry[0] + "_count"] = entry[1] + " 건수(Bash 제외·참고)";
+  });
   function num(v) {
     if (v === null || v === void 0) return "—";
     var neg = v < 0, x = Math.abs(v), int = Math.floor(x), frac = x - int;
@@ -3605,6 +3707,7 @@ function newFileState(kind) {
     pendingError: false,
     // 도구 분류별 [호출, 오류](메인+서브에이전트). openTools: 결과를 아직 못 본 tool_use(id 해시 → 분류).
     tools: {},
+    toolErrorCauses: {},
     openTools: {}
   };
 }
@@ -3612,6 +3715,14 @@ function toolCategory(name) {
   if (typeof name !== "string") return "other";
   if (name.startsWith("mcp__")) return "mcp";
   return /^[A-Z][A-Za-z]{1,39}$/.test(name) ? name : "other";
+}
+function toolErrorCause(content) {
+  if (typeof content !== "string") return "unknown";
+  if (content.startsWith("The user doesn't want to proceed with this tool use. The tool use was rejected") || content === "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.") return "user_rejected";
+  if (/^PreToolUse:[A-Za-z][\w]* hook error: /.test(content)) return "hook_reported_error";
+  if (/^Permission to use [A-Za-z][\w]* (?:has been denied|with command [^\n]+ has been denied\.)/.test(content) || content.startsWith("Permission for this command was denied by a built-in Claude Code safety check, not by the user.") || content.startsWith("Permission for this action was denied by the Claude Code auto mode classifier. Reason:")) return "permission_denied";
+  if (content.startsWith("File does not exist.")) return "tool_failure";
+  return "unknown";
 }
 var isWindowsRoot = (r) => /^[A-Za-z]:\//.test(r) || r.startsWith("//");
 function mentionsRoot(value, roots, depth = 0) {
@@ -3787,7 +3898,7 @@ var Parser = class {
     this.state.responses.merge(hi, lo, fresh, cw, w1, cr, out, model, session, side, Number.isFinite(ts) ? ts : 0);
   }
   user(o, fs, side) {
-    var _a;
+    var _a, _b;
     const c = fs.c;
     const content = o.message && typeof o.message === "object" ? o.message.content : void 0;
     let hasResult = false;
@@ -3799,7 +3910,12 @@ var Parser = class {
         const idh = typeof b.tool_use_id === "string" && b.tool_use_id ? h16(b.tool_use_id) : null;
         const cat = (idh && fs.openTools[idh]) ?? "unknown";
         if (idh) delete fs.openTools[idh];
-        if (b.is_error === true) ((_a = fs.tools)[cat] ?? (_a[cat] = [0, 0]))[1]++;
+        if (b.is_error === true) {
+          ((_a = fs.tools)[cat] ?? (_a[cat] = [0, 0]))[1]++;
+          const causes = (_b = fs.toolErrorCauses)[cat] ?? (_b[cat] = {});
+          const cause = toolErrorCause(b.content);
+          causes[cause] = (causes[cause] ?? 0) + 1;
+        }
         if (side) {
           if (b.is_error === true) c.subToolErrors++;
           continue;
@@ -3913,7 +4029,7 @@ function prefixIntact(abs, fs, size) {
   }
 }
 function scanTranscripts({ configDir, state, env, fullRescan, log }) {
-  var _a;
+  var _a, _b;
   const list = listTranscripts(path5.join(configDir, "projects"));
   if (list === null) return { projectsDir: false, present: 0, unreadable: 0 };
   const parser = new Parser(state, env);
@@ -3978,6 +4094,10 @@ function scanTranscripts({ configDir, state, env, fullRescan, log }) {
           (_a = retired.tools)[tool] ?? (_a[tool] = [0, 0]);
           retired.tools[tool][0] += counts[0];
           retired.tools[tool][1] += counts[1];
+        }
+        for (const [tool, causes] of Object.entries(old.toolErrorCauses)) {
+          const dest = (_b = retired.toolErrorCauses)[tool] ?? (_b[tool] = {});
+          for (const [cause, count] of Object.entries(causes)) dest[cause] = (dest[cause] ?? 0) + count;
         }
       }
       state.files[retiredKey] = retired;
@@ -4344,6 +4464,17 @@ function summarize(state, env, { configSinceMs: configSinceMs2, incremental, sca
   push("execution_stability", "non_bash_tool_error_rate", nbCalls ? r4(nbErr / nbCalls) : NaN, "ratio", nbCalls);
   push("execution_stability", "bash_error_rate", bash[0] ? r4(bash[1] / bash[0]) : NaN, "ratio", bash[0]);
   push("execution_stability", "tool_error_rate", allTool ? r4(allErr / allTool) : NaN, "ratio", allTool);
+  for (const cause of ["user_rejected", "hook_reported_error", "permission_denied", "tool_failure", "unknown"]) {
+    let total2 = 0, nonBash = 0;
+    for (const f of [...sinceFiles, ...sinceSubs.map(([, x]) => x)]) {
+      for (const [cat, counts] of Object.entries(f.toolErrorCauses ?? {})) {
+        total2 += counts[cause] ?? 0;
+        if (cat !== "Bash") nonBash += counts[cause] ?? 0;
+      }
+    }
+    push("execution_stability", `tool_error_${cause}_count`, total2, "count", allTool);
+    push("execution_stability", `non_bash_tool_error_${cause}_count`, nonBash, "count", nbCalls);
+  }
   const mainErr = fsum(sinceFiles, "toolErrors");
   push("execution_stability", "tool_error_recovery_rate", mainErr ? r4(fsum(sinceFiles, "recovered") / mainErr) : NaN, "ratio", mainErr);
   push("execution_stability", "hook_errors_per_session", r4(fsum(sinceFiles, "hookErrors") / n), "per_session", n);

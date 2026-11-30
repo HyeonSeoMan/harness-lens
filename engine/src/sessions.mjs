@@ -533,7 +533,7 @@ function newFileState(kind) {
     versions: null, firstTs: null, lastTs: null, c: Object.fromEntries(COUNTERS.map((k) => [k, 0])),
     durations: [], gaps: [], openGap: null, pendingError: false,
     // 도구 분류별 [호출, 오류](메인+서브에이전트). openTools: 결과를 아직 못 본 tool_use(id 해시 → 분류).
-    tools: {}, openTools: {},
+    tools: {}, toolErrorCauses: {}, openTools: {},
   };
 }
 
@@ -542,6 +542,20 @@ export function toolCategory(name) {
   if (typeof name !== 'string') return 'other';
   if (name.startsWith('mcp__')) return 'mcp';
   return /^[A-Z][A-Za-z]{1,39}$/.test(name) ? name : 'other';
+}
+
+// 실제 기록에서 확인한 클라이언트 접두사만 판독한다. 원문은 저장하지 않는다.
+// hook error는 차단과 Hook 실행 오류를 구분할 수 없으므로 block으로 부르지 않는다.
+export function toolErrorCause(content) {
+  if (typeof content !== 'string') return 'unknown';
+  if (content.startsWith("The user doesn't want to proceed with this tool use. The tool use was rejected") ||
+      content === "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.") return 'user_rejected';
+  if (/^PreToolUse:[A-Za-z][\w]* hook error: /.test(content)) return 'hook_reported_error';
+  if (/^Permission to use [A-Za-z][\w]* (?:has been denied|with command [^\n]+ has been denied\.)/.test(content) ||
+      content.startsWith('Permission for this command was denied by a built-in Claude Code safety check, not by the user.') ||
+      content.startsWith('Permission for this action was denied by the Claude Code auto mode classifier. Reason:')) return 'permission_denied';
+  if (content.startsWith('File does not exist.')) return 'tool_failure';
+  return 'unknown';
 }
 
 // 문자열 값 어딘가에 R 경로가 경로 경계로 나오는가. 값은 저장하지 않고 불리언만 남긴다.
@@ -718,7 +732,12 @@ class Parser {
         const idh = typeof b.tool_use_id === 'string' && b.tool_use_id ? h16(b.tool_use_id) : null;
         const cat = (idh && fs.openTools[idh]) ?? 'unknown';
         if (idh) delete fs.openTools[idh];
-        if (b.is_error === true) (fs.tools[cat] ??= [0, 0])[1]++;
+        if (b.is_error === true) {
+          (fs.tools[cat] ??= [0, 0])[1]++;
+          const causes = fs.toolErrorCauses[cat] ??= {};
+          const cause = toolErrorCause(b.content);
+          causes[cause] = (causes[cause] ?? 0) + 1;
+        }
         if (side) { if (b.is_error === true) c.subToolErrors++; continue; }
         if (b.is_error === true) { c.toolErrors++; fs.pendingError = true; } else if (fs.pendingError) { c.recovered++; fs.pendingError = false; }
       }
@@ -879,6 +898,10 @@ export function scanTranscripts({ configDir, state, env, fullRescan, log }) {
         for (const [tool, counts] of Object.entries(old.tools)) {
           retired.tools[tool] ??= [0, 0];
           retired.tools[tool][0] += counts[0]; retired.tools[tool][1] += counts[1];
+        }
+        for (const [tool, causes] of Object.entries(old.toolErrorCauses)) {
+          const dest = retired.toolErrorCauses[tool] ??= {};
+          for (const [cause, count] of Object.entries(causes)) dest[cause] = (dest[cause] ?? 0) + count;
         }
       }
       state.files[retiredKey] = retired;
