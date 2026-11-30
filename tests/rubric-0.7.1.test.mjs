@@ -106,7 +106,7 @@ test('0.7.1 scriptCode는 지운 자리를 공백으로 채워 위치와 줄 수
 });
 
 test('0.7 → 0.7.1은 패치 차이여도 모든 축 비교 불가다', () => {
-  assert.equal(RUBRIC_VERSION, '0.7.1');
+  assert.notEqual(RUBRIC_VERSION, '0.7');
   const cur = readJson(path.join(repoRoot, 'examples/analysis.example.json'));
   const old = structuredClone(cur);
   old.rubricVersion = '0.7';

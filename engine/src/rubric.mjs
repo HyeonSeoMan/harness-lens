@@ -12,17 +12,23 @@ function addRule(ev, ruleId) {
 // 축 하나의 후보 수준을 모은다. 결과: [{ level, ruleId }]
 function axisCandidates(axis, prim, ctx) {
   const cands = [];
+  const capOf = (e) => e.levelCap?.max ?? LEVEL_MAX;
   const push = (ruleId, evs) => {
-    const capMax = Math.min(LEVEL_MAX, ...evs.map((e) => e.levelCap?.max ?? LEVEL_MAX));
+    const capMax = Math.min(LEVEL_MAX, ...evs.map(capOf));
     cands.push({ level: Math.min(ruleLevel(ruleId), capMax), ruleId });
   };
   const prefix = AXIS_PREFIX[axis];
   // 결합 규칙(L4-70·L5-70)은 사용자 주 근거만 쓴다. 내장 근거(COM-12)는 단일 규칙 후보로만 남는다.
   const user = prim.filter((e) => !e._tags.builtin);
   const withRule = (...rules) => user.filter((e) => rules.some((r) => e.ruleIds.includes(r)));
+  // 0.7.2: 보완 조건(그룹)마다 상한이 가장 높은 근거만 쓴다. COM-02 상한은 그 근거의 상한이라 다른 유효 근거를 끌어내리지 않는다.
   const combine = (ruleId, ...groups) => {
     if (!groups.every((g) => g.length)) return;
-    const evs = [...new Set(groups.flat())];
+    const best = groups.map((g) => {
+      const top = Math.max(...g.map(capOf));
+      return g.filter((e) => capOf(e) === top);
+    });
+    const evs = [...new Set(best.flat())];
     evs.forEach((e) => addRule(e, ruleId));
     push(ruleId, evs);
   };

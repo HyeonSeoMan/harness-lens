@@ -54,10 +54,10 @@ function weightedUnits(model, bucket) {
 var unitsToWeighted = (units) => units / REF_INPUT;
 
 // src/constants.mjs
-var ENGINE_VERSION = "0.8.0";
+var ENGINE_VERSION = "0.8.1";
 var VALIDATOR_VERSION = "0.5.0";
 var SCHEMA_VERSION = "0.1";
-var RUBRIC_VERSION = "0.7.1";
+var RUBRIC_VERSION = "0.7.2";
 var SESSION_PARSER_VERSION = "6";
 var COLLECTOR_VERSIONS = {
   instructions: "1",
@@ -5147,11 +5147,12 @@ function addRule(ev, ruleId) {
 }
 function axisCandidates(axis, prim, ctx) {
   const cands = [];
+  const capOf = (e) => {
+    var _a;
+    return ((_a = e.levelCap) == null ? void 0 : _a.max) ?? LEVEL_MAX;
+  };
   const push = (ruleId, evs) => {
-    const capMax = Math.min(LEVEL_MAX, ...evs.map((e) => {
-      var _a;
-      return ((_a = e.levelCap) == null ? void 0 : _a.max) ?? LEVEL_MAX;
-    }));
+    const capMax = Math.min(LEVEL_MAX, ...evs.map(capOf));
     cands.push({ level: Math.min(ruleLevel(ruleId), capMax), ruleId });
   };
   const prefix = AXIS_PREFIX[axis];
@@ -5159,7 +5160,11 @@ function axisCandidates(axis, prim, ctx) {
   const withRule = (...rules) => user.filter((e) => rules.some((r) => e.ruleIds.includes(r)));
   const combine = (ruleId, ...groups) => {
     if (!groups.every((g) => g.length)) return;
-    const evs = [...new Set(groups.flat())];
+    const best = groups.map((g) => {
+      const top = Math.max(...g.map(capOf));
+      return g.filter((e) => capOf(e) === top);
+    });
+    const evs = [...new Set(best.flat())];
     evs.forEach((e) => addRule(e, ruleId));
     push(ruleId, evs);
   };
@@ -5415,7 +5420,7 @@ var CE = "cost_efficiency";
 var SB = "safety_boundary";
 var TECHNIQUE_CATALOG = {
   catalogVersion: "0.1",
-  rubricVersion: "0.7.1",
+  rubricVersion: "0.7.2",
   checkedAt: "2026-11-30",
   techniques: [
     {
@@ -5582,7 +5587,7 @@ function applyAllAgentsMaxTurns(evs) {
       secondaryAxes: ["cost_efficiency"],
       ruleIds: ["ES-L3-51"],
       void: null,
-      levelCap: null,
+      levelCap: a.levelCap ? { ...a.levelCap } : null,
       _tags: { maxTurns: true, kind: "agent", origin: a._tags.origin, family: "maxTurns", virtual: true }
     });
   }

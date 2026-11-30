@@ -80,6 +80,7 @@ function virtualEvidence(t, g, i, hooksDisabled) {
 }
 
 // 모든 Subagent에 maxTurns를 둔다: 역할 근거의 noMaxTurns를 끄고, maxTurns 근거가 없는 Subagent에 ES-L3-51 근거를 더한다.
+// 더한 근거는 그 Agent 근거의 상한(COM-02 등)을 이어받는다. 실제로 같은 파일에 maxTurns를 적어 재수집한 결과와 같다.
 function applyAllAgentsMaxTurns(evs) {
   const agents = evs.filter((e) => e._tags.agent && !e.void);
   if (!agents.length) return false;
@@ -91,7 +92,7 @@ function applyAllAgentsMaxTurns(evs) {
     evs.push({
       id: `vev_agents-max-turns_${a.componentId}`, componentId: a.componentId, path: null, line: null, keyPath: null,
       fact: '가상: Subagent maxTurns 지정', mechanism: 'harness_enforced', primaryAxis: 'execution_stability',
-      secondaryAxes: ['cost_efficiency'], ruleIds: ['ES-L3-51'], void: null, levelCap: null,
+      secondaryAxes: ['cost_efficiency'], ruleIds: ['ES-L3-51'], void: null, levelCap: a.levelCap ? { ...a.levelCap } : null,
       _tags: { maxTurns: true, kind: 'agent', origin: a._tags.origin, family: 'maxTurns', virtual: true },
     });
   }
