@@ -249,6 +249,7 @@ finalize = validate → snapshot → render
   - 화면에는 `textContent`로만 넣는다.
   - CSP 메타는 `default-src 'none'; script-src 'sha256-<내장 스크립트>'; style-src 'unsafe-inline'; img-src data:`이다.
   - 외부 리소스·CDN을 쓰지 않는다.
+- what-if(§4.10.2): 스냅샷 폴더에 `whatif.json`이 있으면 `hl-data`의 `whatIf`로 넣는다. 조합표의 `rubricVersion`이 분석과 다르거나 `catalogVersion`이 현재 카탈로그와 다르면 표 대신 `{unavailable, rubricVersion, catalogVersion}`만 넣고 화면은 표시를 거부한다. 없으면 `null`이며 화면은 CLI를 안내한다. 화면은 표를 조회만 하고 다시 계산하지 않는다.
 - `--open`: OS 기본 브라우저로 연다(`open`, `xdg-open`, `start`). 실패하면 경로만 출력하고 종료 코드는 0이다.
 
 ### 4.9 `finalize` (LLM이 호출)

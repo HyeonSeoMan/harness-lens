@@ -520,6 +520,191 @@ export function reportClient() {
     return [AXIS[e.axis], e.kind === 'unknown' ? '판정 불가(미확인)' : '미구성(수준 0)', e.meaning, e.howToConfirm];
   })));
 
+  // ---------- what-if(FR-07(c)) ----------
+  // 엔진이 prepare 때 미리 계산한 조합표를 조회만 한다. 브라우저에서 루브릭을 다시 계산하지 않는다(engine-cli.md §4.10.2).
+  // 추천·순위·합계를 내지 않고, 추가와 제거를 같은 무게로 보인다. 기본 상태는 현재 구성 그대로다.
+  var wi = data.whatIf;
+  var wSec = section('what-if: 가상 구성 (예측)', 'whatif');
+  wSec.appendChild(el('p', { class: 'notice' }, '예측(구조 수준, 실측 아님). 기술 묶음을 켜거나 현재 구성 요소를 끄면 공개 루브릭으로 축 수준과 긴장 트리거가 어떻게 바뀌는지 보입니다. 성능·비용 변화를 예측하지 않으며, 어떤 조합이 좋은지 추천하지 않습니다.'));
+  var TENSION = {
+    T1: ['tension', ['verification_gate_strength', 'throughput']], T2: ['tension', ['verification_gate_strength', 'cost_efficiency']],
+    T3: ['tension', ['autonomy', 'verification_gate_strength', 'safety_boundary']], T4: ['tension', ['verification_gate_strength', 'safety_boundary', 'autonomy']],
+    T5: ['tension', ['autonomy', 'cost_efficiency', 'execution_stability']], T6: ['tension', ['context_efficiency', 'spec_clarity']],
+    T7: ['tension', ['spec_clarity', 'context_efficiency']], T8: ['tension', ['throughput', 'cost_efficiency']],
+    T9: ['tension', ['cost_efficiency', 'verification_gate_strength']], T10: ['tension', ['context_efficiency', 'safety_boundary']],
+    S1: ['synergy', ['context_efficiency', 'cost_efficiency']], S2: ['synergy', ['verification_gate_strength', 'execution_stability']],
+    S3: ['synergy', ['safety_boundary', 'autonomy']],
+  };
+  function tensionText(id) {
+    var t = TENSION[id];
+    return t ? id + ' ' + (t[0] === 'synergy' ? '시너지 ' + t[1].map(axisName).join(' → ') : '긴장 ' + t[1].map(axisName).join(' ↔ ')) : id;
+  }
+  var wiReason = !wi ? '이 스냅샷에는 what-if 조합표가 없습니다(엔진 0.7.0 이전 분석이거나 조합표를 만들지 못함). CLI whatif로 확인하세요.'
+    : wi.unavailable ? '조합표 버전(루브릭 ' + wi.rubricVersion + ' · 카탈로그 ' + wi.catalogVersion + ')이 이 리포트의 루브릭 ' + doc.rubricVersion + ' 또는 현재 카탈로그와 달라 표시하지 않습니다. 다시 분석하거나 CLI whatif로 확인하세요.'
+      : wi.rubricVersion !== doc.rubricVersion ? '조합표의 루브릭 ' + wi.rubricVersion + '이 이 리포트의 루브릭 ' + doc.rubricVersion + '과 달라 표시하지 않습니다.' : null;
+  var cliBase = 'node <skill-dir>/scripts/harness-lens.mjs whatif --project <프로젝트>';
+  if (wiReason) {
+    wSec.appendChild(el('p', { class: 'muted' }, wiReason));
+    wSec.appendChild(el('p', null, code(cliBase + ' --list')));
+  } else {
+    var wiNotes = {};
+    wi.notes.forEach(function (x) { wiNotes[x.code] = x.message; });
+    wSec.appendChild(el('ul', { class: 'tight muted' }, ['additive_bias', 'measured_bands_fixed', 'current_signals_kept', 'verify_after_apply'].filter(function (k) { return wiNotes[k]; }).map(function (k) { return el('li', null, wiNotes[k]); })));
+    var techById = {};
+    wi.options.techniques.forEach(function (t) { techById[t.id] = t; });
+    var compOpt = {};
+    wi.options.components.forEach(function (c) { compOpt[c.componentId] = c; });
+    function itemLabel(it) {
+      if (it[0] === 'add') return '켜기: ' + (techById[it[1]] ? techById[it[1]].label : it[1]);
+      var c = compOpt[it[1]];
+      return '끄기: ' + (c ? (KIND[c.kind] || c.kind) + ' ' + c.name : it[1]);
+    }
+    var checked = wi.items.map(function () { return false; });
+    var boxes = [];
+    function checkbox(i, labelChildren, extra) {
+      var box = el('input', { type: 'checkbox', id: 'wi-' + i });
+      box.addEventListener('change', function () { checked[i] = !!box.checked; update(); });
+      boxes.push(box);
+      return el('li', null, [el('label', { for: 'wi-' + i }, [box, ' '].concat(labelChildren)), extra || null]);
+    }
+    var techList = [], compList = [];
+    wi.items.forEach(function (it, i) {
+      if (it[0] === 'add') {
+        var t = techById[it[1]];
+        techList.push(checkbox(i, [t.label, ' ', el('span', { class: 'muted' }, t.ruleIds.length ? t.ruleIds.join(' + ') : '모든 Subagent에 ES-L3-51'), t.present ? el('span', { class: 'tag' }, '현재 구성에 같은 규칙 근거 있음') : null],
+          el('details', null, [el('summary', null, '가정과 출처'), el('ul', { class: 'tight' }, t.assumptions.map(function (x) { return el('li', null, x); }).concat(t.sources.map(function (x) { return el('li', { class: 'muted' }, x.url + ' (확인 ' + x.checkedAt + ', 공식 문서)'); })))])));
+      } else {
+        var c = compOpt[it[1]];
+        compList.push(checkbox(i, [(KIND[c.kind] || c.kind) + ' ' + c.name + ' ', el('code', { class: 'cid' }, c.componentId)]));
+      }
+    });
+    wSec.appendChild(el('div', { class: 'grid2' }, [
+      el('fieldset', { class: 'panel wi-set' }, [el('legend', null, '기술 묶음 켜기 (카탈로그 ' + wi.catalogVersion + ')'), el('ul', { class: 'wi-list' }, techList)]),
+      el('fieldset', { class: 'panel wi-set' }, [el('legend', null, '현재 구성 요소 끄기'), compList.length ? el('ul', { class: 'wi-list' }, compList) : el('p', { class: 'muted' }, '끌 수 있는 구성 요소가 없습니다(내장·Harness Lens 자신 제외).')]),
+    ]));
+    var cov = wi.coverage;
+    wSec.appendChild(el('p', { class: 'muted' }, '미리 계산한 결과: 항목별 단독 ' + wi.singles.length + '개, 여러 항목 조합 ' + cov.included + '개(상한 ' + cov.limit + '). 기술 묶음끼리의 조합은 '
+      + (cov.techniqueCombinationsComplete ? '모두' : '일부만') + ', 구성 요소가 낀 2개 조합은 ' + cov.componentPairsIncluded + ' / ' + cov.componentPairsTotal + '개 포함. 표에 없는 조합은 CLI로 정확히 재계산합니다.'));
+    var result = el('div', { class: 'wi-result', 'aria-live': 'polite' });
+    wSec.appendChild(result);
+    var reset = el('button', { type: 'button' }, '현재 구성으로 되돌리기');
+    reset.addEventListener('click', function () { boxes.forEach(function (b, i) { b.checked = false; checked[i] = false; }); update(); });
+    wSec.appendChild(reset);
+
+    var cur = wi.outcomes[wi.current];
+    var measuredBand = {};
+    eng.axes.forEach(function (a) { if (isMeasured(a)) measuredBand[a.axis] = a.measured.band; });
+    function lvText(row) { return row[2] ? '판정 불가' : row[0] + (row[1] ? ' (' + row[1] + ')' : ''); }
+    function moveText(c, v) {
+      if (v[2] || c[2]) return '판정 불가(미확인 유지)';
+      if (v[0] > c[0]) return '올라감 ' + c[0] + ' → ' + v[0];
+      if (v[0] < c[0]) return '내려감 ' + c[0] + ' → ' + v[0];
+      return v[1] !== c[1] ? '같음(규칙 바뀜)' : '같음';
+    }
+    function diffTensions(o) {
+      return {
+        added: o.tensions.filter(function (t) { return cur.tensions.indexOf(t) < 0; }),
+        resolved: cur.tensions.filter(function (t) { return o.tensions.indexOf(t) < 0; }),
+      };
+    }
+    function cliFor(idx) {
+      var add = [], rem = [];
+      idx.forEach(function (i) { (wi.items[i][0] === 'add' ? add : rem).push(wi.items[i][1]); });
+      return cliBase + (add.length ? ' --add ' + add.join(',') : '') + (rem.length ? ' --remove ' + rem.join(',') : '');
+    }
+    function wiRadar(o) {
+      var g = s('svg', { class: 'radar main wi', viewBox: '-60 0 ' + (W + 120) + ' ' + W, role: 'img', 'aria-label': '현재 구조 수준과 가상 구조 수준 레이더(예측). 정확한 값은 옆 표에 있습니다.' });
+      [1, 2, 3, 4, 5].forEach(function (lv) { g.appendChild(s('polygon', { class: 'grid', points: wi.axes.map(function (_, i) { return pt(i, lv).join(','); }).join(' ') })); });
+      wi.axes.forEach(function (ax, i) {
+        var end = pt(i, LMAX), lp = pt(i, LMAX * 1.207);
+        g.appendChild(s('line', { class: 'spoke', x1: C, y1: C, x2: end[0], y2: end[1] }));
+        g.appendChild(s('text', { x: lp[0], y: lp[1] + 4, 'text-anchor': Math.abs(lp[0] - C) < 10 ? 'middle' : lp[0] > C ? 'start' : 'end' }, AXIS[ax]));
+      });
+      [[cur, 'cur predicted'], [o, 'virt']].forEach(function (pair) {
+        pair[0].axes.forEach(function (row, i) {
+          var nxt = pair[0].axes[(i + 1) % n];
+          if (row[2] || nxt[2]) return;
+          var p1 = pt(i, row[0]), p2 = pt((i + 1) % n, nxt[0]);
+          g.appendChild(s('line', { class: pair[1], x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1] }));
+        });
+      });
+      o.axes.forEach(function (row, i) {
+        var c = cur.axes[i];
+        if (row[2]) { var q = pt(i, 0.75); g.appendChild(s('circle', { class: 'unknown', cx: q[0], cy: q[1], r: 9 })); g.appendChild(s('text', { class: 'unknown-label', x: q[0], y: q[1] + 4, 'text-anchor': 'middle' }, '?')); return; }
+        var p = pt(i, c[0]);
+        g.appendChild(s('circle', { class: 'pt-pred', cx: p[0], cy: p[1], r: 5.5 }, s('title', null, AXIS[wi.axes[i]] + ' 현재 구조 수준 ' + c[0])));
+        var v = pt(i, row[0]);
+        g.appendChild(s('rect', { class: 'pt-virt', x: v[0] - 5, y: v[1] - 5, width: 10, height: 10, transform: 'rotate(45 ' + v[0] + ' ' + v[1] + ')' }, s('title', null, AXIS[wi.axes[i]] + ' 가상 구조 수준 ' + row[0] + '(예측)')));
+      });
+      return g;
+    }
+    function wiLegendIcon(kind) {
+      var g = s('svg', { width: 46, height: 16, viewBox: '0 0 46 16', 'aria-hidden': 'true' });
+      g.setAttribute('class', 'radar');
+      if (kind === 'cur') { g.appendChild(s('line', { class: 'cur predicted', x1: 2, y1: 8, x2: 34, y2: 8 })); g.appendChild(s('circle', { class: 'pt-pred', cx: 38, cy: 8, r: 5 })); }
+      else { g.appendChild(s('line', { class: 'virt', x1: 2, y1: 8, x2: 32, y2: 8 })); g.appendChild(s('rect', { class: 'pt-virt', x: 34, y: 4, width: 8, height: 8, transform: 'rotate(45 38 8)' })); }
+      return g;
+    }
+    function tensionLists(o) {
+      var d = diffTensions(o);
+      var list = function (ids, none) { return ids.length ? el('ul', { class: 'tight' }, ids.map(function (t) { return el('li', null, tensionText(t)); })) : el('p', { class: 'muted' }, none); };
+      return el('div', { class: 'grid2' }, [
+        el('div', null, [el('b', null, '새로 맞은 트리거'), list(d.added, '없음')]),
+        el('div', null, [el('b', null, '해소된 트리거'), list(d.resolved, '없음')]),
+      ]);
+    }
+    function removedOnlyBlock(o) {
+      var anyRemove = checked.some(function (on, i) { return on && wi.items[i][0] === 'remove'; });
+      if (!anyRemove) return null;
+      return el('div', null, [el('b', null, '끈 구성 요소에만 있던 근거(없앨 쪽에만 있는 것)'), o.removedOnly.length ? evList(o.removedOnly) : el('p', { class: 'muted' }, '없음: 끈 구성 요소의 근거 규칙은 남은 구성이 모두 갖고 있습니다.')]);
+    }
+    function changedAxesText(o) {
+      var out = [];
+      o.axes.forEach(function (row, i) { var c = cur.axes[i]; if (row[0] !== c[0] || row[1] !== c[1] || row[2] !== c[2]) out.push(AXIS[wi.axes[i]] + ' ' + moveText(c, row)); });
+      return out.length ? out.join(', ') : '바뀐 축 없음';
+    }
+    function update() {
+      result.textContent = '';
+      var idx = [];
+      checked.forEach(function (on, i) { if (on) idx.push(i); });
+      if (!idx.length) { result.appendChild(el('p', { class: 'muted' }, '체크박스를 고르면 가상 구성의 결과가 여기에 나옵니다. 지금은 현재 구성 그대로입니다.')); return; }
+      var oi = idx.length === 1 ? wi.singles[idx[0]] : wi.combinations[idx.join(',')];
+      if (oi === undefined) {
+        result.appendChild(el('p', { class: 'notice' }, ['이 조합(' + idx.length + '개 항목)은 미리 계산한 표(상한 ' + cov.limit + '개)에 없습니다. 아래 명령으로 정확히 재계산하세요: ', el('br'), code(cliFor(idx))]));
+      } else {
+        var o = wi.outcomes[oi];
+        result.appendChild(el('h3', null, idx.length > 1 ? '조합 결과 (' + idx.length + '개 항목 함께)' : '결과'));
+        result.appendChild(el('div', { class: 'radar-wrap' }, [
+          el('div', { class: 'panel' }, wiRadar(o)),
+          el('div', null, [
+            el('ul', { class: 'legend' }, [el('li', null, [wiLegendIcon('cur'), '현재 구조 수준: 점선, 빈 원']), el('li', null, [wiLegendIcon('virt'), '가상 구조 수준(예측, 실측 아님): 점·줄 무늬 선, 마름모'])]),
+            table(['축', '현재', '가상(예측)', '변화', '비고'], o.axes.map(function (row, i) {
+              var ax = wi.axes[i], c = cur.axes[i];
+              var noteParts = [];
+              if (row[3]) noteParts.push('여러 근거의 결합(' + row[1] + ')으로 정해짐');
+              if (row[4] && row[4].length) noteParts.push('상한 ' + row[4].join(', '));
+              if (measuredBand[ax] !== undefined) noteParts.push('실측 대역 ' + measuredBand[ax] + '은 현재 구성 기준 고정');
+              return [AXIS[ax], lvText(c), lvText(row), moveText(c, row), noteParts.join(' · ') || '—'];
+            })),
+          ]),
+        ]));
+        append(result, [tensionLists(o), removedOnlyBlock(o)]);
+        if (o.notApplicable.length) result.appendChild(el('p', { class: 'muted' }, '적용 대상 없음: ' + o.notApplicable.map(function (id) { return techById[id] ? techById[id].label : id; }).join(', ') + ' (예: Subagent가 없으면 maxTurns를 붙일 곳이 없음)'));
+      }
+      if (idx.length > 1) {
+        result.appendChild(el('h3', null, '항목별 단독 결과 (참고)'));
+        result.appendChild(el('p', { class: 'notice' }, wiNotes.combination_not_sum || '단독 합 ≠ 조합'));
+        result.appendChild(table(['항목', '바뀐 축(단독)', '새로 맞은 트리거', '해소된 트리거'], idx.map(function (i) {
+          var so = wi.outcomes[wi.singles[i]];
+          var d = diffTensions(so);
+          return [itemLabel(wi.items[i]), changedAxesText(so), d.added.map(tensionText).join(', ') || '없음', d.resolved.map(tensionText).join(', ') || '없음'];
+        })));
+      }
+      result.appendChild(el('p', { class: 'muted' }, wiNotes.verify_after_apply));
+    }
+    update();
+  }
+
   // ---------- 변경 트레이드오프 ----------
   if (cmp && interp.changeTradeoffs) {
     var cSec = section('변경 트레이드오프', 'change-tradeoffs');

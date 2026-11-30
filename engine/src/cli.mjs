@@ -638,9 +638,11 @@ function cmdRender(ctx) {
   const id = ctx.opts.snapshot ?? latestSnapshotId(ctx.out);
   if (!id) throw new EngineError(EXIT.NOT_FOUND, '렌더링할 스냅샷이 없습니다.');
   const analysis = loadSnapshot(ctx.out, id);
+  const whatIfFile = path.join(snapshotDir(ctx.out, id), 'whatif.json');
   let html;
   try {
-    html = ctx.time('render', () => renderReport(analysis));
+    const whatIf = existsSync(whatIfFile) ? readJson(whatIfFile) : null;
+    html = ctx.time('render', () => renderReport(analysis, { whatIf }));
     atomicWrite(path.join(snapshotDir(ctx.out, id), 'report.html'), html);
     atomicWrite(path.join(ctx.out, 'report.html'), html);
   } catch {
