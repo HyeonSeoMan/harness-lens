@@ -134,7 +134,7 @@ npx skills add <owner>/harness-lens -a codex
 
 - CI 설정과 Git hooks를 MVP 1의 정적 구성 수집에 포함한다(오너 결정, 2026-11-27). 지원 경로·읽기 경계는 `docs/spec/engine-cli.md` §6을 따른다. 수집·판정 과정에서 명령을 실행하지 않는다.
 - CI 설정은 GitHub Actions·GitLab CI·CircleCI·Azure Pipelines·Jenkinsfile, Git hooks는 `.husky/`·`.githooks/`·기본 `.git/hooks/`의 표준 이벤트 파일과 `.pre-commit-config.yaml`을 지원한다. `.git/config`는 정적 상대 `core.hooksPath` 판독 보조로만 읽으며 구성 해시·구성 변경 시각에는 넣지 않는다.
-- 설정 존재만으로 수준을 올리지 않는다. 루브릭 0.7.1의 명령 어휘·활성 경로·실행 비트·실패 종료 표지에 따라 구조적 근거를 계산한다. CI·Git Hook의 설정은 실행 성공률이나 요구사항 충족률의 실측이 아니다.
+- 설정 존재만으로 수준을 올리지 않는다. 루브릭 0.7.2의 명령 어휘·활성 경로·실행 비트·실패 종료 표지에 따라 구조적 근거를 계산한다. CI·Git Hook의 설정은 실행 성공률이나 요구사항 충족률의 실측이 아니다.
 - Orca 봇의 SOUL·MEMORY·규칙 등 구성 수집은 후속으로 미룬다. §6.1의 봇 **세션 집계**와 귀속을 위한 명시 매핑은 유지한다.
 - CI 실행·테스트 결과와 PR 리뷰 기록·필수 검사 여부의 수집은 MVP 3 범위다. 현재 명세 명확성·검증 게이트 강도는 예측 상태로 두고 `needs_ci_pr_results`를 표시한다.
 
@@ -274,7 +274,7 @@ harness-lens/
 ```json
 {
   "schemaVersion": "0.1",
-  "rubricVersion": "0.7.1",
+  "rubricVersion": "0.7.2",
   "snapshotId": "example-001",
   "analyzedAt": "2026-11-27T00:00:00Z",
   "analysisType": "static",
