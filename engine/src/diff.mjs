@@ -66,6 +66,14 @@ export function diffAnalyses(prev, cur) {
     }
   }
 
+  // 목적 프로필이 바뀌어도 축 비교 가능성은 그대로다. 사실만 알린다(engine-cli.md §4.11.4).
+  const pp = prev.meta.purposeRef ?? null;
+  const cp = cur.meta.purposeRef ?? null;
+  if ((pp?.profileHash ?? null) !== (cp?.profileHash ?? null)) {
+    const at = (r) => (r ? `${r.confirmedAt.slice(0, 10)} 확정` : '없음');
+    limitations.push({ code: 'purpose_profile_changed', message: `목적 프로필이 바뀜(${at(pp)} → ${at(cp)}). 축 수준 비교와는 무관하며, 목적에 비춘 표시는 각 스냅샷이 쓴 프로필 기준이다.` });
+  }
+
   // 내장 근거(origin=builtin)는 사용자 구성이 아니므로 구성 변경 목록에 넣지 않는다(루브릭 §1.10).
   const userComps = (doc) => doc.engine.inventory.components.filter((c) => c.origin !== 'builtin');
   const prevComps = new Map(userComps(prev).map((c) => [c.id, c]));

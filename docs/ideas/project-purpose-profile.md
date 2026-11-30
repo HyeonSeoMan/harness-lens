@@ -1,6 +1,6 @@
 # 아이디어: 프로젝트 목적 프로필과 하네스 결과 대입
 
-- 상태: **설계안**(결정 전). 착수 여부와 범위는 §8의 질문으로 정한다. 결정 전까지 구현하지 않는다.
+- 상태: **결정됨**(2026-11-30 오너 확정, §8 추천안 전부 채택: 1(a) what-if 강조까지 MVP 1 마지막 항목, 2(a), 3(a), 4(a), 5(a)). 구현 명세는 `docs/spec/engine-cli.md` §4.11, PRD FR-07(d). 아래 본문은 결정 당시 설계안이며 세부는 명세가 우선한다.
 - 성격: 2026-11-30 아이디어 기록, 같은 날 설계안으로 보강.
 - 기준: README "주제와 의의", PRD(`harness-lens-prd.md`) §2·§4·§6(FR-07·FR-10)·§7·§11·§12, 엔진 명세 `docs/spec/engine-cli.md`(§4.4·§4.9·§5·§6), 분석 프로토콜 `skills/harness-analyze/references/analysis-protocol.md`, 루브릭 0.7.1 `skills/harness-analyze/references/evaluation-rubric.md`(§1.9·§3), what-if 설계·결정 `docs/ideas/what-if-simulator.md`
 

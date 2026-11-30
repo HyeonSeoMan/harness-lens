@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/HyeonSeoMan/harness-lens/schemas/purpose.schema.json",
+  "title": "Harness Lens project purpose profile",
+  "description": "프로젝트 목적 프로필 v0.1(docs/spec/engine-cli.md §4.11). 사용자 LLM이 purpose/draft.json(status draft)에 초안을 쓰고, 사용자가 채팅에서 확정하면 엔진이 purpose-finalize --confirm으로 rangeHash·confirmedAt을 붙여 purpose/profile.json(status confirmed)에 저장한다. 원문 인용은 넣지 않고 경로·줄 범위·해시·한 줄 요약만 둔다. 숫자 가중치·순위 필드는 없다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["purposeSchemaVersion", "purposeMapVersion", "rubricVersion", "status", "transmissionNotice", "sources", "items", "notes", "notices"],
+  "properties": {
+    "purposeSchemaVersion": { "const": "0.1" },
+    "purposeMapVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+    "rubricVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$" },
+    "status": {
+      "description": "draft: LLM 초안(대입에 쓰지 않음). confirmed: 사용자 확정(엔진이 기록).",
+      "enum": ["draft", "confirmed"]
+    },
+    "confirmedAt": { "type": "string", "format": "date-time" },
+    "confirmation": {
+      "description": "확정 방식. 엔진은 채팅 승인이 실제로 있었는지 검증할 수 없으므로 '채팅 승인(에이전트 기록)'으로 밝힌다.",
+      "const": "chat_approval_recorded_by_agent"
+    },
+    "transmissionNotice": {
+      "description": "고른 문서 내용이 사용 중인 LLM 제공자에게 전달된다는 고지. 문서를 읽었다면 acknowledged(사용자 동의)여야 한다.",
+      "enum": ["pending", "acknowledged"]
+    },
+    "sources": {
+      "description": "사용자가 고른 목적 문서(최대 3개). 프로젝트 루트 기준 상대 경로.",
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "selectedBy"],
+        "properties": {
+          "path": { "$ref": "#/$defs/relPath" },
+          "selectedBy": { "const": "user" }
+        }
+      }
+    },
+    "items": {
+      "description": "고정 목록 6개 중 입장이 '언급 없음'이 아닌 항목만.",
+      "type": "array",
+      "maxItems": 6,
+      "items": { "$ref": "#/$defs/item" }
+    },
+    "notes": {
+      "description": "고정 목록 밖 목적의 자유 메모. 축에 대입하지 않고 리포트에 목록으로만 보인다.",
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "basis", "evidence"],
+        "properties": {
+          "text": { "$ref": "#/$defs/oneLine" },
+          "basis": { "$ref": "#/$defs/basis" },
+          "evidence": { "$ref": "#/$defs/evidenceList" }
+        }
+      }
+    },
+    "notices": {
+      "description": "초안 작성 중 알릴 사실. instruction_targets_analyzer: 목적 문서 안에 분석 도구를 겨냥한 지시문이 있었다(근거로 쓰지 않음). no_purpose_documents: 고를 목적 문서가 없었다.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["instruction_targets_analyzer", "no_purpose_documents"] }
+    }
+  },
+  "$defs": {
+    "relPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "pattern": "^(?!/)(?![A-Za-z]:)(?!~)(?!.*(^|/)\\.\\.(/|$))(?!.*\\\\)[^\\u0000]+$"
+    },
+    "oneLine": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^\\n\\r]+$" },
+    "basis": {
+      "description": "document: 문서에 직접 문장이 있음(경로·줄 필수). inferred: LLM 추정(reason 필수, 사용자가 채택해야 대입). user: 사용자가 채팅에서 직접 말함.",
+      "enum": ["document", "inferred", "user"]
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "lines", "summary"],
+      "properties": {
+        "path": { "$ref": "#/$defs/relPath" },
+        "lines": {
+          "description": "[시작, 끝] 1부터. 근거당 최대 20줄.",
+          "type": "array",
+          "prefixItems": [{ "type": "integer", "minimum": 1 }, { "type": "integer", "minimum": 1 }],
+          "minItems": 2,
+          "items": false
+        },
+        "summary": { "description": "LLM이 쓴 한 줄 요약. 원문 문장을 그대로 옮기지 않는다.", "$ref": "#/$defs/oneLine" },
+        "rangeHash": { "description": "엔진이 계산한 줄 범위 sha256(정규화: LF, 줄 끝 공백 제거). 확정본에만 있다.", "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      }
+    },
+    "evidenceList": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/evidence" } },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "stance", "basis", "review", "evidence"],
+      "properties": {
+        "id": { "enum": ["speed", "reliability", "spec_fidelity", "cost", "autonomy", "safety"] },
+        "stance": {
+          "description": "prioritized(중시) 또는 accepted_tradeoff(감수 가능). 언급 없음(unstated)은 항목을 넣지 않는 것으로 나타낸다. 순위·가중치 없음.",
+          "enum": ["prioritized", "accepted_tradeoff"]
+        },
+        "basis": { "$ref": "#/$defs/basis" },
+        "review": {
+          "description": "사용자 검토 결과. accepted 그대로 채택, edited 사용자가 입장·근거를 바꿈, added 사용자가 추가, rejected 사용자가 버림(기록만 남고 대입하지 않음).",
+          "enum": ["accepted", "edited", "added", "rejected"]
+        },
+        "reason": { "description": "inferred의 추론 이유 한 줄.", "$ref": "#/$defs/oneLine" },
+        "evidence": { "$ref": "#/$defs/evidenceList" }
+      }
+    }
+  }
+}
