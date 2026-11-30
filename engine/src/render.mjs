@@ -18,6 +18,14 @@ const AXIS_NAME = {
   throughput: '처리 속도', cost_efficiency: '비용 효율', context_efficiency: '컨텍스트 효율', autonomy: '자율성', safety_boundary: '안전 경계',
 };
 const PURPOSE_NAME = { speed: '속도', reliability: '신뢰성', spec_fidelity: '요구사항 충실도', cost: '비용', autonomy: '자율성', safety: '안전' };
+const BLOCKED_REASON = {
+  needs_ci_pr_results: 'CI·PR 실행 결과 필요(설정 수집과 별개)', needs_ci_pr_data: 'CI·PR 데이터 필요(아직 수집하지 않음)',
+  session_format_unconfirmed: '세션 기록 형식 미확인', band_metric_undefined: '대역 지표 미정(캐시 적중률은 참고 지표)',
+  sessions_disabled: '세션 집계 꺼짐', no_session_logs: '세션 기록 없음', session_format_unsupported: '세션 기록 형식 미지원',
+  session_aggregation_failed: '세션 집계 오류', insufficient_samples: '표본 부족', metric_unavailable: '대역 지표 없음',
+  no_attributed_sessions: '귀속된 세션 없음', session_lines_skipped: '해석 못 한 줄이 많음',
+};
+const unmeasuredStatus = (reason) => reason ? `실측 없음: ${BLOCKED_REASON[reason] || reason}` : '실측 없음';
 
 function staticPurposeStatus(purpose, axis) {
   if (purpose.missing) return '목적 프로필 없음';
@@ -30,7 +38,7 @@ function staticPurposeStatus(purpose, axis) {
         if (m.kind === 'strong_config_on_tradeoff') return `감수 가능 축에 강제 구성 있음(수준 ${m.level})`;
         if (m.kind === 'tension_matched') return `긴장 트리거 ${m.tensionId} 맞음`;
         if (m.kind === 'synergy_matched') return `시너지 트리거 ${m.tensionId} 맞음`;
-        return m.state === 'measured' ? `실측 대역 ${m.band}` : '실측 없음';
+        return m.state === 'measured' ? `실측 대역 ${m.band}` : unmeasuredStatus(m.blockedReason);
       });
       return `${PURPOSE_NAME[it.id]}(${it.stance === 'prioritized' ? '중시' : '감수 가능'}): ${markers.join(' · ')}`;
     }));
@@ -40,7 +48,7 @@ function staticPurposeStatus(purpose, axis) {
 function staticAxisSummary(analysis, purpose) {
   const axes = analysis.engine.axes;
   const assessed = axes.filter((a) => a.levelStatus === 'assessed' && a.level !== null).length;
-  const rows = axes.map((a) => `<tr><th scope="row">${escapeHtml(AXIS_NAME[a.axis])}</th><td>${a.levelStatus === 'assessed' && a.level !== null ? escapeHtml(a.level) : '판단 불가'}</td><td>${a.maturity.state === 'measured' && a.measured ? escapeHtml(a.measured.band) : '실측 없음'}</td><td>${a.source.evidenceIds.length}</td>${purpose ? `<td>${escapeHtml(staticPurposeStatus(purpose, a.axis))}</td>` : ''}</tr>`).join('\n');
+  const rows = axes.map((a) => `<tr><th scope="row">${escapeHtml(AXIS_NAME[a.axis])}</th><td>${a.levelStatus === 'assessed' && a.level !== null ? escapeHtml(a.level) : '판단 불가'}</td><td>${a.maturity.state === 'measured' && a.measured ? escapeHtml(a.measured.band) : escapeHtml(unmeasuredStatus(a.maturity.blockedReason))}</td><td>${a.source.evidenceIds.length}</td>${purpose ? `<td>${escapeHtml(staticPurposeStatus(purpose, a.axis))}</td>` : ''}</tr>`).join('\n');
   return `<section id="static-axis-summary" aria-labelledby="static-axis-title">
 <h1 id="static-axis-title">축별 정적 요약</h1>
 <p>구조 수준을 평가한 축 ${assessed}개, 판단 불가 축 ${axes.length - assessed}개입니다. 구조 수준(0~5)과 실측 대역(0~3)은 다른 척도이며, 종합 점수나 순위가 아닙니다.</p>

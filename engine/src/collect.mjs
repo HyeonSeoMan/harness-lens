@@ -166,8 +166,32 @@ function shellWithoutComments(text) {
 }
 
 // 종료 표지는 셸 명령 위치에서만 인정한다. 인자 문자열 속 exit 2는 데이터다.
-function shellBlockMarker(text) {
-  return shellCommands(text).some(([, cmd]) => /^(?:exec\s+)?exit\s+2(?:\s|$)/.test(cmd))
+function shellBlockMarker(text, depth = 0) {
+  return shellCommands(text).some(([, command]) => {
+    // 복합 명령의 실행 위치만 벗긴다. 일반 명령의 인자는 그대로 둔다.
+    let cmd = command;
+    let previous;
+    do {
+      previous = cmd;
+      cmd = cmd.replace(/^case\s+.+?\s+in\s+/, '')
+        .replace(/^(?:function\s+)?[\w-]+\s*\(\s*\)\s*/, '')
+        .replace(/^[^\s()]+\)\s*/, '')
+        .replace(/^[({]\s*/, '')
+        .replace(/^(?:(?:then|do|else)\s+|!\s*)+/, '');
+    } while (cmd !== previous);
+    if (/^(?:exec\s+)?exit\s+2(?:\s|[)}]|$)/.test(cmd)) return true;
+    // -c 인자 한 겹만 풀어 재분해한다. 내부 따옴표는 데이터 경계를 유지한다.
+    const tokens = splitCommand(cmd, true);
+    let i = tokens[0] === 'exec' ? 1 : 0;
+    if (!/^(?:bash|sh|zsh)$/.test(path.basename(tokens[i++] ?? ''))) return false;
+    while (tokens[i]?.startsWith('-')) {
+      const flag = tokens[i++];
+      if (/^-[a-z]*c[a-z]*$|^--command$/.test(flag)) {
+        return depth < 8 && shellBlockMarker(tokens[i] ?? '', depth + 1);
+      }
+    }
+    return false;
+  })
     || hasCodeBlockMarker({ code: shellWithoutComments(text), syntax: '' });
 }
 
@@ -177,12 +201,18 @@ export function hookScriptPath(command) {
   let i = 0;
   const interpreter = tokens[0] && INTERPRETERS.has(path.basename(tokens[0]));
   const shell = /^(?:bash|sh|zsh)$/.test(path.basename(tokens[0] ?? ''));
+  const name = path.basename(tokens[0] ?? '');
   if (path.basename(tokens[0] ?? '') === 'go' && tokens[1] !== 'run') return null;
   if (interpreter) {
     i = path.basename(tokens[0]) === 'go' ? 2 : 1;
     while (tokens[i] && tokens[i].startsWith('-')) {
-      if ((shell ? /^(?:-c|--command)$/ : /^(?:-[ce]|--eval)$/).test(tokens[i])) return null;
-      i++;
+      const flag = tokens[i++];
+      if (flag === '--') break;
+      if ((shell ? /^-[a-z]*c[a-z]*$|^--command(?:=|$)/ : /^(?:-[ce]|--eval)(?:=|$)/).test(flag)) return null;
+      if (/^python3?$/.test(name) && /^-[bBdEiIOPqRsSuvVx]*m/.test(flag)) return null;
+      if ((name === 'node' && /^(?:-r|--require|--import|--loader)$/.test(flag))
+        || (/^python3?$/.test(name) && /^(?:-W|-X)$/.test(flag))
+        || (shell && /^(?:-o|\+o|--rcfile|--init-file)$/.test(flag))) i++;
     }
   }
   const raw = tokens[i];
@@ -190,7 +220,7 @@ export function hookScriptPath(command) {
   const sub = raw
     .replace(/\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR/g, '.')
     .replace(/\$\{CLAUDE_PLUGIN_ROOT\}|\$CLAUDE_PLUGIN_ROOT/g, '.');
-  if (!interpreter && !sub.includes('/') && !/\.(sh|bash|zsh|js|mjs|cjs|ts|py|rb|go)$/.test(sub)) return null;
+  if (!sub.includes('/') && !/\.(sh|bash|zsh|js|mjs|cjs|ts|py|rb|go)$/.test(sub)) return null;
   return sub;
 }
 

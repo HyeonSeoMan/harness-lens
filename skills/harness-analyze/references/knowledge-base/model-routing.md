@@ -1,6 +1,6 @@
 # 작업별 모델 라우팅
 
-- 키: `model-routing` · what-if 항목: `model-routing` · 루브릭 0.7.1: CE-L3-51
+- 키: `model-routing` · what-if 항목: `model-routing` · 루브릭 0.7.4: CE-L3-51
 - 근거 수준: 공식 문서(official) · 확인일: 2026-11-30 · 발표일: 문서에 표시 없음
 
 ## 개념

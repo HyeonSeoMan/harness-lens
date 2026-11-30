@@ -1,9 +1,9 @@
 // 엔진 전역 상수. 버전과 축 정의는 스키마·루브릭 문서와 함께 바꾼다.
 
-export const ENGINE_VERSION = '0.8.4';
+export const ENGINE_VERSION = '0.8.5';
 export const VALIDATOR_VERSION = '0.5.0';
 export const SCHEMA_VERSION = '0.1';
-export const RUBRIC_VERSION = '0.7.3';
+export const RUBRIC_VERSION = '0.7.4';
 // 세션 기록 파서 규칙 버전(engine-cli.md §8). 규칙이 바뀌면 올리고, 누적 상태를 처음부터 다시 만든다.
 export const SESSION_PARSER_VERSION = '6';
 export { PRICING_TABLE_VERSION } from './pricing.mjs';
@@ -11,9 +11,10 @@ export { PRICING_TABLE_VERSION } from './pricing.mjs';
 // 비교는 엔진 버전이 아니라 이 값을 보고 규칙이 바뀐 종류의 후보만 unknown으로 둔다.
 // hook 2: 상대 import 해시 추가(엔진 0.4.0). hook 3·git_hook 2: 상대 sh 1단계(0.5.0).
 // hook 4: Ruby·Go·shebang 경로 수집 확장(엔진 0.8.2).
+// hook 5: 인터프리터 옵션 값·비경로 토큰의 경로 오인 수정(엔진 0.8.5).
 // ci·git_hook 1: 엔진 0.4.0·루브릭 0.4부터 수집.
 export const COLLECTOR_VERSIONS = {
-  instructions: '1', settings: '1', hook: '4', skill: '1', agent: '1', mcp_server: '1', plugin: '1',
+  instructions: '1', settings: '1', hook: '5', skill: '1', agent: '1', mcp_server: '1', plugin: '1',
   ci: '1', git_hook: '2', harness_lens: '1',
 };
 
