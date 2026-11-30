@@ -97,5 +97,16 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 ul.tight { margin: 4px 0; padding-left: 20px; }
 details summary { cursor: pointer; font-weight: 600; }
 .axis-card h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+svg.radar .virt { stroke: var(--s2); stroke-width: 2.5; fill: none; stroke-dasharray: 10 3 2 3; }
+svg.radar .pt-virt { fill: var(--s2); stroke: var(--panel); stroke-width: 1.5; }
+.wi-set { margin: 10px 0; }
+.wi-set legend { font-weight: 600; padding: 0 4px; }
+ul.wi-list { list-style: none; padding: 0; margin: 4px 0; }
+ul.wi-list li { margin: 6px 0; }
+ul.wi-list details { margin: 2px 0 0 24px; font-size: 13px; }
+.wi-result { margin: 8px 0; }
+/* 그리드 칸이 표의 최소 폭만큼 늘어나 좁은 화면에서 페이지가 가로로 넘치지 않게 한다. 표는 .tablewrap 가로 스크롤에 맡긴다. */
+.wi-result .radar-wrap > * { min-width: 0; }
+button { font: inherit; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; }
 footer { margin-top: 40px; font-size: 12px; color: var(--muted); }
 `;

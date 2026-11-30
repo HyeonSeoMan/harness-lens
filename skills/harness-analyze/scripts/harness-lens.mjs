@@ -2154,7 +2154,7 @@ function diffAnalyses(prev, cur) {
 }
 
 // src/render.mjs
-import { createHash as createHash2 } from "crypto";
+import { createHash as createHash3 } from "crypto";
 
 // src/report/client.mjs
 function reportClient() {
@@ -2837,6 +2837,246 @@ function reportClient() {
   else tSec.appendChild(table(["축", "상태", "의미", "확인 방법"], ct.emptyAreas.map(function(e) {
     return [AXIS[e.axis], e.kind === "unknown" ? "판정 불가(미확인)" : "미구성(수준 0)", e.meaning, e.howToConfirm];
   })));
+  var wi = data.whatIf;
+  var wSec = section("what-if: 가상 구성 (예측)", "whatif");
+  wSec.appendChild(el("p", { class: "notice" }, "예측(구조 수준, 실측 아님). 기술 묶음을 켜거나 현재 구성 요소를 끄면 공개 루브릭으로 축 수준과 긴장 트리거가 어떻게 바뀌는지 보입니다. 성능·비용 변화를 예측하지 않으며, 어떤 조합이 좋은지 추천하지 않습니다."));
+  var TENSION = {
+    T1: ["tension", ["verification_gate_strength", "throughput"]],
+    T2: ["tension", ["verification_gate_strength", "cost_efficiency"]],
+    T3: ["tension", ["autonomy", "verification_gate_strength", "safety_boundary"]],
+    T4: ["tension", ["verification_gate_strength", "safety_boundary", "autonomy"]],
+    T5: ["tension", ["autonomy", "cost_efficiency", "execution_stability"]],
+    T6: ["tension", ["context_efficiency", "spec_clarity"]],
+    T7: ["tension", ["spec_clarity", "context_efficiency"]],
+    T8: ["tension", ["throughput", "cost_efficiency"]],
+    T9: ["tension", ["cost_efficiency", "verification_gate_strength"]],
+    T10: ["tension", ["context_efficiency", "safety_boundary"]],
+    S1: ["synergy", ["context_efficiency", "cost_efficiency"]],
+    S2: ["synergy", ["verification_gate_strength", "execution_stability"]],
+    S3: ["synergy", ["safety_boundary", "autonomy"]]
+  };
+  function tensionText(id) {
+    var t = TENSION[id];
+    return t ? id + " " + (t[0] === "synergy" ? "시너지 " + t[1].map(axisName).join(" → ") : "긴장 " + t[1].map(axisName).join(" ↔ ")) : id;
+  }
+  var wiReason = !wi ? "이 스냅샷에는 what-if 조합표가 없습니다(엔진 0.7.0 이전 분석이거나 조합표를 만들지 못함). CLI whatif로 확인하세요." : wi.unavailable ? "조합표 버전(루브릭 " + wi.rubricVersion + " · 카탈로그 " + wi.catalogVersion + ")이 이 리포트의 루브릭 " + doc.rubricVersion + " 또는 현재 카탈로그와 달라 표시하지 않습니다. 다시 분석하거나 CLI whatif로 확인하세요." : wi.rubricVersion !== doc.rubricVersion ? "조합표의 루브릭 " + wi.rubricVersion + "이 이 리포트의 루브릭 " + doc.rubricVersion + "과 달라 표시하지 않습니다." : null;
+  var cliBase = "node <skill-dir>/scripts/harness-lens.mjs whatif --project <프로젝트>";
+  if (wiReason) {
+    wSec.appendChild(el("p", { class: "muted" }, wiReason));
+    wSec.appendChild(el("p", null, code(cliBase + " --list")));
+  } else {
+    let itemLabel = function(it) {
+      if (it[0] === "add") return "켜기: " + (techById[it[1]] ? techById[it[1]].label : it[1]);
+      var c = compOpt[it[1]];
+      return "끄기: " + (c ? (KIND[c.kind] || c.kind) + " " + c.name : it[1]);
+    }, checkbox = function(i, labelChildren, extra) {
+      var box = el("input", { type: "checkbox", id: "wi-" + i });
+      box.addEventListener("change", function() {
+        checked[i] = !!box.checked;
+        update();
+      });
+      boxes.push(box);
+      return el("li", null, [el("label", { for: "wi-" + i }, [box, " "].concat(labelChildren)), extra || null]);
+    }, lvText = function(row) {
+      return row[2] ? "판정 불가" : row[0] + (row[1] ? " (" + row[1] + ")" : "");
+    }, moveText = function(c, v) {
+      if (v[2] || c[2]) return "판정 불가(미확인 유지)";
+      if (v[0] > c[0]) return "올라감 " + c[0] + " → " + v[0];
+      if (v[0] < c[0]) return "내려감 " + c[0] + " → " + v[0];
+      return v[1] !== c[1] ? "같음(규칙 바뀜)" : "같음";
+    }, diffTensions = function(o) {
+      return {
+        added: o.tensions.filter(function(t) {
+          return cur.tensions.indexOf(t) < 0;
+        }),
+        resolved: cur.tensions.filter(function(t) {
+          return o.tensions.indexOf(t) < 0;
+        })
+      };
+    }, cliFor = function(idx) {
+      var add = [], rem = [];
+      idx.forEach(function(i) {
+        (wi.items[i][0] === "add" ? add : rem).push(wi.items[i][1]);
+      });
+      return cliBase + (add.length ? " --add " + add.join(",") : "") + (rem.length ? " --remove " + rem.join(",") : "");
+    }, wiRadar = function(o) {
+      var g = s("svg", { class: "radar main wi", viewBox: "-60 0 " + (W + 120) + " " + W, role: "img", "aria-label": "현재 구조 수준과 가상 구조 수준 레이더(예측). 정확한 값은 옆 표에 있습니다." });
+      [1, 2, 3, 4, 5].forEach(function(lv) {
+        g.appendChild(s("polygon", { class: "grid", points: wi.axes.map(function(_, i) {
+          return pt(i, lv).join(",");
+        }).join(" ") }));
+      });
+      wi.axes.forEach(function(ax, i) {
+        var end = pt(i, LMAX), lp = pt(i, LMAX * 1.207);
+        g.appendChild(s("line", { class: "spoke", x1: C, y1: C, x2: end[0], y2: end[1] }));
+        g.appendChild(s("text", { x: lp[0], y: lp[1] + 4, "text-anchor": Math.abs(lp[0] - C) < 10 ? "middle" : lp[0] > C ? "start" : "end" }, AXIS[ax]));
+      });
+      [[cur, "cur predicted"], [o, "virt"]].forEach(function(pair) {
+        pair[0].axes.forEach(function(row, i) {
+          var nxt = pair[0].axes[(i + 1) % n];
+          if (row[2] || nxt[2]) return;
+          var p1 = pt(i, row[0]), p2 = pt((i + 1) % n, nxt[0]);
+          g.appendChild(s("line", { class: pair[1], x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1] }));
+        });
+      });
+      o.axes.forEach(function(row, i) {
+        var c = cur.axes[i];
+        if (row[2]) {
+          var q = pt(i, 0.75);
+          g.appendChild(s("circle", { class: "unknown", cx: q[0], cy: q[1], r: 9 }));
+          g.appendChild(s("text", { class: "unknown-label", x: q[0], y: q[1] + 4, "text-anchor": "middle" }, "?"));
+          return;
+        }
+        var p = pt(i, c[0]);
+        g.appendChild(s("circle", { class: "pt-pred", cx: p[0], cy: p[1], r: 5.5 }, s("title", null, AXIS[wi.axes[i]] + " 현재 구조 수준 " + c[0])));
+        var v = pt(i, row[0]);
+        g.appendChild(s("rect", { class: "pt-virt", x: v[0] - 5, y: v[1] - 5, width: 10, height: 10, transform: "rotate(45 " + v[0] + " " + v[1] + ")" }, s("title", null, AXIS[wi.axes[i]] + " 가상 구조 수준 " + row[0] + "(예측)")));
+      });
+      return g;
+    }, wiLegendIcon = function(kind) {
+      var g = s("svg", { width: 46, height: 16, viewBox: "0 0 46 16", "aria-hidden": "true" });
+      g.setAttribute("class", "radar");
+      if (kind === "cur") {
+        g.appendChild(s("line", { class: "cur predicted", x1: 2, y1: 8, x2: 34, y2: 8 }));
+        g.appendChild(s("circle", { class: "pt-pred", cx: 38, cy: 8, r: 5 }));
+      } else {
+        g.appendChild(s("line", { class: "virt", x1: 2, y1: 8, x2: 32, y2: 8 }));
+        g.appendChild(s("rect", { class: "pt-virt", x: 34, y: 4, width: 8, height: 8, transform: "rotate(45 38 8)" }));
+      }
+      return g;
+    }, tensionLists = function(o) {
+      var d = diffTensions(o);
+      var list = function(ids, none) {
+        return ids.length ? el("ul", { class: "tight" }, ids.map(function(t) {
+          return el("li", null, tensionText(t));
+        })) : el("p", { class: "muted" }, none);
+      };
+      return el("div", { class: "grid2" }, [
+        el("div", null, [el("b", null, "새로 맞은 트리거"), list(d.added, "없음")]),
+        el("div", null, [el("b", null, "해소된 트리거"), list(d.resolved, "없음")])
+      ]);
+    }, removedOnlyBlock = function(o) {
+      var anyRemove = checked.some(function(on, i) {
+        return on && wi.items[i][0] === "remove";
+      });
+      if (!anyRemove) return null;
+      return el("div", null, [el("b", null, "끈 구성 요소에만 있던 근거(없앨 쪽에만 있는 것)"), o.removedOnly.length ? evList(o.removedOnly) : el("p", { class: "muted" }, "없음: 끈 구성 요소의 근거 규칙은 남은 구성이 모두 갖고 있습니다.")]);
+    }, changedAxesText = function(o) {
+      var out = [];
+      o.axes.forEach(function(row, i) {
+        var c = cur.axes[i];
+        if (row[0] !== c[0] || row[1] !== c[1] || row[2] !== c[2]) out.push(AXIS[wi.axes[i]] + " " + moveText(c, row));
+      });
+      return out.length ? out.join(", ") : "바뀐 축 없음";
+    }, update = function() {
+      result.textContent = "";
+      var idx = [];
+      checked.forEach(function(on, i) {
+        if (on) idx.push(i);
+      });
+      if (!idx.length) {
+        result.appendChild(el("p", { class: "muted" }, "체크박스를 고르면 가상 구성의 결과가 여기에 나옵니다. 지금은 현재 구성 그대로입니다."));
+        return;
+      }
+      var oi = idx.length === 1 ? wi.singles[idx[0]] : wi.combinations[idx.join(",")];
+      if (oi === void 0) {
+        result.appendChild(el("p", { class: "notice" }, ["이 조합(" + idx.length + "개 항목)은 미리 계산한 표(상한 " + cov.limit + "개)에 없습니다. 아래 명령으로 정확히 재계산하세요: ", el("br"), code(cliFor(idx))]));
+      } else {
+        var o = wi.outcomes[oi];
+        result.appendChild(el("h3", null, idx.length > 1 ? "조합 결과 (" + idx.length + "개 항목 함께)" : "결과"));
+        result.appendChild(el("div", { class: "radar-wrap" }, [
+          el("div", { class: "panel" }, wiRadar(o)),
+          el("div", null, [
+            el("ul", { class: "legend" }, [el("li", null, [wiLegendIcon("cur"), "현재 구조 수준: 점선, 빈 원"]), el("li", null, [wiLegendIcon("virt"), "가상 구조 수준(예측, 실측 아님): 점·줄 무늬 선, 마름모"])]),
+            table(["축", "현재", "가상(예측)", "변화", "비고"], o.axes.map(function(row, i) {
+              var ax = wi.axes[i], c = cur.axes[i];
+              var noteParts = [];
+              if (row[3]) noteParts.push("여러 근거의 결합(" + row[1] + ")으로 정해짐");
+              if (row[4] && row[4].length) noteParts.push("상한 " + row[4].join(", "));
+              if (measuredBand[ax] !== void 0) noteParts.push("실측 대역 " + measuredBand[ax] + "은 현재 구성 기준 고정");
+              return [AXIS[ax], lvText(c), lvText(row), moveText(c, row), noteParts.join(" · ") || "—"];
+            }))
+          ])
+        ]));
+        append(result, [tensionLists(o), removedOnlyBlock(o)]);
+        if (o.notApplicable.length) result.appendChild(el("p", { class: "muted" }, "적용 대상 없음: " + o.notApplicable.map(function(id) {
+          return techById[id] ? techById[id].label : id;
+        }).join(", ") + " (예: Subagent가 없으면 maxTurns를 붙일 곳이 없음)"));
+      }
+      if (idx.length > 1) {
+        result.appendChild(el("h3", null, "항목별 단독 결과 (참고)"));
+        result.appendChild(el("p", { class: "notice" }, wiNotes.combination_not_sum || "단독 합 ≠ 조합"));
+        result.appendChild(table(["항목", "바뀐 축(단독)", "새로 맞은 트리거", "해소된 트리거"], idx.map(function(i) {
+          var so = wi.outcomes[wi.singles[i]];
+          var d = diffTensions(so);
+          return [itemLabel(wi.items[i]), changedAxesText(so), d.added.map(tensionText).join(", ") || "없음", d.resolved.map(tensionText).join(", ") || "없음"];
+        })));
+      }
+      result.appendChild(el("p", { class: "muted" }, wiNotes.verify_after_apply));
+    };
+    var wiNotes = {};
+    wi.notes.forEach(function(x) {
+      wiNotes[x.code] = x.message;
+    });
+    wSec.appendChild(el("ul", { class: "tight muted" }, ["additive_bias", "measured_bands_fixed", "current_signals_kept", "verify_after_apply"].filter(function(k) {
+      return wiNotes[k];
+    }).map(function(k) {
+      return el("li", null, wiNotes[k]);
+    })));
+    var techById = {};
+    wi.options.techniques.forEach(function(t) {
+      techById[t.id] = t;
+    });
+    var compOpt = {};
+    wi.options.components.forEach(function(c) {
+      compOpt[c.componentId] = c;
+    });
+    var checked = wi.items.map(function() {
+      return false;
+    });
+    var boxes = [];
+    var techList = [], compList = [];
+    wi.items.forEach(function(it, i) {
+      if (it[0] === "add") {
+        var t = techById[it[1]];
+        techList.push(checkbox(
+          i,
+          [t.label, " ", el("span", { class: "muted" }, t.ruleIds.length ? t.ruleIds.join(" + ") : "모든 Subagent에 ES-L3-51"), t.present ? el("span", { class: "tag" }, "현재 구성에 같은 규칙 근거 있음") : null],
+          el("details", null, [el("summary", null, "가정과 출처"), el("ul", { class: "tight" }, t.assumptions.map(function(x) {
+            return el("li", null, x);
+          }).concat(t.sources.map(function(x) {
+            return el("li", { class: "muted" }, x.url + " (확인 " + x.checkedAt + ", 공식 문서)");
+          })))])
+        ));
+      } else {
+        var c = compOpt[it[1]];
+        compList.push(checkbox(i, [(KIND[c.kind] || c.kind) + " " + c.name + " ", el("code", { class: "cid" }, c.componentId)]));
+      }
+    });
+    wSec.appendChild(el("div", { class: "grid2" }, [
+      el("fieldset", { class: "panel wi-set" }, [el("legend", null, "기술 묶음 켜기 (카탈로그 " + wi.catalogVersion + ")"), el("ul", { class: "wi-list" }, techList)]),
+      el("fieldset", { class: "panel wi-set" }, [el("legend", null, "현재 구성 요소 끄기"), compList.length ? el("ul", { class: "wi-list" }, compList) : el("p", { class: "muted" }, "끌 수 있는 구성 요소가 없습니다(내장·Harness Lens 자신 제외).")])
+    ]));
+    var cov = wi.coverage;
+    wSec.appendChild(el("p", { class: "muted" }, "미리 계산한 결과: 항목별 단독 " + wi.singles.length + "개, 여러 항목 조합 " + cov.included + "개(상한 " + cov.limit + "). 기술 묶음끼리의 조합은 " + (cov.techniqueCombinationsComplete ? "모두" : "일부만") + ", 구성 요소가 낀 2개 조합은 " + cov.componentPairsIncluded + " / " + cov.componentPairsTotal + "개 포함. 표에 없는 조합은 CLI로 정확히 재계산합니다."));
+    var result = el("div", { class: "wi-result", "aria-live": "polite" });
+    wSec.appendChild(result);
+    var reset = el("button", { type: "button" }, "현재 구성으로 되돌리기");
+    reset.addEventListener("click", function() {
+      boxes.forEach(function(b, i) {
+        b.checked = false;
+        checked[i] = false;
+      });
+      update();
+    });
+    wSec.appendChild(reset);
+    var cur = wi.outcomes[wi.current];
+    var measuredBand = {};
+    eng.axes.forEach(function(a) {
+      if (isMeasured(a)) measuredBand[a.axis] = a.measured.band;
+    });
+    update();
+  }
   if (cmp && interp.changeTradeoffs) {
     var cSec = section("변경 트레이드오프", "change-tradeoffs");
     interp.changeTradeoffs.forEach(function(c) {
@@ -3078,54 +3318,19 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 ul.tight { margin: 4px 0; padding-left: 20px; }
 details summary { cursor: pointer; font-weight: 600; }
 .axis-card h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+svg.radar .virt { stroke: var(--s2); stroke-width: 2.5; fill: none; stroke-dasharray: 10 3 2 3; }
+svg.radar .pt-virt { fill: var(--s2); stroke: var(--panel); stroke-width: 1.5; }
+.wi-set { margin: 10px 0; }
+.wi-set legend { font-weight: 600; padding: 0 4px; }
+ul.wi-list { list-style: none; padding: 0; margin: 4px 0; }
+ul.wi-list li { margin: 6px 0; }
+ul.wi-list details { margin: 2px 0 0 24px; font-size: 13px; }
+.wi-result { margin: 8px 0; }
+/* 그리드 칸이 표의 최소 폭만큼 늘어나 좁은 화면에서 페이지가 가로로 넘치지 않게 한다. 표는 .tablewrap 가로 스크롤에 맡긴다. */
+.wi-result .radar-wrap > * { min-width: 0; }
+button { font: inherit; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; }
 footer { margin-top: 40px; font-size: 12px; color: var(--muted); }
 `;
-
-// src/render.mjs
-function serializeForScript(value) {
-  return JSON.stringify(canonical(value)).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
-}
-var escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-function renderReport(analysis) {
-  const { value: safe } = rescanAndRedact(analysis);
-  const script = `(${reportClient.toString()})();`;
-  const hash = createHash2("sha256").update(script, "utf8").digest("base64");
-  const csp = `default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; img-src data:`;
-  const title = `Harness Lens — ${safe.meta.project.displayName} (${safe.meta.snapshotId})`;
-  return `<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="${csp}">
-<meta name="referrer" content="no-referrer">
-<title>${escapeHtml(title)}</title>
-<style>${REPORT_CSS}</style>
-</head>
-<body>
-<main id="app"><p>이 리포트는 JavaScript로 그립니다. 브라우저에서 스크립트를 허용하면 내용을 볼 수 있습니다. 결과 루트에서 열었다면 원본 데이터는 snapshots/${escapeHtml(safe.meta.snapshotId)}/analysis.json에 있습니다. 스냅샷 폴더에서 열었다면 같은 폴더의 analysis.json을 확인하세요.</p></main>
-<script type="application/json" id="hl-data">${serializeForScript({ analysis: safe })}</script>
-<script>${script}</script>
-</body>
-</html>
-`;
-}
-
-// src/resources.mjs
-import { existsSync as existsSync2, readFileSync as readFileSync2 } from "fs";
-import path3 from "path";
-import { fileURLToPath } from "url";
-var cachedSkillDir = null;
-function skillDir() {
-  if (cachedSkillDir) return cachedSkillDir;
-  const here = path3.dirname(fileURLToPath(import.meta.url));
-  const candidates = [path3.resolve(here, ".."), path3.resolve(here, "../../skills/harness-analyze")];
-  cachedSkillDir = candidates.find((d) => existsSync2(path3.join(d, "schemas", "analysis.schema.json"))) ?? candidates[0];
-  return cachedSkillDir;
-}
-function loadSchema() {
-  return JSON.parse(readFileSync2(path3.join(skillDir(), "schemas", "analysis.schema.json"), "utf8"));
-}
 
 // src/model-windows.mjs
 var M = 1e6;
@@ -3154,10 +3359,10 @@ function contextWindow(model) {
 // src/sessions.mjs
 import {
   closeSync as closeSync2,
-  existsSync as existsSync4,
+  existsSync as existsSync3,
   mkdirSync as mkdirSync2,
   openSync as openSync2,
-  readFileSync as readFileSync4,
+  readFileSync as readFileSync3,
   readSync,
   readdirSync as readdirSync4,
   realpathSync as realpathSync3,
@@ -3167,15 +3372,15 @@ import {
   writeSync as writeSync2
 } from "fs";
 import { endianness, homedir as homedir3 } from "os";
-import path5 from "path";
+import path4 from "path";
 
 // src/store.mjs
 import {
   closeSync,
-  existsSync as existsSync3,
+  existsSync as existsSync2,
   mkdirSync,
   openSync,
-  readFileSync as readFileSync3,
+  readFileSync as readFileSync2,
   readdirSync as readdirSync3,
   renameSync,
   rmSync,
@@ -3183,7 +3388,7 @@ import {
   writeFileSync,
   writeSync
 } from "fs";
-import path4 from "path";
+import path3 from "path";
 var EngineError = class extends Error {
   constructor(code, message) {
     super(message);
@@ -3191,17 +3396,17 @@ var EngineError = class extends Error {
   }
 };
 function atomicWrite(file, content) {
-  mkdirSync(path4.dirname(file), { recursive: true });
+  mkdirSync(path3.dirname(file), { recursive: true });
   const tmp = `${file}.tmp-${process.pid}`;
   writeFileSync(tmp, content);
   renameSync(tmp, file);
 }
 var writeJson = (file, value) => atomicWrite(file, stableStringify(value));
-var readJson = (file) => JSON.parse(readFileSync3(file, "utf8"));
+var readJson = (file) => JSON.parse(readFileSync2(file, "utf8"));
 function ensureOutDir(out) {
-  const fresh = !existsSync3(out);
+  const fresh = !existsSync2(out);
   mkdirSync(out, { recursive: true });
-  if (fresh || !existsSync3(path4.join(out, ".gitignore"))) atomicWrite(path4.join(out, ".gitignore"), "*\n");
+  if (fresh || !existsSync2(path3.join(out, ".gitignore"))) atomicWrite(path3.join(out, ".gitignore"), "*\n");
 }
 function pidAlive(pid) {
   try {
@@ -3212,7 +3417,7 @@ function pidAlive(pid) {
   }
 }
 function acquireLock(out, now) {
-  const file = path4.join(out, "lock");
+  const file = path3.join(out, "lock");
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const fd = openSync(file, "wx");
@@ -3223,7 +3428,7 @@ function acquireLock(out, now) {
       if (err.code !== "EEXIST") throw new EngineError(11, "결과 디렉터리에 쓸 수 없습니다.");
       let stale = true;
       try {
-        const info = JSON.parse(readFileSync3(file, "utf8"));
+        const info = JSON.parse(readFileSync2(file, "utf8"));
         const age = Date.now() - Date.parse(info.startedAt);
         stale = !pidAlive(info.pid) || !(age < 10 * 60 * 1e3);
       } catch {
@@ -3235,33 +3440,33 @@ function acquireLock(out, now) {
   }
   throw new EngineError(11, "결과 디렉터리 잠금을 얻지 못했습니다.");
 }
-var runDir = (out, runId) => path4.join(out, "runs", runId);
-var snapshotDir = (out, id) => path4.join(out, "snapshots", id);
+var runDir = (out, runId) => path3.join(out, "runs", runId);
+var snapshotDir = (out, id) => path3.join(out, "snapshots", id);
 function readIndex(out) {
-  const file = path4.join(out, "snapshots", "index.json");
-  return existsSync3(file) ? readJson(file) : [];
+  const file = path3.join(out, "snapshots", "index.json");
+  return existsSync2(file) ? readJson(file) : [];
 }
 function latestSnapshotId(out) {
-  const file = path4.join(out, "latest.json");
-  if (existsSync3(file)) return readJson(file).snapshotId;
+  const file = path3.join(out, "latest.json");
+  if (existsSync2(file)) return readJson(file).snapshotId;
   const idx = readIndex(out);
   return idx.length ? idx[idx.length - 1].snapshotId : null;
 }
 function loadSnapshot(out, id) {
-  const file = path4.join(snapshotDir(out, id), "analysis.json");
-  if (!existsSync3(file)) throw new EngineError(41, `스냅샷 ${id}이 없습니다.`);
+  const file = path3.join(snapshotDir(out, id), "analysis.json");
+  if (!existsSync2(file)) throw new EngineError(41, `스냅샷 ${id}이 없습니다.`);
   return readJson(file);
 }
 function commitSnapshot(out, analysis, extra = {}) {
   const id = analysis.meta.snapshotId;
   const finalDir = snapshotDir(out, id);
-  if (existsSync3(finalDir)) throw new EngineError(40, `스냅샷 ${id}이 이미 있습니다.`);
-  const staging = path4.join(out, "snapshots", `.staging-${id}`);
+  if (existsSync2(finalDir)) throw new EngineError(40, `스냅샷 ${id}이 이미 있습니다.`);
+  const staging = path3.join(out, "snapshots", `.staging-${id}`);
   try {
     rmSync(staging, { recursive: true, force: true });
     mkdirSync(staging, { recursive: true });
-    writeFileSync(path4.join(staging, "analysis.json"), stableStringify(analysis));
-    for (const [name, value] of Object.entries(extra)) writeFileSync(path4.join(staging, name), stableStringify(value));
+    writeFileSync(path3.join(staging, "analysis.json"), stableStringify(analysis));
+    for (const [name, value] of Object.entries(extra)) writeFileSync(path3.join(staging, name), stableStringify(value));
     renameSync(staging, finalDir);
     const index = readIndex(out).filter((e) => e.snapshotId !== id);
     index.push({
@@ -3273,8 +3478,8 @@ function commitSnapshot(out, analysis, extra = {}) {
       scope: analysis.meta.scope.preset
     });
     index.sort((a, b) => compareCodeUnits(a.analyzedAt + a.snapshotId, b.analyzedAt + b.snapshotId));
-    writeJson(path4.join(out, "snapshots", "index.json"), index);
-    writeJson(path4.join(out, "latest.json"), { snapshotId: id });
+    writeJson(path3.join(out, "snapshots", "index.json"), index);
+    writeJson(path3.join(out, "latest.json"), { snapshotId: id });
   } catch (err) {
     rmSync(staging, { recursive: true, force: true });
     if (err instanceof EngineError) throw err;
@@ -3283,16 +3488,16 @@ function commitSnapshot(out, analysis, extra = {}) {
   return finalDir;
 }
 function pruneRuns(out, keepId) {
-  const dir = path4.join(out, "runs");
-  if (!existsSync3(dir)) return;
+  const dir = path3.join(out, "runs");
+  if (!existsSync2(dir)) return;
   const runs = readdirSync3(dir).filter((d) => d !== keepId).sort(compareCodeUnits);
   for (const old of runs.slice(0, Math.max(0, runs.length - (RUNS_TO_KEEP - 1)))) {
-    rmSync(path4.join(dir, old), { recursive: true, force: true });
+    rmSync(path3.join(dir, old), { recursive: true, force: true });
   }
 }
 
 // src/sessions.mjs
-import { createHash as createHash3 } from "crypto";
+import { createHash as createHash2 } from "crypto";
 var CHUNK = 1 << 20;
 var MAX_LINE_BYTES = 16 * 1024 * 1024;
 var RESPONSE_RETENTION_DAYS = 90;
@@ -3332,9 +3537,9 @@ function safeLabel(value, re) {
   }
   return ok ? value : null;
 }
-var h16 = (s) => createHash3("sha256").update(String(s)).digest().toString("hex", 0, 8);
-var bufHash = (buf) => createHash3("sha256").update(buf).digest().toString("hex", 0, 8);
-var toPosix2 = (p) => p.split(path5.sep).join("/").replace(/\\/g, "/");
+var h16 = (s) => createHash2("sha256").update(String(s)).digest().toString("hex", 0, 8);
+var bufHash = (buf) => createHash2("sha256").update(buf).digest().toString("hex", 0, 8);
+var toPosix2 = (p) => p.split(path4.sep).join("/").replace(/\\/g, "/");
 var isInt = (v) => Number.isInteger(v) && v >= 0;
 function compareVersions(a, b) {
   const pa = a.split(/[.+-]/).map((x) => /^\d+$/.test(x) ? Number(x) : x);
@@ -3348,7 +3553,7 @@ function compareVersions(a, b) {
   }
   return 0;
 }
-var expandHome = (p) => p.startsWith("~/") || p === "~" ? path5.join(homedir3(), p.slice(1)) : p;
+var expandHome = (p) => p.startsWith("~/") || p === "~" ? path4.join(homedir3(), p.slice(1)) : p;
 function realOrSelf(p) {
   try {
     return realpathSync3(p);
@@ -3364,7 +3569,7 @@ function isUnder(p, base) {
 function mainRepoOf(dir) {
   let cur = dir;
   for (let i = 0; i < 64; i++) {
-    const g = path5.join(cur, ".git");
+    const g = path4.join(cur, ".git");
     let st = null;
     try {
       st = statSync4(g);
@@ -3373,10 +3578,10 @@ function mainRepoOf(dir) {
     if (st) {
       if (st.isDirectory()) return { found: true, main: cur, worktree: false };
       try {
-        const text = readFileSync4(g, "utf8").slice(0, 4096);
+        const text = readFileSync3(g, "utf8").slice(0, 4096);
         const m = /^gitdir:\s*(.+)$/m.exec(text);
         if (m) {
-          const gitdir = path5.resolve(cur, m[1].trim());
+          const gitdir = path4.resolve(cur, m[1].trim());
           const main2 = toPosix2(gitdir).replace(/\/\.git\/worktrees\/[^/]+\/?$/, "");
           if (main2 !== toPosix2(gitdir)) return { found: true, main: main2, worktree: true };
         }
@@ -3384,7 +3589,7 @@ function mainRepoOf(dir) {
       }
       return { found: true, main: null, worktree: false };
     }
-    const up = path5.dirname(cur);
+    const up = path4.dirname(cur);
     if (up === cur) break;
     cur = up;
   }
@@ -3398,10 +3603,10 @@ function resolveMainRoot(projectRoot) {
 }
 function readSessionConfig(out) {
   var _a, _b;
-  const file = path5.join(out, "config.json");
+  const file = path4.join(out, "config.json");
   let cfg = {};
   try {
-    if (existsSync4(file)) cfg = JSON.parse(readFileSync4(file, "utf8"));
+    if (existsSync3(file)) cfg = JSON.parse(readFileSync3(file, "utf8"));
   } catch {
     cfg = {};
   }
@@ -3410,10 +3615,10 @@ function readSessionConfig(out) {
   const str = (v, d) => typeof v === "string" && v ? v : d;
   return {
     enabled: ((_b = cfg == null ? void 0 : cfg.sessions) == null ? void 0 : _b.enabled) !== false,
-    botsDir: toPosix2(path5.resolve(expandHome(str(orca.bots, "~/.orca/bots")))),
-    workspacesDir: toPosix2(path5.resolve(expandHome(str(orca.workspaces, "~/orca/workspaces")))),
+    botsDir: toPosix2(path4.resolve(expandHome(str(orca.bots, "~/.orca/bots")))),
+    workspacesDir: toPosix2(path4.resolve(expandHome(str(orca.workspaces, "~/orca/workspaces")))),
     // 봇 이름은 해시로만 비교한다. 값(저장소 경로)은 R과 같은지만 본다.
-    botMap: Object.fromEntries(Object.entries(bots).filter(([, v]) => typeof v === "string").map(([k, v]) => [h16(k), toPosix2(realOrSelf(path5.resolve(expandHome(v))))]))
+    botMap: Object.fromEntries(Object.entries(bots).filter(([, v]) => typeof v === "string").map(([k, v]) => [h16(k), toPosix2(realOrSelf(path4.resolve(expandHome(v))))]))
   };
 }
 var NCOL = 6;
@@ -3723,7 +3928,7 @@ function emptyState(rootHash) {
   };
 }
 function stateDir(out) {
-  return path5.join(out, "sessions");
+  return path4.join(out, "sessions");
 }
 function forEachLine(file, fn) {
   const fd = openSync2(file, "r");
@@ -3747,15 +3952,15 @@ function forEachLine(file, fn) {
 }
 function loadState(dir, rootHash) {
   try {
-    if (!existsSync4(path5.join(dir, "cursor.json"))) return { state: emptyState(rootHash), had: false };
-    const cursor = JSON.parse(readFileSync4(path5.join(dir, "cursor.json"), "utf8"));
+    if (!existsSync3(path4.join(dir, "cursor.json"))) return { state: emptyState(rootHash), had: false };
+    const cursor = JSON.parse(readFileSync3(path4.join(dir, "cursor.json"), "utf8"));
     if (cursor.parserVersion !== SESSION_PARSER_VERSION || cursor.rootPathHash !== rootHash) return { state: emptyState(rootHash), had: false, reset: true };
     const state = emptyState(rootHash);
-    const rdir = path5.join(dir, "responses");
-    if (existsSync4(rdir)) {
+    const rdir = path4.join(dir, "responses");
+    if (existsSync3(rdir)) {
       for (const f of readdirSync4(rdir).sort(compareCodeUnits)) {
         if (!f.endsWith(".jsonl")) continue;
-        forEachLine(path5.join(rdir, f), (l) => {
+        forEachLine(path4.join(rdir, f), (l) => {
           const [k, fresh, cw, w1, cr, out, model, session, side, t] = JSON.parse(l);
           if (typeof k !== "string" || !/^[0-9a-f]{16}$/.test(k)) throw new Error("response key");
           const [hi, lo] = hexPair(k);
@@ -3763,12 +3968,12 @@ function loadState(dir, rootHash) {
         });
       }
     }
-    const read = (f, d) => existsSync4(path5.join(dir, f)) ? JSON.parse(readFileSync4(path5.join(dir, f), "utf8")) : d;
+    const read = (f, d) => existsSync3(path4.join(dir, f)) ? JSON.parse(readFileSync3(path4.join(dir, f), "utf8")) : d;
     const keys = (f) => {
       var _a;
       const meta = (_a = cursor.keyFiles) == null ? void 0 : _a[f];
       if (!meta) throw new Error(`missing ${f} metadata`);
-      const buf = existsSync4(path5.join(dir, f)) ? readFileSync4(path5.join(dir, f)) : Buffer.alloc(0);
+      const buf = existsSync3(path4.join(dir, f)) ? readFileSync3(path4.join(dir, f)) : Buffer.alloc(0);
       if (buf.length !== meta.count * 8 || bufHash(buf) !== meta.hash) throw new Error(`${f} mismatch`);
       return KeySet.fromBuffer(buf);
     };
@@ -3787,16 +3992,16 @@ function loadState(dir, rootHash) {
 var monthOf = (ms) => ms > 0 ? new Date(ms).toISOString().slice(0, 7) : "0000-00";
 function writeState(dir, state) {
   rmSync2(dir, { recursive: true, force: true });
-  mkdirSync2(path5.join(dir, "responses"), { recursive: true });
+  mkdirSync2(path4.join(dir, "responses"), { recursive: true });
   const keyFiles = {};
   for (const [f, set] of [["archived-keys.bin", state.archivedKeys], ["events.bin", state.events]]) {
     const buf = set.toBuffer();
-    atomicWrite(path5.join(dir, f), buf);
+    atomicWrite(path4.join(dir, f), buf);
     keyFiles[f] = { count: buf.length / 8, hash: bufHash(buf) };
   }
-  writeJson(path5.join(dir, "cursor.json"), { parserVersion: state.parserVersion, rootPathHash: state.rootPathHash, files: state.files, keyFiles });
-  writeJson(path5.join(dir, "attribution-cache.json"), state.attribution);
-  writeJson(path5.join(dir, "archive.json"), state.archive);
+  writeJson(path4.join(dir, "cursor.json"), { parserVersion: state.parserVersion, rootPathHash: state.rootPathHash, files: state.files, keyFiles });
+  writeJson(path4.join(dir, "attribution-cache.json"), state.attribution);
+  writeJson(path4.join(dir, "archive.json"), state.archive);
   const rs = state.responses;
   const months = /* @__PURE__ */ new Map();
   for (const i of rs.slots()) {
@@ -3805,7 +4010,7 @@ function writeState(dir, state) {
     months.get(m).push(i);
   }
   for (const [m, list] of months) {
-    const file = path5.join(dir, "responses", `${m}.jsonl`);
+    const file = path4.join(dir, "responses", `${m}.jsonl`);
     const fd = openSync2(file, "w");
     try {
       for (let s = 0; s < list.length; s += 2e3) {
@@ -3818,15 +4023,15 @@ function writeState(dir, state) {
   }
 }
 function promoteState(out, stagingDir) {
-  if (!existsSync4(path5.join(stagingDir, "cursor.json"))) return false;
+  if (!existsSync3(path4.join(stagingDir, "cursor.json"))) return false;
   const dir = stateDir(out);
   const old = `${dir}.old-${process.pid}`;
   rmSync2(old, { recursive: true, force: true });
-  if (existsSync4(dir)) renameSync2(dir, old);
+  if (existsSync3(dir)) renameSync2(dir, old);
   try {
     renameSync2(stagingDir, dir);
   } catch (err) {
-    if (existsSync4(old)) renameSync2(old, dir);
+    if (existsSync3(old)) renameSync2(old, dir);
     throw err;
   }
   rmSync2(old, { recursive: true, force: true });
@@ -3842,7 +4047,7 @@ function listTranscripts(projectsDir) {
   }
   for (const d of dirs) {
     if (!d.isDirectory()) continue;
-    const pdir = path5.join(projectsDir, d.name);
+    const pdir = path4.join(projectsDir, d.name);
     let entries;
     try {
       entries = readdirSync4(pdir, { withFileTypes: true });
@@ -3850,16 +4055,16 @@ function listTranscripts(projectsDir) {
       continue;
     }
     for (const e of entries) {
-      if (e.isFile() && e.name.endsWith(".jsonl")) out.push({ abs: path5.join(pdir, e.name), kind: "main" });
+      if (e.isFile() && e.name.endsWith(".jsonl")) out.push({ abs: path4.join(pdir, e.name), kind: "main" });
       else if (e.isDirectory() && e.name !== "memory") {
-        const sdir = path5.join(pdir, e.name, "subagents");
+        const sdir = path4.join(pdir, e.name, "subagents");
         let subs;
         try {
           subs = readdirSync4(sdir, { withFileTypes: true });
         } catch {
           continue;
         }
-        for (const s of subs) if (s.isFile() && /^agent-.+\.jsonl$/.test(s.name)) out.push({ abs: path5.join(sdir, s.name), kind: "subagent" });
+        for (const s of subs) if (s.isFile() && /^agent-.+\.jsonl$/.test(s.name)) out.push({ abs: path4.join(sdir, s.name), kind: "subagent" });
       }
     }
   }
@@ -3989,13 +4194,13 @@ var Parser = class {
       const bot = p.slice(cfg.botsDir.length + 1).split("/")[0];
       cls = bot ? { kind: "bot", bot: h16(bot) } : { kind: "none" };
     } else {
-      const g = existsSync4(cwd) ? mainRepoOf(cwd) : { found: false };
+      const g = existsSync3(cwd) ? mainRepoOf(cwd) : { found: false };
       if (g.found) {
         if (g.worktree && g.main && roots.includes(toPosix2(realOrSelf(g.main)))) cls = { kind: "worktree" };
         else if (g.worktree && g.main && roots.includes(g.main)) cls = { kind: "worktree" };
-      } else if (!existsSync4(cwd) && isUnder(p, cfg.workspacesDir)) {
+      } else if (!existsSync3(cwd) && isUnder(p, cfg.workspacesDir)) {
         const repoName = p.slice(cfg.workspacesDir.length + 1).split("/")[0];
-        if (repoName && repoName === path5.posix.basename(mainRoot)) cls = { kind: "inferred" };
+        if (repoName && repoName === path4.posix.basename(mainRoot)) cls = { kind: "inferred" };
       }
     }
     this.state.attribution[key] = cls;
@@ -4036,7 +4241,7 @@ var Parser = class {
       if (fs.lastTs === null || ts > fs.lastTs) fs.lastTs = ts;
     }
     if (fs.session === null && typeof o.sessionId === "string" && o.sessionId) fs.session = this.sid(o.sessionId);
-    if (fs.cls === null && typeof o.cwd === "string" && o.cwd && path5.isAbsolute(o.cwd)) {
+    if (fs.cls === null && typeof o.cwd === "string" && o.cwd && path4.isAbsolute(o.cwd)) {
       const { key, cls } = this.classify(o.cwd);
       fs.cwdHash = key;
       fs.cls = cls;
@@ -4231,7 +4436,7 @@ function prefixIntact(abs, fs, size) {
 }
 function scanTranscripts({ configDir, state, env, fullRescan, log }) {
   var _a, _b;
-  const list = listTranscripts(path5.join(configDir, "projects"));
+  const list = listTranscripts(path4.join(configDir, "projects"));
   if (list === null) return { projectsDir: false, present: 0, unreadable: 0 };
   const parser = new Parser(state, env);
   const seen = /* @__PURE__ */ new Set();
@@ -5022,6 +5227,392 @@ function knowledgeBaseKeys(col) {
   return [...keys].sort(compareCodeUnits);
 }
 
+// src/technique-catalog.mjs
+var DOCS2 = "https://code.claude.com/docs/en";
+var VG = "verification_gate_strength";
+var ES = "execution_stability";
+var CE = "cost_efficiency";
+var SB = "safety_boundary";
+var TECHNIQUE_CATALOG = {
+  catalogVersion: "0.1",
+  rubricVersion: "0.7",
+  checkedAt: "2026-11-30",
+  techniques: [
+    {
+      id: "stop-verify-hook",
+      label: "완료 차단 검증 Hook(재진입 방지 포함)",
+      kind: "hook",
+      kbKey: "verification-loop",
+      // 귀속 규칙(루브릭 §1.4·§1.5): 같은 Stop Hook이라도 검증·차단 사실(VG-L4-51)과 스크립트의 재진입 방지 사실(ES-L4-52)은
+      // 서로 다른 근거 단위다. 수집기도 같은 componentId에 family 'hook'·'reentry' 근거를 따로 만든다. COM-06 위반이 아니다.
+      grants: [
+        { ruleId: "VG-L4-51", primaryAxis: VG, mechanism: "harness_enforced", family: "hook", fact: "Stop Hook이 검증 명령을 실행하고 실패 시 완료를 차단", tags: { hook: true, event: "Stop", block: true, verify: true, blockingStop: true, reentry: true } },
+        { ruleId: "ES-L4-52", primaryAxis: ES, mechanism: "harness_enforced", family: "reentry", fact: "Stop Hook 스크립트가 stop_hook_active로 재진입을 막음", tags: { hook: true } }
+      ],
+      matchesExisting: { allRuleIds: ["VG-L4-51", "ES-L4-52"] },
+      assumptions: ["Stop Hook이 테스트 등 검증 명령을 실행하고 실패하면 종료 코드 2로 완료를 막는다", "스크립트가 stop_hook_active를 확인해 재진입을 막는다", "disableAllHooks가 켜져 있으면 이 Hook도 무력화된다(COM-03)"],
+      sources: [{ url: `${DOCS2}/hooks`, checkedAt: "2026-11-30", grade: "official" }]
+    },
+    {
+      id: "review-subagent",
+      label: "리뷰 서브에이전트",
+      kind: "agent",
+      kbKey: "independent-review",
+      grants: [
+        { ruleId: "VG-L3-51", primaryAxis: VG, mechanism: "procedure", family: "role", fact: "Subagent 'reviewer' 정의 (역할: reviewer)", tags: { agent: true, role: "reviewer", noMaxTurns: true } }
+      ],
+      matchesExisting: { anyRuleIds: ["VG-L3-51"] },
+      assumptions: [".claude/agents/에 리뷰 역할 Subagent를 하나 정의한다", "maxTurns는 정하지 않는다(정하려면 Subagent maxTurns 항목을 함께 고른다)", "호출 여부는 모델이 정한다(자동 게이트 아님)"],
+      sources: [{ url: `${DOCS2}/sub-agents`, checkedAt: "2026-11-30", grade: "official" }]
+    },
+    {
+      id: "permissions-deny",
+      label: "permissions.deny 규칙",
+      kind: "settings",
+      kbKey: null,
+      grants: [
+        { ruleId: "SB-L3-53", primaryAxis: SB, mechanism: "harness_enforced", family: "deny", fact: "permissions.deny 규칙 1개 이상", tags: { deny: true } }
+      ],
+      matchesExisting: { anyRuleIds: ["SB-L3-53"] },
+      assumptions: ["프로젝트 .claude/settings.json에 permissions.deny 규칙을 1개 이상 둔다", "규칙이 막는 도구·경로의 적절성은 판정하지 않는다"],
+      sources: [{ url: `${DOCS2}/permissions`, checkedAt: "2026-11-30", grade: "official" }]
+    },
+    {
+      id: "sandbox",
+      label: "sandbox 켜기",
+      kind: "settings",
+      kbKey: null,
+      grants: [
+        { ruleId: "SB-L4-51", primaryAxis: SB, mechanism: "org_enforced", family: "sandbox", fact: "sandbox.enabled = true", tags: { scalarKey: "sandbox.enabled" } }
+      ],
+      matchesExisting: { anyRuleIds: ["SB-L4-51"] },
+      assumptions: ["프로젝트 설정에 sandbox.enabled = true를 둔다", "우선순위가 높은 출처가 같은 키를 덮지 않는다(COM-09)", "플랫폼이 sandbox를 지원한다"],
+      sources: [{ url: `${DOCS2}/sandboxing`, checkedAt: "2026-11-30", grade: "official" }, { url: `${DOCS2}/settings`, checkedAt: "2026-11-30", grade: "official" }]
+    },
+    {
+      id: "agents-max-turns",
+      label: "Subagent maxTurns",
+      kind: "agent",
+      kbKey: "subagents",
+      // 근거를 하나 더하는 대신 모든 Subagent(이 조합의 가상 Subagent 포함)에 maxTurns 근거를 붙인다.
+      // 2개 이상이 모두 가지면 ES-L4-54(결합)가 엔진에서 계산된다. Subagent가 없으면 적용 대상이 없다.
+      grants: [],
+      transform: "all_agents_max_turns",
+      matchesExisting: { allAgentsMaxTurns: true },
+      assumptions: ["모든 Subagent 정의에 maxTurns를 둔다", "값의 크기는 판정하지 않는다"],
+      sources: [{ url: `${DOCS2}/sub-agents`, checkedAt: "2026-11-30", grade: "official" }]
+    },
+    {
+      id: "model-routing",
+      label: "작업별 모델 라우팅",
+      kind: "agent",
+      kbKey: "model-routing",
+      grants: [
+        { ruleId: "CE-L3-51", primaryAxis: CE, mechanism: "procedure", family: "model", fact: "Subagent·Skill의 model 필드로 작업별 모델 지정", tags: { reviewerHaiku: false } }
+      ],
+      matchesExisting: { anyRuleIds: ["CE-L3-51"] },
+      assumptions: ["Subagent 또는 Skill 하나 이상에 inherit가 아닌 model을 정한다", "리뷰 역할 Subagent를 haiku로 두지 않는다(그러면 T9)"],
+      sources: [{ url: `${DOCS2}/sub-agents`, checkedAt: "2026-11-30", grade: "official" }, { url: `${DOCS2}/model-config`, checkedAt: "2026-11-30", grade: "official" }]
+    }
+  ]
+};
+
+// src/whatif.mjs
+var WHATIF_COMBINATION_LIMIT = 128;
+var isCombinationRule = (ruleId) => /-L\d-70$/.test(ruleId ?? "") || ruleId === "ES-L4-54";
+var cloneEvidence = (e) => ({ ...e, ruleIds: [...e.ruleIds], secondaryAxes: [...e.secondaryAxes ?? []], _tags: { ...e._tags } });
+function whatIfBase(col, { scope }) {
+  return {
+    scope,
+    evidence: col.evidence.map(cloneEvidence),
+    components: col.components.map(({ id, kind, origin, name }) => ({ id, kind, origin, name })),
+    sources: col.sources,
+    alwaysLoadedLines: col.alwaysLoaded.lines,
+    hooksDisabled: !!col.hooksDisabled,
+    selfComponentId: col.selfComponentId
+  };
+}
+var live = (evs) => evs.filter((e) => !e.void);
+var hasRule = (evs, r) => live(evs).some((e) => e.ruleIds.includes(r));
+function presentInCurrent(t, evs) {
+  const m = t.matchesExisting;
+  if (m.allRuleIds) return m.allRuleIds.every((r) => hasRule(evs, r));
+  if (m.anyRuleIds) return m.anyRuleIds.some((r) => hasRule(evs, r));
+  if (m.allAgentsMaxTurns) {
+    const agents = live(evs).filter((e) => e._tags.agent);
+    return agents.length > 0 && agents.every((a) => !a._tags.noMaxTurns);
+  }
+  return false;
+}
+function removableComponents(base) {
+  const withEvidence = new Set(base.evidence.map((e) => e.componentId));
+  return base.components.filter((c) => c.origin !== "builtin" && c.id !== base.selfComponentId && withEvidence.has(c.id)).map((c) => ({ componentId: c.id, kind: c.kind, name: c.name, origin: c.origin }));
+}
+function whatIfOptions(base) {
+  return {
+    techniques: TECHNIQUE_CATALOG.techniques.map((t) => ({
+      id: t.id,
+      label: t.label,
+      kind: t.kind,
+      present: presentInCurrent(t, base.evidence),
+      ruleIds: t.grants.map((g) => g.ruleId),
+      transform: t.transform ?? null,
+      assumptions: t.assumptions,
+      sources: t.sources
+    })),
+    components: removableComponents(base)
+  };
+}
+function virtualEvidence(t, g, i, hooksDisabled) {
+  const componentId2 = `vc_${t.id}`;
+  return {
+    id: `vev_${t.id}_${i}`,
+    componentId: componentId2,
+    path: null,
+    line: null,
+    keyPath: null,
+    fact: `가상: ${g.fact}`,
+    mechanism: g.mechanism,
+    primaryAxis: g.primaryAxis,
+    secondaryAxes: [],
+    ruleIds: [g.ruleId],
+    // 실제 수집과 같게, 유효 설정이 Hook을 모두 끄면 가상 Hook 근거도 무력화한다(COM-03).
+    void: hooksDisabled && g.tags.hook ? { ruleId: "COM-03", reason: "유효 설정 disableAllHooks = true" } : null,
+    levelCap: null,
+    _tags: { ...g.tags, kind: t.kind, origin: "project_shared", family: g.family, virtual: true }
+  };
+}
+function applyAllAgentsMaxTurns(evs) {
+  const agents = evs.filter((e) => e._tags.agent && !e.void);
+  if (!agents.length) return false;
+  const bounded = new Set(evs.filter((e) => !e.void && e._tags.maxTurns).map((e) => e.componentId));
+  for (const a of agents) {
+    a._tags.noMaxTurns = false;
+    if (bounded.has(a.componentId)) continue;
+    bounded.add(a.componentId);
+    evs.push({
+      id: `vev_agents-max-turns_${a.componentId}`,
+      componentId: a.componentId,
+      path: null,
+      line: null,
+      keyPath: null,
+      fact: "가상: Subagent maxTurns 지정",
+      mechanism: "harness_enforced",
+      primaryAxis: "execution_stability",
+      secondaryAxes: ["cost_efficiency"],
+      ruleIds: ["ES-L3-51"],
+      void: null,
+      levelCap: null,
+      _tags: { maxTurns: true, kind: "agent", origin: a._tags.origin, family: "maxTurns", virtual: true }
+    });
+  }
+  return true;
+}
+var techniqueById = new Map(TECHNIQUE_CATALOG.techniques.map((t) => [t.id, t]));
+function simulate(base, { add = [], remove = [] } = {}) {
+  const removed = new Set(remove);
+  const evs = base.evidence.filter((e) => !removed.has(e.componentId)).map(cloneEvidence);
+  const removedLines = base.evidence.filter((e) => removed.has(e.componentId) && e._tags.family === "size").reduce((s, e) => s + (e._tags.alwaysLoadedLines ?? 0), 0);
+  const notApplicable = [];
+  const ordered = [...add].sort(compareCodeUnits);
+  for (const id of ordered) {
+    const t = techniqueById.get(id);
+    t.grants.forEach((g, i) => evs.push(virtualEvidence(t, g, i, base.hooksDisabled)));
+  }
+  for (const id of ordered) {
+    const t = techniqueById.get(id);
+    if (t.transform === "all_agents_max_turns" && !applyAllAgentsMaxTurns(evs)) notApplicable.push(id);
+  }
+  const remainingRules = new Set(evs.filter((e) => !e.void).flatMap((e) => e.ruleIds));
+  const removedOnly = base.evidence.filter((e) => removed.has(e.componentId) && !e.void && !e.ruleIds.some((r) => remainingRules.has(r))).map((e) => e.id).sort(compareCodeUnits);
+  const col = { evidence: evs, sources: base.sources, alwaysLoaded: { lines: base.alwaysLoadedLines - removedLines } };
+  const axes = computeAxes(col, { scope: base.scope });
+  const unreadable = base.sources.some((s) => s.status === "unreadable");
+  const tensions = computeTensions(col, axes).map((t) => t.tensionId);
+  return {
+    axes: axes.map((a) => {
+      if (unreadable || a.levelStatus === "unknown") return { axis: a.axis, level: null, levelStatus: "unknown", ruleId: null, capRuleIds: [], combination: false, reasonCodes: ["source_unreadable"] };
+      return { axis: a.axis, level: a.level, levelStatus: a.levelStatus, ruleId: a.source.ruleId, capRuleIds: a.source.capRuleIds, combination: isCombinationRule(a.source.ruleId), reasonCodes: a.range.reasonCodes };
+    }),
+    tensions,
+    notApplicable,
+    removedOnly
+  };
+}
+function compareScenario(current, virtual) {
+  const byAxis = new Map(current.axes.map((a) => [a.axis, a]));
+  const cur = new Set(current.tensions);
+  const next = new Set(virtual.tensions);
+  return {
+    axes: virtual.axes.map((v) => {
+      const c = byAxis.get(v.axis);
+      const changed = c.level !== v.level || c.levelStatus !== v.levelStatus || c.ruleId !== v.ruleId;
+      return { axis: v.axis, current: { level: c.level, levelStatus: c.levelStatus, ruleId: c.ruleId }, virtual: { level: v.level, levelStatus: v.levelStatus, ruleId: v.ruleId, capRuleIds: v.capRuleIds, combination: v.combination }, changed };
+    }),
+    tensions: {
+      added: [...next].filter((t) => !cur.has(t)).sort(compareCodeUnits),
+      resolved: [...cur].filter((t) => !next.has(t)).sort(compareCodeUnits),
+      unchanged: [...next].filter((t) => cur.has(t)).sort(compareCodeUnits)
+    },
+    notApplicable: virtual.notApplicable,
+    removedOnly: virtual.removedOnly
+  };
+}
+var WHATIF_NOTES = [
+  { code: "structural_prediction", message: "예측(구조 수준, 실측 아님): 공개 루브릭을 가상 구성에 다시 적용한 결과이며 성능·비용 변화를 예측하지 않는다." },
+  { code: "combination_not_sum", message: "단독 합 ≠ 조합: 여러 항목을 함께 바꾼 결과는 조합 전체의 결과다. 항목별 단독 결과는 참고용이며 더하거나 빼서 조합 결과를 얻을 수 없다(결합 규칙·상한)." },
+  { code: "additive_bias", message: "구조 수준은 추가 방향으로 오르기 쉽다: 구성을 더하면 근거가 늘고, 빼면 줄어든다. 수준이 내려가는 제거도 긴장 해소(해소된 트리거)와 관리 부담 감소를 얻을 수 있으며, 그 가치는 수준에 드러나지 않는다." },
+  { code: "measured_bands_fixed", message: "실측 대역은 현재 구성 기준으로 고정이며 가상 구성으로 바뀌지 않는다." },
+  { code: "verify_after_apply", message: "실제 효과는 구성을 적용하고 세션이 쌓인 뒤 다시 분석해 이전 스냅샷과 비교(diff)해 확인한다." },
+  { code: "current_signals_kept", message: "내장 근거 제외 조건, 설정 병합(COM-09), Hook 무력화(COM-03)는 현재 구성 기준으로 유지한다." }
+];
+function runWhatIf(base, { add = [], remove = [] }) {
+  const byId = new Map(base.evidence.map((e) => [e.id, e]));
+  const describe = (r) => ({ ...r, removedOnly: r.removedOnly.map((id) => {
+    const e = byId.get(id);
+    return { evidenceId: id, componentId: e.componentId, axis: e.primaryAxis, ruleIds: e.ruleIds, fact: e.fact };
+  }) });
+  const current = simulate(base);
+  const combined = describe(compareScenario(current, simulate(base, { add, remove })));
+  const items = [...add.map((id) => ({ add: id })), ...remove.map((id) => ({ remove: id }))];
+  const singles = items.length > 1 ? items.map((it) => ({ item: it, ...describe(compareScenario(current, simulate(base, { add: it.add ? [it.add] : [], remove: it.remove ? [it.remove] : [] }))) })) : [];
+  return {
+    catalogVersion: TECHNIQUE_CATALOG.catalogVersion,
+    rubricVersion: TECHNIQUE_CATALOG.rubricVersion,
+    applied: { add: [...add].sort(compareCodeUnits), remove: [...remove].sort(compareCodeUnits) },
+    combined,
+    singles,
+    notes: WHATIF_NOTES
+  };
+}
+function whatIfTableMismatch(table, { rubricVersion, catalogVersion = TECHNIQUE_CATALOG.catalogVersion }) {
+  if (!table) return "missing";
+  if (table.rubricVersion !== rubricVersion) return "rubric_version_mismatch";
+  if (table.catalogVersion !== catalogVersion) return "catalog_version_mismatch";
+  return null;
+}
+function precomputeWhatIf(base, { limit = WHATIF_COMBINATION_LIMIT } = {}) {
+  const options = whatIfOptions(base);
+  const items = [
+    ...options.techniques.map((t) => ({ add: t.id })),
+    ...options.components.map((c) => ({ remove: c.componentId }))
+  ];
+  const nT = options.techniques.length;
+  const outcomes = [];
+  const outcomeIndex = /* @__PURE__ */ new Map();
+  const encode = (r) => ({
+    axes: r.axes.map((a) => [a.level, a.ruleId, a.levelStatus === "unknown" ? 1 : 0, a.combination ? 1 : 0, a.capRuleIds]),
+    tensions: r.tensions,
+    notApplicable: r.notApplicable,
+    removedOnly: r.removedOnly
+  });
+  const store = (r) => {
+    const enc = encode(r);
+    const key = JSON.stringify(enc);
+    if (!outcomeIndex.has(key)) {
+      outcomeIndex.set(key, outcomes.length);
+      outcomes.push(enc);
+    }
+    return outcomeIndex.get(key);
+  };
+  const run = (idx) => store(simulate(base, {
+    add: idx.filter((i) => i < nT).map((i) => items[i].add),
+    remove: idx.filter((i) => i >= nT).map((i) => items[i].remove)
+  }));
+  const current = store(simulate(base));
+  const singles = items.map((_, i) => run([i]));
+  const combinations = {};
+  let count = 0;
+  const subsets = [];
+  for (let mask = 1; mask < 1 << nT; mask++) {
+    const idx = [];
+    for (let i = 0; i < nT; i++) if (mask & 1 << i) idx.push(i);
+    if (idx.length >= 2) subsets.push(idx);
+  }
+  subsets.sort((a, b) => a.length - b.length || compareCodeUnits(a.join(","), b.join(",")));
+  let techniqueCombosComplete = true;
+  for (const idx of subsets) {
+    if (count >= limit) {
+      techniqueCombosComplete = false;
+      break;
+    }
+    combinations[idx.join(",")] = run(idx);
+    count++;
+  }
+  let pairsTotal = 0;
+  let pairsIncluded = 0;
+  for (let i = 0; i < items.length; i++) {
+    for (let j = Math.max(i + 1, nT); j < items.length; j++) {
+      pairsTotal++;
+      if (count >= limit) continue;
+      combinations[`${i},${j}`] = run([i, j]);
+      count++;
+      pairsIncluded++;
+    }
+  }
+  return {
+    catalogVersion: TECHNIQUE_CATALOG.catalogVersion,
+    rubricVersion: TECHNIQUE_CATALOG.rubricVersion,
+    axes: AXES,
+    options,
+    items: items.map((it) => it.add ? ["add", it.add] : ["remove", it.remove]),
+    current,
+    singles,
+    combinations,
+    outcomes,
+    coverage: { limit, included: count, techniqueCombinationsComplete: techniqueCombosComplete, componentPairsIncluded: pairsIncluded, componentPairsTotal: pairsTotal },
+    notes: WHATIF_NOTES
+  };
+}
+
+// src/render.mjs
+function serializeForScript(value) {
+  return JSON.stringify(canonical(value)).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+var escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+function renderReport(analysis, { whatIf = null } = {}) {
+  const { value: safe } = rescanAndRedact(analysis);
+  const mismatch = whatIf && whatIfTableMismatch(whatIf, { rubricVersion: safe.rubricVersion });
+  const wi = !whatIf ? null : mismatch ? { unavailable: mismatch, rubricVersion: whatIf.rubricVersion ?? null, catalogVersion: whatIf.catalogVersion ?? null } : rescanAndRedact(whatIf).value;
+  const script = `(${reportClient.toString()})();`;
+  const hash = createHash3("sha256").update(script, "utf8").digest("base64");
+  const csp = `default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; img-src data:`;
+  const title = `Harness Lens — ${safe.meta.project.displayName} (${safe.meta.snapshotId})`;
+  return `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<meta name="referrer" content="no-referrer">
+<title>${escapeHtml(title)}</title>
+<style>${REPORT_CSS}</style>
+</head>
+<body>
+<main id="app"><p>이 리포트는 JavaScript로 그립니다. 브라우저에서 스크립트를 허용하면 내용을 볼 수 있습니다. 결과 루트에서 열었다면 원본 데이터는 snapshots/${escapeHtml(safe.meta.snapshotId)}/analysis.json에 있습니다. 스냅샷 폴더에서 열었다면 같은 폴더의 analysis.json을 확인하세요.</p></main>
+<script type="application/json" id="hl-data">${serializeForScript({ analysis: safe, whatIf: wi })}</script>
+<script>${script}</script>
+</body>
+</html>
+`;
+}
+
+// src/resources.mjs
+import { existsSync as existsSync4, readFileSync as readFileSync4 } from "fs";
+import path5 from "path";
+import { fileURLToPath } from "url";
+var cachedSkillDir = null;
+function skillDir() {
+  if (cachedSkillDir) return cachedSkillDir;
+  const here = path5.dirname(fileURLToPath(import.meta.url));
+  const candidates = [path5.resolve(here, ".."), path5.resolve(here, "../../skills/harness-analyze")];
+  cachedSkillDir = candidates.find((d) => existsSync4(path5.join(d, "schemas", "analysis.schema.json"))) ?? candidates[0];
+  return cachedSkillDir;
+}
+function loadSchema() {
+  return JSON.parse(readFileSync4(path5.join(skillDir(), "schemas", "analysis.schema.json"), "utf8"));
+}
+
 // src/session-aggregate.mjs
 import path6 from "path";
 var COUNTS0 = { filesScanned: 0, linesRead: 0, linesSkipped: 0, skippedRatio: 0, sessionsAttributed: 0, sessionsUnattributed: 0, sessionsExcluded: 0, incremental: false, configSince: null };
@@ -5441,338 +6032,6 @@ function validateRun({ out, runId, agent, model, now }) {
   writeJson(path7.join(dir, "validation.json"), validation);
   writeJson(path7.join(dir, "run.json"), { ...run, status: status === "valid" ? "validated" : "failed" });
   return { status, checks, analysis };
-}
-
-// src/technique-catalog.mjs
-var DOCS2 = "https://code.claude.com/docs/en";
-var VG = "verification_gate_strength";
-var ES = "execution_stability";
-var CE = "cost_efficiency";
-var SB = "safety_boundary";
-var TECHNIQUE_CATALOG = {
-  catalogVersion: "0.1",
-  rubricVersion: "0.7",
-  checkedAt: "2026-11-30",
-  techniques: [
-    {
-      id: "stop-verify-hook",
-      label: "완료 차단 검증 Hook(재진입 방지 포함)",
-      kind: "hook",
-      kbKey: "verification-loop",
-      // 귀속 규칙(루브릭 §1.4·§1.5): 같은 Stop Hook이라도 검증·차단 사실(VG-L4-51)과 스크립트의 재진입 방지 사실(ES-L4-52)은
-      // 서로 다른 근거 단위다. 수집기도 같은 componentId에 family 'hook'·'reentry' 근거를 따로 만든다. COM-06 위반이 아니다.
-      grants: [
-        { ruleId: "VG-L4-51", primaryAxis: VG, mechanism: "harness_enforced", family: "hook", fact: "Stop Hook이 검증 명령을 실행하고 실패 시 완료를 차단", tags: { hook: true, event: "Stop", block: true, verify: true, blockingStop: true, reentry: true } },
-        { ruleId: "ES-L4-52", primaryAxis: ES, mechanism: "harness_enforced", family: "reentry", fact: "Stop Hook 스크립트가 stop_hook_active로 재진입을 막음", tags: { hook: true } }
-      ],
-      matchesExisting: { allRuleIds: ["VG-L4-51", "ES-L4-52"] },
-      assumptions: ["Stop Hook이 테스트 등 검증 명령을 실행하고 실패하면 종료 코드 2로 완료를 막는다", "스크립트가 stop_hook_active를 확인해 재진입을 막는다", "disableAllHooks가 켜져 있으면 이 Hook도 무력화된다(COM-03)"],
-      sources: [{ url: `${DOCS2}/hooks`, checkedAt: "2026-11-30", grade: "official" }]
-    },
-    {
-      id: "review-subagent",
-      label: "리뷰 서브에이전트",
-      kind: "agent",
-      kbKey: "independent-review",
-      grants: [
-        { ruleId: "VG-L3-51", primaryAxis: VG, mechanism: "procedure", family: "role", fact: "Subagent 'reviewer' 정의 (역할: reviewer)", tags: { agent: true, role: "reviewer", noMaxTurns: true } }
-      ],
-      matchesExisting: { anyRuleIds: ["VG-L3-51"] },
-      assumptions: [".claude/agents/에 리뷰 역할 Subagent를 하나 정의한다", "maxTurns는 정하지 않는다(정하려면 Subagent maxTurns 항목을 함께 고른다)", "호출 여부는 모델이 정한다(자동 게이트 아님)"],
-      sources: [{ url: `${DOCS2}/sub-agents`, checkedAt: "2026-11-30", grade: "official" }]
-    },
-    {
-      id: "permissions-deny",
-      label: "permissions.deny 규칙",
-      kind: "settings",
-      kbKey: null,
-      grants: [
-        { ruleId: "SB-L3-53", primaryAxis: SB, mechanism: "harness_enforced", family: "deny", fact: "permissions.deny 규칙 1개 이상", tags: { deny: true } }
-      ],
-      matchesExisting: { anyRuleIds: ["SB-L3-53"] },
-      assumptions: ["프로젝트 .claude/settings.json에 permissions.deny 규칙을 1개 이상 둔다", "규칙이 막는 도구·경로의 적절성은 판정하지 않는다"],
-      sources: [{ url: `${DOCS2}/permissions`, checkedAt: "2026-11-30", grade: "official" }]
-    },
-    {
-      id: "sandbox",
-      label: "sandbox 켜기",
-      kind: "settings",
-      kbKey: null,
-      grants: [
-        { ruleId: "SB-L4-51", primaryAxis: SB, mechanism: "org_enforced", family: "sandbox", fact: "sandbox.enabled = true", tags: { scalarKey: "sandbox.enabled" } }
-      ],
-      matchesExisting: { anyRuleIds: ["SB-L4-51"] },
-      assumptions: ["프로젝트 설정에 sandbox.enabled = true를 둔다", "우선순위가 높은 출처가 같은 키를 덮지 않는다(COM-09)", "플랫폼이 sandbox를 지원한다"],
-      sources: [{ url: `${DOCS2}/sandboxing`, checkedAt: "2026-11-30", grade: "official" }, { url: `${DOCS2}/settings`, checkedAt: "2026-11-30", grade: "official" }]
-    },
-    {
-      id: "agents-max-turns",
-      label: "Subagent maxTurns",
-      kind: "agent",
-      kbKey: "subagents",
-      // 근거를 하나 더하는 대신 모든 Subagent(이 조합의 가상 Subagent 포함)에 maxTurns 근거를 붙인다.
-      // 2개 이상이 모두 가지면 ES-L4-54(결합)가 엔진에서 계산된다. Subagent가 없으면 적용 대상이 없다.
-      grants: [],
-      transform: "all_agents_max_turns",
-      matchesExisting: { allAgentsMaxTurns: true },
-      assumptions: ["모든 Subagent 정의에 maxTurns를 둔다", "값의 크기는 판정하지 않는다"],
-      sources: [{ url: `${DOCS2}/sub-agents`, checkedAt: "2026-11-30", grade: "official" }]
-    },
-    {
-      id: "model-routing",
-      label: "작업별 모델 라우팅",
-      kind: "agent",
-      kbKey: "model-routing",
-      grants: [
-        { ruleId: "CE-L3-51", primaryAxis: CE, mechanism: "procedure", family: "model", fact: "Subagent·Skill의 model 필드로 작업별 모델 지정", tags: { reviewerHaiku: false } }
-      ],
-      matchesExisting: { anyRuleIds: ["CE-L3-51"] },
-      assumptions: ["Subagent 또는 Skill 하나 이상에 inherit가 아닌 model을 정한다", "리뷰 역할 Subagent를 haiku로 두지 않는다(그러면 T9)"],
-      sources: [{ url: `${DOCS2}/sub-agents`, checkedAt: "2026-11-30", grade: "official" }, { url: `${DOCS2}/model-config`, checkedAt: "2026-11-30", grade: "official" }]
-    }
-  ]
-};
-
-// src/whatif.mjs
-var WHATIF_COMBINATION_LIMIT = 128;
-var isCombinationRule = (ruleId) => /-L\d-70$/.test(ruleId ?? "") || ruleId === "ES-L4-54";
-var cloneEvidence = (e) => ({ ...e, ruleIds: [...e.ruleIds], secondaryAxes: [...e.secondaryAxes ?? []], _tags: { ...e._tags } });
-function whatIfBase(col, { scope }) {
-  return {
-    scope,
-    evidence: col.evidence.map(cloneEvidence),
-    components: col.components.map(({ id, kind, origin, name }) => ({ id, kind, origin, name })),
-    sources: col.sources,
-    alwaysLoadedLines: col.alwaysLoaded.lines,
-    hooksDisabled: !!col.hooksDisabled,
-    selfComponentId: col.selfComponentId
-  };
-}
-var live = (evs) => evs.filter((e) => !e.void);
-var hasRule = (evs, r) => live(evs).some((e) => e.ruleIds.includes(r));
-function presentInCurrent(t, evs) {
-  const m = t.matchesExisting;
-  if (m.allRuleIds) return m.allRuleIds.every((r) => hasRule(evs, r));
-  if (m.anyRuleIds) return m.anyRuleIds.some((r) => hasRule(evs, r));
-  if (m.allAgentsMaxTurns) {
-    const agents = live(evs).filter((e) => e._tags.agent);
-    return agents.length > 0 && agents.every((a) => !a._tags.noMaxTurns);
-  }
-  return false;
-}
-function removableComponents(base) {
-  const withEvidence = new Set(base.evidence.map((e) => e.componentId));
-  return base.components.filter((c) => c.origin !== "builtin" && c.id !== base.selfComponentId && withEvidence.has(c.id)).map((c) => ({ componentId: c.id, kind: c.kind, name: c.name, origin: c.origin }));
-}
-function whatIfOptions(base) {
-  return {
-    techniques: TECHNIQUE_CATALOG.techniques.map((t) => ({
-      id: t.id,
-      label: t.label,
-      kind: t.kind,
-      present: presentInCurrent(t, base.evidence),
-      ruleIds: t.grants.map((g) => g.ruleId),
-      transform: t.transform ?? null,
-      assumptions: t.assumptions,
-      sources: t.sources
-    })),
-    components: removableComponents(base)
-  };
-}
-function virtualEvidence(t, g, i, hooksDisabled) {
-  const componentId2 = `vc_${t.id}`;
-  return {
-    id: `vev_${t.id}_${i}`,
-    componentId: componentId2,
-    path: null,
-    line: null,
-    keyPath: null,
-    fact: `가상: ${g.fact}`,
-    mechanism: g.mechanism,
-    primaryAxis: g.primaryAxis,
-    secondaryAxes: [],
-    ruleIds: [g.ruleId],
-    // 실제 수집과 같게, 유효 설정이 Hook을 모두 끄면 가상 Hook 근거도 무력화한다(COM-03).
-    void: hooksDisabled && g.tags.hook ? { ruleId: "COM-03", reason: "유효 설정 disableAllHooks = true" } : null,
-    levelCap: null,
-    _tags: { ...g.tags, kind: t.kind, origin: "project_shared", family: g.family, virtual: true }
-  };
-}
-function applyAllAgentsMaxTurns(evs) {
-  const agents = evs.filter((e) => e._tags.agent && !e.void);
-  if (!agents.length) return false;
-  const bounded = new Set(evs.filter((e) => !e.void && e._tags.maxTurns).map((e) => e.componentId));
-  for (const a of agents) {
-    a._tags.noMaxTurns = false;
-    if (bounded.has(a.componentId)) continue;
-    bounded.add(a.componentId);
-    evs.push({
-      id: `vev_agents-max-turns_${a.componentId}`,
-      componentId: a.componentId,
-      path: null,
-      line: null,
-      keyPath: null,
-      fact: "가상: Subagent maxTurns 지정",
-      mechanism: "harness_enforced",
-      primaryAxis: "execution_stability",
-      secondaryAxes: ["cost_efficiency"],
-      ruleIds: ["ES-L3-51"],
-      void: null,
-      levelCap: null,
-      _tags: { maxTurns: true, kind: "agent", origin: a._tags.origin, family: "maxTurns", virtual: true }
-    });
-  }
-  return true;
-}
-var techniqueById = new Map(TECHNIQUE_CATALOG.techniques.map((t) => [t.id, t]));
-function simulate(base, { add = [], remove = [] } = {}) {
-  const removed = new Set(remove);
-  const evs = base.evidence.filter((e) => !removed.has(e.componentId)).map(cloneEvidence);
-  const removedLines = base.evidence.filter((e) => removed.has(e.componentId) && e._tags.family === "size").reduce((s, e) => s + (e._tags.alwaysLoadedLines ?? 0), 0);
-  const notApplicable = [];
-  const ordered = [...add].sort(compareCodeUnits);
-  for (const id of ordered) {
-    const t = techniqueById.get(id);
-    t.grants.forEach((g, i) => evs.push(virtualEvidence(t, g, i, base.hooksDisabled)));
-  }
-  for (const id of ordered) {
-    const t = techniqueById.get(id);
-    if (t.transform === "all_agents_max_turns" && !applyAllAgentsMaxTurns(evs)) notApplicable.push(id);
-  }
-  const remainingRules = new Set(evs.filter((e) => !e.void).flatMap((e) => e.ruleIds));
-  const removedOnly = base.evidence.filter((e) => removed.has(e.componentId) && !e.void && !e.ruleIds.some((r) => remainingRules.has(r))).map((e) => e.id).sort(compareCodeUnits);
-  const col = { evidence: evs, sources: base.sources, alwaysLoaded: { lines: base.alwaysLoadedLines - removedLines } };
-  const axes = computeAxes(col, { scope: base.scope });
-  const unreadable = base.sources.some((s) => s.status === "unreadable");
-  const tensions = computeTensions(col, axes).map((t) => t.tensionId);
-  return {
-    axes: axes.map((a) => {
-      if (unreadable || a.levelStatus === "unknown") return { axis: a.axis, level: null, levelStatus: "unknown", ruleId: null, capRuleIds: [], combination: false, reasonCodes: ["source_unreadable"] };
-      return { axis: a.axis, level: a.level, levelStatus: a.levelStatus, ruleId: a.source.ruleId, capRuleIds: a.source.capRuleIds, combination: isCombinationRule(a.source.ruleId), reasonCodes: a.range.reasonCodes };
-    }),
-    tensions,
-    notApplicable,
-    removedOnly
-  };
-}
-function compareScenario(current, virtual) {
-  const byAxis = new Map(current.axes.map((a) => [a.axis, a]));
-  const cur = new Set(current.tensions);
-  const next = new Set(virtual.tensions);
-  return {
-    axes: virtual.axes.map((v) => {
-      const c = byAxis.get(v.axis);
-      const changed = c.level !== v.level || c.levelStatus !== v.levelStatus || c.ruleId !== v.ruleId;
-      return { axis: v.axis, current: { level: c.level, levelStatus: c.levelStatus, ruleId: c.ruleId }, virtual: { level: v.level, levelStatus: v.levelStatus, ruleId: v.ruleId, capRuleIds: v.capRuleIds, combination: v.combination }, changed };
-    }),
-    tensions: {
-      added: [...next].filter((t) => !cur.has(t)).sort(compareCodeUnits),
-      resolved: [...cur].filter((t) => !next.has(t)).sort(compareCodeUnits),
-      unchanged: [...next].filter((t) => cur.has(t)).sort(compareCodeUnits)
-    },
-    notApplicable: virtual.notApplicable,
-    removedOnly: virtual.removedOnly
-  };
-}
-var WHATIF_NOTES = [
-  { code: "structural_prediction", message: "예측(구조 수준, 실측 아님): 공개 루브릭을 가상 구성에 다시 적용한 결과이며 성능·비용 변화를 예측하지 않는다." },
-  { code: "combination_not_sum", message: "단독 합 ≠ 조합: 여러 항목을 함께 바꾼 결과는 조합 전체의 결과다. 항목별 단독 결과는 참고용이며 더하거나 빼서 조합 결과를 얻을 수 없다(결합 규칙·상한)." },
-  { code: "additive_bias", message: "구조 수준은 추가 방향으로 오르기 쉽다: 구성을 더하면 근거가 늘고, 빼면 줄어든다. 수준이 내려가는 제거도 긴장 해소(해소된 트리거)와 관리 부담 감소를 얻을 수 있으며, 그 가치는 수준에 드러나지 않는다." },
-  { code: "measured_bands_fixed", message: "실측 대역은 현재 구성 기준으로 고정이며 가상 구성으로 바뀌지 않는다." },
-  { code: "verify_after_apply", message: "실제 효과는 구성을 적용하고 세션이 쌓인 뒤 다시 분석해 이전 스냅샷과 비교(diff)해 확인한다." },
-  { code: "current_signals_kept", message: "내장 근거 제외 조건, 설정 병합(COM-09), Hook 무력화(COM-03)는 현재 구성 기준으로 유지한다." }
-];
-function runWhatIf(base, { add = [], remove = [] }) {
-  const byId = new Map(base.evidence.map((e) => [e.id, e]));
-  const describe = (r) => ({ ...r, removedOnly: r.removedOnly.map((id) => {
-    const e = byId.get(id);
-    return { evidenceId: id, componentId: e.componentId, axis: e.primaryAxis, ruleIds: e.ruleIds, fact: e.fact };
-  }) });
-  const current = simulate(base);
-  const combined = describe(compareScenario(current, simulate(base, { add, remove })));
-  const items = [...add.map((id) => ({ add: id })), ...remove.map((id) => ({ remove: id }))];
-  const singles = items.length > 1 ? items.map((it) => ({ item: it, ...describe(compareScenario(current, simulate(base, { add: it.add ? [it.add] : [], remove: it.remove ? [it.remove] : [] }))) })) : [];
-  return {
-    catalogVersion: TECHNIQUE_CATALOG.catalogVersion,
-    rubricVersion: TECHNIQUE_CATALOG.rubricVersion,
-    applied: { add: [...add].sort(compareCodeUnits), remove: [...remove].sort(compareCodeUnits) },
-    combined,
-    singles,
-    notes: WHATIF_NOTES
-  };
-}
-function precomputeWhatIf(base, { limit = WHATIF_COMBINATION_LIMIT } = {}) {
-  const options = whatIfOptions(base);
-  const items = [
-    ...options.techniques.map((t) => ({ add: t.id })),
-    ...options.components.map((c) => ({ remove: c.componentId }))
-  ];
-  const nT = options.techniques.length;
-  const outcomes = [];
-  const outcomeIndex = /* @__PURE__ */ new Map();
-  const encode = (r) => ({
-    axes: r.axes.map((a) => [a.level, a.ruleId, a.levelStatus === "unknown" ? 1 : 0, a.combination ? 1 : 0, a.capRuleIds]),
-    tensions: r.tensions,
-    notApplicable: r.notApplicable,
-    removedOnly: r.removedOnly
-  });
-  const store = (r) => {
-    const enc = encode(r);
-    const key = JSON.stringify(enc);
-    if (!outcomeIndex.has(key)) {
-      outcomeIndex.set(key, outcomes.length);
-      outcomes.push(enc);
-    }
-    return outcomeIndex.get(key);
-  };
-  const run = (idx) => store(simulate(base, {
-    add: idx.filter((i) => i < nT).map((i) => items[i].add),
-    remove: idx.filter((i) => i >= nT).map((i) => items[i].remove)
-  }));
-  const current = store(simulate(base));
-  const singles = items.map((_, i) => run([i]));
-  const combinations = {};
-  let count = 0;
-  const subsets = [];
-  for (let mask = 1; mask < 1 << nT; mask++) {
-    const idx = [];
-    for (let i = 0; i < nT; i++) if (mask & 1 << i) idx.push(i);
-    if (idx.length >= 2) subsets.push(idx);
-  }
-  subsets.sort((a, b) => a.length - b.length || compareCodeUnits(a.join(","), b.join(",")));
-  let techniqueCombosComplete = true;
-  for (const idx of subsets) {
-    if (count >= limit) {
-      techniqueCombosComplete = false;
-      break;
-    }
-    combinations[idx.join(",")] = run(idx);
-    count++;
-  }
-  let pairsTotal = 0;
-  let pairsIncluded = 0;
-  for (let i = 0; i < items.length; i++) {
-    for (let j = Math.max(i + 1, nT); j < items.length; j++) {
-      pairsTotal++;
-      if (count >= limit) continue;
-      combinations[`${i},${j}`] = run([i, j]);
-      count++;
-      pairsIncluded++;
-    }
-  }
-  return {
-    catalogVersion: TECHNIQUE_CATALOG.catalogVersion,
-    rubricVersion: TECHNIQUE_CATALOG.rubricVersion,
-    axes: AXES,
-    options,
-    items: items.map((it) => it.add ? ["add", it.add] : ["remove", it.remove]),
-    current,
-    singles,
-    combinations,
-    outcomes,
-    coverage: { limit, included: count, techniqueCombinationsComplete: techniqueCombosComplete, componentPairsIncluded: pairsIncluded, componentPairsTotal: pairsTotal },
-    notes: WHATIF_NOTES
-  };
 }
 
 // src/cli.mjs
@@ -6368,9 +6627,11 @@ function cmdRender(ctx) {
   const id = ctx.opts.snapshot ?? latestSnapshotId(ctx.out);
   if (!id) throw new EngineError(EXIT.NOT_FOUND, "렌더링할 스냅샷이 없습니다.");
   const analysis = loadSnapshot(ctx.out, id);
+  const whatIfFile = path8.join(snapshotDir(ctx.out, id), "whatif.json");
   let html;
   try {
-    html = ctx.time("render", () => renderReport(analysis));
+    const whatIf = existsSync6(whatIfFile) ? readJson(whatIfFile) : null;
+    html = ctx.time("render", () => renderReport(analysis, { whatIf }));
     atomicWrite(path8.join(snapshotDir(ctx.out, id), "report.html"), html);
     atomicWrite(path8.join(ctx.out, "report.html"), html);
   } catch {
