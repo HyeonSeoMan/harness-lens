@@ -10,11 +10,8 @@ import { AXES, probes } from './fixtures/rubric-probes/cases.mjs';
 import { bundle, tempDir } from './helpers.mjs';
 
 // 기대와 다른 엔진 결과(known-gap). 키는 검침 ID, 값은 관찰한 차이.
-const KNOWN_GAPS = {
-  N2c: 'known-gap: JS Hook 스크립트는 원문 전체에서 LEX-BLOCK을 찾아 주석 속 process.exit(2)로 SB 2→3(SB-L3-52)',
-  N2d: 'known-gap: JS Hook 스크립트의 문자열 리터럴 속 process.exit(2)로 SB 2→3(SB-L3-52)',
-  N2e: 'known-gap: LEX-REENTRY는 스크립트 원문 전체에서 찾아 주석 속 stop_hook_active로 ES 1→4(ES-L4-52)',
-};
+// 0.7.1: N2c·N2d·N2e(주석·문자열 속 표지)를 엔진과 루브릭 §1.7에서 고쳐 비었다.
+const KNOWN_GAPS = {};
 
 function levelsOf(files, exec = []) {
   const base = tempDir('hl-probe-');

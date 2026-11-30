@@ -54,10 +54,10 @@ function weightedUnits(model, bucket) {
 var unitsToWeighted = (units) => units / REF_INPUT;
 
 // src/constants.mjs
-var ENGINE_VERSION = "0.7.0";
+var ENGINE_VERSION = "0.7.1";
 var VALIDATOR_VERSION = "0.4.2";
 var SCHEMA_VERSION = "0.1";
-var RUBRIC_VERSION = "0.7";
+var RUBRIC_VERSION = "0.7.1";
 var SESSION_PARSER_VERSION = "6";
 var COLLECTOR_VERSIONS = {
   instructions: "1",
@@ -353,26 +353,43 @@ var ROLES = [
 var VERIFY_CMD = ["test", "lint", "eslint", "prettier --check", "tsc", "typecheck", "pytest", "ruff", "cargo clippy", "go vet", "mvn verify", "gradle check"];
 var SPEC_CMD = ["spec", "prd", "acceptance", "requirements", "명세"];
 var BLOCK_KEYS = [["decision", "block"], ["permissionDecision", "deny"]];
-var BLOCK = [
-  "exit 2",
-  "process.exit(2)",
-  "process.exitCode = 2",
-  "sys.exit(2)",
-  "os.Exit(2)",
+var BLOCK_EXIT = ["exit 2", "process.exit(2)", "process.exitCode = 2", "sys.exit(2)", "os.Exit(2)"];
+var BLOCK_OUTPUT = [
   ...BLOCK_KEYS.flatMap(([k, v]) => [`"${k}": "${v}"`, `'${k}': '${v}'`, `${k}: "${v}"`, `${k}: '${v}'`]),
   '"continue": false',
   "'continue': False",
   "continue: false"
 ];
+var BLOCK = [...BLOCK_EXIT, ...BLOCK_OUTPUT];
 var REENTRY = ["stop_hook_active"];
 var norm = (s) => s.normalize("NFC").toLowerCase();
 function hasAny(text, words) {
   const t = norm(text);
   return words.some((w) => t.includes(norm(w)));
 }
-function hasBlockMarker(text) {
+var hasMarker = (text, words) => {
   const t = norm(text).replace(/\s+/g, "");
-  return BLOCK.some((w) => t.includes(norm(w).replace(/\s+/g, "")));
+  return words.some((w) => t.includes(norm(w).replace(/\s+/g, "")));
+};
+var hasBlockMarker = (text) => hasMarker(text, BLOCK);
+var SCRIPT_TOKENS = {
+  js: /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/g,
+  py: /"{3}[\s\S]*?"{3}|'{3}[\s\S]*?'{3}|#[^\n]*|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'/g
+};
+var COMMENT = { js: /^\/[/*]/, py: /^#/ };
+var blank = (s) => s.replace(/[^\n]/g, " ");
+function scriptLanguage(rel) {
+  if (/\.(?:[cm]?[jt]s|[jt]sx)$/.test(rel ?? "")) return "js";
+  if (/\.py$/.test(rel ?? "")) return "py";
+  return null;
+}
+function scriptCode(text, lang) {
+  const re = SCRIPT_TOKENS[lang];
+  const code = text.replace(re, (t) => COMMENT[lang].test(t) ? blank(t) : t);
+  return { code, syntax: text.replace(re, blank) };
+}
+function hasCodeBlockMarker({ code, syntax }) {
+  return hasMarker(syntax, BLOCK_EXIT) || hasMarker(code, BLOCK_OUTPUT);
 }
 function narrativeAxes(line) {
   return NARRATIVE.filter(([, words]) => hasAny(line, words)).map(([axis]) => axis);
@@ -399,10 +416,8 @@ var AXIS_LABEL = {
 };
 
 // src/safety-hook.mjs
-var TOKENS = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/g;
-var blank = (s) => s.replace(/[^\n]/g, " ");
-var withoutStrings = (s) => s.replace(TOKENS, blank);
-var withoutComments = (s) => s.replace(TOKENS, (t) => t.startsWith("/") ? blank(t) : t);
+var withoutStrings = (s) => scriptCode(s, "js").syntax;
+var withoutComments = (s) => scriptCode(s, "js").code;
 var literal = (s) => /^(?:"(?:\\.|[^"\\])+"|'(?:\\.|[^'\\])+'|`[^`$]+`)$/.test(s.trim());
 var declarations = (code) => [...withoutStrings(code).matchAll(/\b(?:const|let|var)\s+(\w+)\s*=([^;\n]+)/g)].map((m) => ({ name: m[1], syntax: m[2].trim(), value: code.slice(m.index + m[0].indexOf("=") + 1, m.index + m[0].length).trim() }));
 function pathConstantFactories(script) {
@@ -869,6 +884,39 @@ function shellCommands(text) {
   if (!quote) append(text.slice(start));
   return out;
 }
+function shellWithoutComments(text) {
+  if (/<<|\\\n/.test(text)) return text.replace(/^([ \t]*)#.*$/gm, (m, lead) => lead + " ".repeat(m.length - lead.length));
+  let out = "";
+  let quote = null;
+  let comment = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\n") {
+      comment = false;
+      out += ch;
+      continue;
+    }
+    if (comment) {
+      out += " ";
+      continue;
+    }
+    if (ch === "\\" && quote !== "'") {
+      out += text.slice(i, i + 2);
+      i++;
+      continue;
+    }
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "#" && (i === 0 || /\s/.test(text[i - 1]))) {
+      comment = true;
+      out += " ";
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
 function hookScriptPath(command) {
   const tokens = splitCommand(command).filter((t) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t));
   let i = 0;
@@ -902,13 +950,14 @@ function hookImports(text) {
   return out;
 }
 function blockingExports(source) {
-  const text = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+  const { code, syntax } = scriptCode(source, "js");
   const marks = /^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?\s*([\w$]+)|(?:const|let|var|class)\s+([\w$]+))/gm;
-  const starts = [...text.matchAll(marks)].map((m) => ({ at: m.index, name: m[1] ?? m[2] }));
+  const starts = [...syntax.matchAll(marks)].map((m) => ({ at: m.index, name: m[1] ?? m[2] }));
+  const marked = (a, b) => hasCodeBlockMarker({ code: code.slice(a, b), syntax: syntax.slice(a, b) });
   const names = /* @__PURE__ */ new Set();
-  if (hasBlockMarker(text.slice(0, starts.length ? starts[0].at : text.length))) names.add("*");
+  if (marked(0, starts.length ? starts[0].at : code.length)) names.add("*");
   starts.forEach((st, i) => {
-    if (hasBlockMarker(text.slice(st.at, i + 1 < starts.length ? starts[i + 1].at : text.length))) names.add(st.name);
+    if (marked(st.at, i + 1 < starts.length ? starts[i + 1].at : code.length)) names.add(st.name);
   });
   return names;
 }
@@ -1355,14 +1404,19 @@ var Collector = class {
     let text = `${command}
 ${shellScript ? shellCommands(script ?? "").map(([, cmd]) => cmd).join("\n") : script ?? ""}
 ${promptText}`;
-    let block = hasBlockMarker(text);
+    const lang = script !== null ? scriptLanguage(scriptRel) : null;
+    const parsed = lang ? scriptCode(script, lang) : null;
+    let block = parsed ? hasBlockMarker(`${command}
+${promptText}`) || hasCodeBlockMarker(parsed) : hasBlockMarker(text);
+    const reentryText = parsed ? parsed.code : shellScript ? shellWithoutComments(script ?? "") : script;
     const imports = [];
     let blockVia = block ? "script" : null;
     const blockingCalls = [];
     const constantFactories = [];
     if (script !== null) {
       const dir = path2.posix.dirname(path2.posix.normalize(scriptRel));
-      for (const imp of hookImports(script)) {
+      const importText = parsed ? parsed.code : script;
+      for (const imp of hookImports(importText)) {
         const target = path2.posix.normalize(imp.rootRel ? imp.spec : path2.posix.join(dir, imp.spec));
         if (target.startsWith("..") || path2.posix.isAbsolute(target)) continue;
         const cands = /\.[a-z]+$/i.test(target) ? [target] : [".mjs", ".js", ".cjs", ".ts", ".sh"].map((ext) => target + ext);
@@ -1372,12 +1426,12 @@ ${promptText}`;
         const exported = blockingExports(f.text);
         const factories = pathConstantFactories(f.text);
         for (const name of imp.names ?? []) {
-          const alias = ((_b = new RegExp(`\\b${name}\\s+as\\s+(\\w+)`).exec(script)) == null ? void 0 : _b[1]) ?? name;
+          const alias = ((_b = new RegExp(`\\b${name}\\s+as\\s+(\\w+)`).exec(importText)) == null ? void 0 : _b[1]) ?? name;
           if (exported.has(name)) blockingCalls.push(alias);
           if (factories.includes(name)) constantFactories.push(alias);
         }
         if (block) continue;
-        const called = (n) => new RegExp(`(?<![\\w$.])${n.replace(/\$/g, "\\$")}\\s*\\(`).test(script.replace(/^\s*import\b[^;]*?from\s*["'][^"']*["'];?/gm, ""));
+        const called = (n) => new RegExp(`(?<![\\w$.])${n.replace(/\$/g, "\\$")}\\s*\\(`).test((parsed ? parsed.syntax : script).replace(/^\s*import\b[^;]*?from\s*["'][^"']*["'];?/gm, ""));
         const hit = imp.names === null ? exported.size > 0 : exported.has("*") || blockingCalls.some(called);
         if (hit) {
           block = true;
@@ -1402,7 +1456,7 @@ ${cmds.join("\n")}`;
     const verify = hasAny(text, VERIFY_CMD);
     const spec = hasAny(text, SPEC_CMD);
     const reentry = hasAny(`${command}
-${script ?? ""}`, REENTRY);
+${reentryText ?? ""}`, REENTRY);
     const matchers = (matcher ?? "").split("|").map((m) => m.trim()).filter(Boolean);
     const writeEdit = matchers.some((m) => /^(Write|Edit|MultiEdit)$/.test(m));
     const highCostOnly = matchers.length > 0 && matchers.every((m) => HIGH_COST_TOOLS.has(m));
@@ -1531,7 +1585,7 @@ ${script ?? ""}`, REENTRY);
       });
     }
     if (reentry && (event === "Stop" || event === "SubagentStop") && script) {
-      const line = script.split("\n").findIndex((l) => l.includes(REENTRY[0])) + 1;
+      const line = reentryText.split("\n").findIndex((l) => l.includes(REENTRY[0])) + 1;
       this.addEvidence({
         comp,
         path: scriptDisp,
@@ -5235,7 +5289,7 @@ var CE = "cost_efficiency";
 var SB = "safety_boundary";
 var TECHNIQUE_CATALOG = {
   catalogVersion: "0.1",
-  rubricVersion: "0.7",
+  rubricVersion: "0.7.1",
   checkedAt: "2026-11-30",
   techniques: [
     {

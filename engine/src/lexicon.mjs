@@ -24,11 +24,13 @@ export const VERIFY_CMD = ['test', 'lint', 'eslint', 'prettier --check', 'tsc', 
 export const SPEC_CMD = ['spec', 'prd', 'acceptance', 'requirements', '명세'];
 // 0.3: 언어별 종료 관례와 따옴표 없는·작은따옴표 키(JS 객체, Python dict)를 더했다.
 const BLOCK_KEYS = [['decision', 'block'], ['permissionDecision', 'deny']];
-export const BLOCK = [
-  'exit 2', 'process.exit(2)', 'process.exitCode = 2', 'sys.exit(2)', 'os.Exit(2)',
+// 0.7.1: 종료 호출 표지와 출력 표지를 나눈다. 출력 표지는 JSON 문자열로 내보내는 경우가 많아 문자열 안도 본다.
+const BLOCK_EXIT = ['exit 2', 'process.exit(2)', 'process.exitCode = 2', 'sys.exit(2)', 'os.Exit(2)'];
+const BLOCK_OUTPUT = [
   ...BLOCK_KEYS.flatMap(([k, v]) => [`"${k}": "${v}"`, `'${k}': '${v}'`, `${k}: "${v}"`, `${k}: '${v}'`]),
   '"continue": false', "'continue': False", 'continue: false',
 ];
+export const BLOCK = [...BLOCK_EXIT, ...BLOCK_OUTPUT];
 export const REENTRY = ['stop_hook_active'];
 
 const norm = (s) => s.normalize('NFC').toLowerCase();
@@ -39,9 +41,38 @@ export function hasAny(text, words) {
 }
 
 // 차단 표지는 공백 차이를 무시한다.
-export function hasBlockMarker(text) {
+const hasMarker = (text, words) => {
   const t = norm(text).replace(/\s+/g, '');
-  return BLOCK.some((w) => t.includes(norm(w).replace(/\s+/g, '')));
+  return words.some((w) => t.includes(norm(w).replace(/\s+/g, '')));
+};
+export const hasBlockMarker = (text) => hasMarker(text, BLOCK);
+
+// 0.7.1: 스크립트 Hook의 주석·문자열 리터럴(§1.7). 지운 자리는 공백으로 채워 위치와 줄 번호를 유지한다.
+// 정규식 리터럴·문자열 보간 안 코드·언어 전체 문법은 해석하지 않는다.
+const SCRIPT_TOKENS = {
+  js: /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/g,
+  py: /"{3}[\s\S]*?"{3}|'{3}[\s\S]*?'{3}|#[^\n]*|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'/g,
+};
+const COMMENT = { js: /^\/[/*]/, py: /^#/ };
+const blank = (s) => s.replace(/[^\n]/g, ' ');
+
+// 확장자로 언어를 정한다. 셸·그 밖의 언어는 null(셸은 collect.mjs가 명령 단위로 따로 본다).
+export function scriptLanguage(rel) {
+  if (/\.(?:[cm]?[jt]s|[jt]sx)$/.test(rel ?? '')) return 'js';
+  if (/\.py$/.test(rel ?? '')) return 'py';
+  return null;
+}
+
+// code: 주석만 지운 원문, syntax: 주석과 문자열 리터럴을 모두 지운 원문.
+export function scriptCode(text, lang) {
+  const re = SCRIPT_TOKENS[lang];
+  const code = text.replace(re, (t) => COMMENT[lang].test(t) ? blank(t) : t);
+  return { code, syntax: text.replace(re, blank) };
+}
+
+// 종료 호출 표지는 코드에서만, 출력 표지는 주석을 뺀 원문(문자열 포함)에서 찾는다.
+export function hasCodeBlockMarker({ code, syntax }) {
+  return hasMarker(syntax, BLOCK_EXIT) || hasMarker(code, BLOCK_OUTPUT);
 }
 
 export function narrativeAxes(line) {

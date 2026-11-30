@@ -9,7 +9,7 @@ import { parseFrontmatter } from './frontmatter.mjs';
 import { pathConstantFactories, safetyHookTargets } from './safety-hook.mjs';
 import { BUILTIN_CAP, BUILTIN_CHECKED_AT, BUILTIN_PROFILE } from './builtins.mjs';
 import {
-  AXIS_LABEL, REENTRY, SPEC_CMD, VERIFY_CMD, detectRole, hasAny, hasBlockMarker, narrativeAxes,
+  AXIS_LABEL, REENTRY, SPEC_CMD, VERIFY_CMD, detectRole, hasAny, hasBlockMarker, hasCodeBlockMarker, narrativeAxes, scriptCode, scriptLanguage,
 } from './lexicon.mjs';
 import {
   RedactionCounter, isSensitiveFile, keepEnvValue, redactString, targetsAnalyzer, urlSchemeHost,
@@ -145,6 +145,26 @@ function shellCommands(text) {
   return out;
 }
 
+// 0.7.1: 셸 주석을 공백으로 지운다(LEX-REENTRY). 인용 안 `#`은 데이터로 둔다.
+// here-doc·줄 이음이 있으면 인용 상태를 믿지 않고 줄 전체 주석만 지운다.
+function shellWithoutComments(text) {
+  if (/<<|\\\n/.test(text)) return text.replace(/^([ \t]*)#.*$/gm, (m, lead) => lead + ' '.repeat(m.length - lead.length));
+  let out = '';
+  let quote = null;
+  let comment = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\n') { comment = false; out += ch; continue; }
+    if (comment) { out += ' '; continue; }
+    if (ch === '\\' && quote !== "'") { out += text.slice(i, i + 2); i++; continue; }
+    if (quote) { if (ch === quote) quote = null; }
+    else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '#' && (i === 0 || /\s/.test(text[i - 1]))) { comment = true; out += ' '; continue; }
+    out += ch;
+  }
+  return out;
+}
+
 // Hook 명령에서 스크립트 경로를 찾는다. 인라인 명령이면 null(루브릭 §1.7 Hook 스크립트 해석).
 export function hookScriptPath(command) {
   const tokens = splitCommand(command).filter((t) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t));
@@ -187,14 +207,16 @@ export function hookImports(text) {
 
 // 불러온 파일에서 차단 표지가 있는 export 이름. 표지가 export 밖(최상위 실행 코드)에 있으면 '*'를 넣는다.
 // 주석은 다음 export의 설명인 경우가 많아 앞 export에 붙지 않도록 지우고 본다.
+// 0.7.1: 종료 호출 표지는 문자열 리터럴 밖에서만 본다(LEX-BLOCK, §1.7).
 export function blockingExports(source) {
-  const text = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+  const { code, syntax } = scriptCode(source, 'js');
   const marks = /^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?\s*([\w$]+)|(?:const|let|var|class)\s+([\w$]+))/gm;
-  const starts = [...text.matchAll(marks)].map((m) => ({ at: m.index, name: m[1] ?? m[2] }));
+  const starts = [...syntax.matchAll(marks)].map((m) => ({ at: m.index, name: m[1] ?? m[2] }));
+  const marked = (a, b) => hasCodeBlockMarker({ code: code.slice(a, b), syntax: syntax.slice(a, b) });
   const names = new Set();
-  if (hasBlockMarker(text.slice(0, starts.length ? starts[0].at : text.length))) names.add('*');
+  if (marked(0, starts.length ? starts[0].at : code.length)) names.add('*');
   starts.forEach((st, i) => {
-    if (hasBlockMarker(text.slice(st.at, i + 1 < starts.length ? starts[i + 1].at : text.length))) names.add(st.name);
+    if (marked(st.at, i + 1 < starts.length ? starts[i + 1].at : code.length)) names.add(st.name);
   });
   return names;
 }
@@ -585,7 +607,11 @@ export class Collector {
     }
     const shellScript = /\.(?:sh|bash)$/.test(scriptRel ?? '');
     let text = `${command}\n${shellScript ? shellCommands(script ?? '').map(([, cmd]) => cmd).join('\n') : script ?? ''}\n${promptText}`;
-    let block = hasBlockMarker(text);
+    // 0.7.1: JS·TS·Python 스크립트는 주석·문자열 리터럴 속 표지를 차단·재진입으로 보지 않는다(§1.7).
+    const lang = script !== null ? scriptLanguage(scriptRel) : null;
+    const parsed = lang ? scriptCode(script, lang) : null;
+    let block = parsed ? hasBlockMarker(`${command}\n${promptText}`) || hasCodeBlockMarker(parsed) : hasBlockMarker(text);
+    const reentryText = parsed ? parsed.code : shellScript ? shellWithoutComments(script ?? '') : script;
     // 0.3: 스크립트가 같은 루트 안에서 상대 경로로 불러오는 파일을 1단계까지 본다(실행하지 않음, 256KB 한도).
     // ESM 이름 import는 그 이름의 export 안에 표지가 있고 스크립트가 그 이름을 호출할 때만 차단으로 본다.
     const imports = [];
@@ -594,7 +620,8 @@ export class Collector {
     const constantFactories = [];
     if (script !== null) {
       const dir = path.posix.dirname(path.posix.normalize(scriptRel));
-      for (const imp of hookImports(script)) {
+      const importText = parsed ? parsed.code : script;
+      for (const imp of hookImports(importText)) {
         const target = path.posix.normalize(imp.rootRel ? imp.spec : path.posix.join(dir, imp.spec));
         if (target.startsWith('..') || path.posix.isAbsolute(target)) continue;
         const cands = /\.[a-z]+$/i.test(target) ? [target] : ['.mjs', '.js', '.cjs', '.ts', '.sh'].map((ext) => target + ext);
@@ -605,12 +632,12 @@ export class Collector {
         const exported = blockingExports(f.text);
         const factories = pathConstantFactories(f.text);
         for (const name of imp.names ?? []) {
-          const alias = new RegExp(`\\b${name}\\s+as\\s+(\\w+)`).exec(script)?.[1] ?? name;
+          const alias = new RegExp(`\\b${name}\\s+as\\s+(\\w+)`).exec(importText)?.[1] ?? name;
           if (exported.has(name)) blockingCalls.push(alias);
           if (factories.includes(name)) constantFactories.push(alias);
         }
         if (block) continue;
-        const called = (n) => new RegExp(`(?<![\\w$.])${n.replace(/\$/g, '\\$')}\\s*\\(`).test(script.replace(/^\s*import\b[^;]*?from\s*["'][^"']*["'];?/gm, ''));
+        const called = (n) => new RegExp(`(?<![\\w$.])${n.replace(/\$/g, '\\$')}\\s*\\(`).test((parsed ? parsed.syntax : script).replace(/^\s*import\b[^;]*?from\s*["'][^"']*["'];?/gm, ''));
         const hit = imp.names === null ? exported.size > 0 : exported.has('*') || blockingCalls.some(called);
         if (hit) { block = true; blockVia = f.disp; }
       }
@@ -628,7 +655,7 @@ export class Collector {
     imports.push(...delegated);
     const verify = hasAny(text, VERIFY_CMD);
     const spec = hasAny(text, SPEC_CMD);
-    const reentry = hasAny(`${command}\n${script ?? ''}`, REENTRY);
+    const reentry = hasAny(`${command}\n${reentryText ?? ''}`, REENTRY);
     const matchers = (matcher ?? '').split('|').map((m) => m.trim()).filter(Boolean);
     const writeEdit = matchers.some((m) => /^(Write|Edit|MultiEdit)$/.test(m));
     const highCostOnly = matchers.length > 0 && matchers.every((m) => HIGH_COST_TOOLS.has(m));
@@ -710,7 +737,7 @@ export class Collector {
       });
     }
     if (reentry && (event === 'Stop' || event === 'SubagentStop') && script) {
-      const line = script.split('\n').findIndex((l) => l.includes(REENTRY[0])) + 1;
+      const line = reentryText.split('\n').findIndex((l) => l.includes(REENTRY[0])) + 1;
       this.addEvidence({
         comp, path: scriptDisp, line: line || null, family: 'reentry', mechanism: 'harness_enforced',
         fact: `${label}에 재진입 방지(stop_hook_active) 확인`, primaryAxis: 'execution_stability', ruleIds: ['ES-L4-52'], levelCap, tags: { hook: true },

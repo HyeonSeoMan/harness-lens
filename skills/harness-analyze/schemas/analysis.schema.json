@@ -11,7 +11,7 @@
     "rubricVersion": {
       "description": "evaluation-rubric.md 버전. 기준이 다르면 비교를 제한한다(FR-06).",
       "type": "string",
-      "pattern": "^[0-9]+\\.[0-9]+$"
+      "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$"
     },
     "meta": { "$ref": "#/$defs/meta" },
     "engine": { "$ref": "#/$defs/engineSection" },
