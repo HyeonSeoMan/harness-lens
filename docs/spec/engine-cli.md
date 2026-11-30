@@ -229,6 +229,8 @@ finalize = validate → snapshot → render
 
 구형 스냅샷끼리 `diff`할 때 호환 해시가 없으면 현재 프로젝트를 읽기 전용 재수집한다. `withCollectorProvenance`는 프로젝트 rootPathHash·범위가 같고 구성 요소 종류·ID·전체 contentHash가 모두 맞는 항목에만 호환 해시를 메모리에서 보완한다. 불일치 항목은 계속 unknown이며 저장된 스냅샷은 수정하지 않는다. `collectorVersions`와 `ruleHashes`는 선택 필드라 기존 스냅샷은 그대로 읽는다.
 
+한계: 비교는 스냅샷이 기록한 `rubricVersion`·`collectorVersions`를 사실로 신뢰한다. 사람이 손으로 고치거나 잘못 붙인 메타데이터는 판별하지 못한다. 예를 들어 루브릭 0.2 스냅샷 사본에 `rubricVersion: "0.4"`만 바꿔 붙이면 CI·Git Hook 변경이 unknown 대신 added로 나오고 축은 `comparable: true`로 처리된다. 스냅샷은 엔진이 만든 파일을 그대로 두고 수정하지 않는다.
+
 - 예측 → 실측 전환은 비교 가능하며 `reason: "maturity_changed"`를 붙인다.
 - 예: 동일 구성의 루브릭 0.4 → 0.5 재평가로 SB가 1 → 2가 되어도 `limited`와 모든 축 `comparable: false`를 유지한다. 수치는 판정 기준 변경 결과이며 구성 개선량으로 해석하지 않는다.
 - 0.6 → 0.7은 척도 자체가 0~3에서 0~5로 바뀌고 내장 근거가 더해지므로 같은 구성이어도 거의 모든 축 수치가 달라진다. 모든 축이 `rubric_version_changed`로 비교 불가다.
